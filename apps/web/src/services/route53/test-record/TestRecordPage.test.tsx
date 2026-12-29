@@ -66,6 +66,26 @@ describe('TestRecordPage', () => {
     ).toBeInTheDocument();
   });
 
+  it('should take the old answer away when the next question has an error', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      ...zoneRoutes(STATE),
+      [`${TEST_URL}?recordName=shop.test&recordType=A`]: { body: { answer: ANSWER } },
+    });
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('button', { name: 'Get response' }));
+    await screen.findByText('No Error');
+
+    // Act
+    fill(/^Resolver IP address/, '192.0.2');
+    await user.click(screen.getByRole('button', { name: 'Get response' }));
+
+    // Assert
+    expect(await screen.findByText('Enter an IPv4 or IPv6 address.')).toBeInTheDocument();
+    expect(screen.queryByText('No Error')).not.toBeInTheDocument();
+  });
+
   it('should show the reason when Route 53 gives no answer', async () => {
     // Arrange
     const user = userEvent.setup();

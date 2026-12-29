@@ -1,9 +1,10 @@
 import Alert from '@cloudscape-design/components/alert';
+import Link from '@cloudscape-design/components/link';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { dialogFailure } from '../../../components/dialog-failure';
 import { DialogError } from '../../../components/DialogError';
-import { RouterLink } from '../../../components/RouterLink';
+import { useFollowLink } from '../../../components/RouterLink';
 import { TypedConfirmationModal } from '../../../components/TypedConfirmationModal';
 import { useNotifications } from '../../../shell/notifications';
 import { route53Paths } from '../route53-paths';
@@ -22,6 +23,7 @@ interface DeleteHostedZoneModalProps {
 export function DeleteHostedZoneModal({ zone, onDismiss, onDeleted }: DeleteHostedZoneModalProps) {
   const { notify } = useNotifications();
   const deletion = useDeleteHostedZone();
+  const followLink = useFollowLink();
   const failure = dialogFailure(deletion.error, 'Failed to delete hosted zone');
 
   function confirmDelete(): void {
@@ -60,7 +62,17 @@ export function DeleteHostedZoneModal({ zone, onDismiss, onDeleted }: DeleteHost
           <ul>
             <li>Delete all records in this hosted zone, except the default NS and SOA records.</li>
           </ul>
-          <RouterLink href={route53Paths.hostedZone(zone.id)}>Go to hosted zone details</RouterLink>
+          <Link
+            variant="primary"
+            href={route53Paths.hostedZone(zone.id)}
+            onFollow={(event) => {
+              followLink(event);
+              // On the page of the zone the link changes nothing, so the dialog has to go
+              onDismiss();
+            }}
+          >
+            Go to hosted zone details
+          </Link>
         </Alert>
         {failure && <DialogError error={failure} />}
       </SpaceBetween>

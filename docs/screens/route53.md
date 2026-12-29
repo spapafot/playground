@@ -57,12 +57,12 @@ The API is mounted at `/api/route53`.
 - Buttons: Refresh, "View details", "Edit", "Manage tier" ("Upgrade to advanced", "Change to standard tier"), "Delete", "Create hosted zone".
 - Filter "Filter records by property or value".
 - Columns: Hosted zone name, Tier (Standard, Advanced), Type (Public, Private), Created by, Record count, Description, Hosted zone ID.
-- Empty: "No hosted zones", "There are no hosted zones created for this account."
+- Empty: "No hosted zones", "There are no hosted zones created for this account." and the button "Create hosted zone".
 - The side panel of the selected hosted zone has its details with the name servers, or the VPCs of a private one.
 
 ### Delete
 
-"Delete hosted zone `<name>`?", "Delete the hosted zone permanently? This action cannot be undone. Your domain might become unavailable on the internet.", a warning with what has to be done first, and a field for the word "delete". The console lists only the steps that the hosted zone still needs. Playground lists the records.
+"Delete hosted zone `<name>`?", "Delete the hosted zone permanently? This action cannot be undone. Your domain might become unavailable on the internet.", a warning with what has to be done first, and a field for the word "delete". The console lists only the steps that the hosted zone still needs. Playground lists the records. "Go to hosted zone details" closes the dialog, also on the page of the hosted zone itself.
 
 ## Create hosted zone
 
@@ -189,7 +189,7 @@ List with the tabs "Health checks" and "Health check sources".
 - Columns: ID (link), Name, State (Enabled, Disabled), Resource, Health check source, Details, Status in last 24 hours, Current status (Healthy, Unhealthy, Unknown), Alarm ("None, Create alarm") and Actions, a menu that stays at the right edge: Edit, Invert, Disable, Delete.
 - Details is the URL of an endpoint, "2 of 3 health checks" of a calculated health check (convention), or the name of the alarm.
 - Status in last 24 hours has one bar for each half hour (convention). A bar is green when every minute was healthy.
-- The panel "Select a health check" or "1 health check selected" shows the metrics. The console's tab "Latency" is left out: the emulator measures no latency.
+- The panel "Select a health check" or "1 health check selected" shows the metrics. It has no gear and stays at the bottom. The console's tab "Latency" is left out: the emulator measures no latency.
 - The list, the statuses and the health checkers are read again every 10 seconds.
 
 ### Health check
@@ -224,6 +224,7 @@ List with the tabs "Health checks" and "Health check sources".
 - Table: ID, Name, Status (Creating, Available, Deleting and the failures with their reason), VPC, Subnets, Security groups. "Delete" and "Create health check source".
 - The dialog asks for a name, a VPC, two subnets or more, and security groups, which count for all of the subnets.
 - The table is read every 3 seconds while a source is created or deleted.
+- A source that a health check uses can't be deleted. The dialog says so.
 
 ## CIDR collections
 

@@ -258,10 +258,11 @@ function TestRecordForm({ zone }: { zone: HostedZoneDetail }) {
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
+    // The old answer or its error would stand below a question that it doesn't belong to
+    setTested(null);
+    testRecord.reset();
     if (Object.keys(currentErrors).length > 0) return;
     const query = toTestQuery(values, toFullName(values.subdomain, zone));
-    // The old answer would stand below a question that it doesn't belong to
-    setTested(null);
     testRecord.mutate(query, {
       onSuccess: (answer) => setTested({ subdomain: values.subdomain.trim(), query, answer }),
     });

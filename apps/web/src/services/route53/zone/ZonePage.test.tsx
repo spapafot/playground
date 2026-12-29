@@ -85,6 +85,22 @@ describe('ZonePage', () => {
     expect(await screen.findByText('No hosted zones')).toBeInTheDocument();
   });
 
+  it('should close the deletion when the user follows its link to the same page', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(zoneRoutes({ zone: zoneDetail(), records: [NS_RECORD, dnsRecord()] }));
+    renderApp(ZONE_PATH);
+    await user.click(await screen.findByRole('button', { name: 'Delete zone' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete hosted zone shop.test?' });
+
+    // Act
+    await user.click(within(dialog).getByRole('link', { name: 'Go to hosted zone details' }));
+
+    // Assert
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: /shop\.test/ })).toBeInTheDocument();
+  });
+
   it('should send the changed tags with those that the dialog was opened with', async () => {
     // Arrange
     const user = userEvent.setup();

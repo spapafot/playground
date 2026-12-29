@@ -104,6 +104,11 @@ export function HostedZonesPage() {
       <EmptyState
         title="No hosted zones"
         description="There are no hosted zones created for this account."
+        action={
+          <Button onClick={() => navigate(route53Paths.createHostedZone)}>
+            Create hosted zone
+          </Button>
+        }
       />
     ),
     trackBy: 'id',

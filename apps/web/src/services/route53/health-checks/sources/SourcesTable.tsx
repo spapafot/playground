@@ -94,7 +94,7 @@ export function SourcesTable() {
           variables={deleted.id}
           onDismiss={() => setDeleted(null)}
         >
-          Health checks that use it can&apos;t reach their endpoint any more.
+          Route 53 doesn&apos;t delete a source that a health check uses.
         </DeleteResourceModal>
       )}
     </>

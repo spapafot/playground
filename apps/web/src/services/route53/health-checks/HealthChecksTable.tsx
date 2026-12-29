@@ -200,6 +200,7 @@ export function HealthChecksTable() {
     ) : (
       <Box color="text-status-inactive">Select a health check to see its metrics.</Box>
     ),
+    hidesPreferences: true,
   });
 
   function runAction(action: RowAction, healthCheck: HealthCheck): void {

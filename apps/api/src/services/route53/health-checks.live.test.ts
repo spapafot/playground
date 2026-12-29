@@ -24,6 +24,7 @@ import {
   createRecords,
   createZone,
   deleteCreatedZones,
+  errorOf,
   NO_CONTENT,
   read,
   record,
@@ -247,6 +248,10 @@ describeLive('Route 53 health checks', () => {
       expect(healthCheckSource).toMatchObject({ name, vpcId });
       expect(check).toMatchObject({ isPrivateEndpoint: true, healthCheckSourceId: sourceId });
       await waitForStatus(check.id, true);
+      const refusal = await send('DELETE', `/health-check-sources/${sourceId}`);
+      expect(refusal.status).toBe(400);
+      expect((await errorOf(refusal)).message).toContain('is used by 1 health check');
+      expect((await readSource())?.status).toBe('CREATE_COMPLETED');
     },
     SOURCE_TIMEOUT_MS,
   );

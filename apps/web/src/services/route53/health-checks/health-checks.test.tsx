@@ -85,6 +85,22 @@ describe('HealthChecksPage', () => {
     expect(screen.getAllByRole('button', { name: 'Create health check' })).toHaveLength(2);
   });
 
+  it('should open the metrics of a health check in a panel that cannot be moved', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(healthCheckRoutes({ checks: [healthCheck()] }));
+    renderApp(LIST_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('checkbox', { name: /shop/ }));
+
+    // Assert
+    expect(await screen.findByRole('button', { name: 'Close panel' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Split panel preferences' }),
+    ).not.toBeInTheDocument();
+  });
+
   it('should show why the list failed and read it again', async () => {
     // Arrange
     const user = setUser();
@@ -460,6 +476,25 @@ describe('HealthCheckPage', () => {
 });
 
 describe('health check sources', () => {
+  it('should say before the deletion that a source in use stays', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      ...healthCheckRoutes({ checks: [] }),
+      [SOURCES_URL]: { body: { healthCheckSources: [healthCheckSource()] } },
+    });
+    renderApp(`${LIST_PATH}?tab=sources`);
+
+    // Act
+    await user.click(await screen.findByRole('radio'));
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByRole('dialog')).toHaveTextContent(
+      "Route 53 doesn't delete a source that a health check uses.",
+    );
+  });
+
   it('should follow a source until it is available', async () => {
     // Arrange
     let reads = 0;

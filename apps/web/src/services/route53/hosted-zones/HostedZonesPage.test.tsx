@@ -40,15 +40,19 @@ describe('HostedZonesPage', () => {
     );
   });
 
-  it('should show the empty state without zones', async () => {
+  it('should offer to create the first zone', async () => {
     // Arrange
+    const user = userEvent.setup();
     mockApi({ [LIST_URL]: { body: { hostedZones: [] } } });
+    renderApp(PAGE);
+    const table = await screen.findByRole('table', { name: 'Hosted zones' });
+    expect(await within(table).findByText('No hosted zones')).toBeInTheDocument();
 
     // Act
-    renderApp(PAGE);
+    await user.click(within(table).getByRole('button', { name: 'Create hosted zone' }));
 
     // Assert
-    expect(await screen.findByText('No hosted zones')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /^Create hosted zone/ })).toBeInTheDocument();
   });
 
   it('should show the name servers of the selected zone', async () => {
