@@ -116,7 +116,7 @@ export async function runSmoke({ name, warmUpPaths, walk, cleanUp }) {
 
   async function confirmDeletion({ word = 'delete', button = 'Delete' } = {}) {
     const dialog = page.getByRole('dialog');
-    await dialog.getByPlaceholder(word, { exact: true }).fill(word);
+    await dialog.getByPlaceholder(word).fill(word);
     await dialog.getByRole('button', { name: button, exact: true }).click();
   }
 
