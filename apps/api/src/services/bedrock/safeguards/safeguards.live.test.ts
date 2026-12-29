@@ -125,6 +125,18 @@ const POLICY_DEFINITION = {
   ],
 };
 
+/** The emulator makes scenarios only from rules over custom types and Boolean variables. */
+const SCENARIO_DEFINITION = {
+  ...POLICY_DEFINITION,
+  variables: [
+    { name: 'employmentType', type: 'EmploymentType', description: 'Employment type' },
+    { name: 'accruesVacation', type: 'bool', description: 'Whether vacation days accrue' },
+  ],
+  rules: [
+    { id: 'A00000000001', expression: '(=> (= employmentType PART_TIME) (not accruesVacation))' },
+  ],
+};
+
 /** A guardrail with every setting that Playground's form does not show. */
 function hiddenSettingsGuardrail(name: string, kmsKeyId: string): CreateGuardrailCommandInput {
   return {
@@ -456,7 +468,7 @@ async function runBuild(policyId: string, input: object): Promise<BuildWorkflowD
 
 describeLive('Bedrock Automated Reasoning policies against the emulator', () => {
   it(
-    'should create a policy from a document, build it twice at most, rename it and delete it',
+    'should create a policy from a document, run one build at a time and two at most, and delete it',
     async () => {
       // Arrange
       const name = uniqueName(NAME_PREFIX);
@@ -479,12 +491,17 @@ describeLive('Bedrock Automated Reasoning policies against the emulator', () => 
       const { buildWorkflow } = (await buildResponse.json()) as { buildWorkflow: BuildWorkflowDto };
       const buildsApi = `${POLICIES_API}/${created.id}/build-workflows`;
       const importPolicy = () => sendJson(buildsApi, 'POST', { type: 'IMPORT_POLICY' });
+      const waitForBuilds = () =>
+        poll(
+          () => readJson<{ buildWorkflows: BuildWorkflowDto[] }>(buildsApi),
+          ({ buildWorkflows }) =>
+            buildWorkflows.every((workflow) => FINISHED_BUILD_STATUSES.has(workflow.status)),
+        );
+      const buildBesideAnother = await importPolicy();
+      const buildBesideAnotherError = await buildBesideAnother.json();
+      await waitForBuilds();
       const secondBuild = await importPolicy();
-      const builds = await poll(
-        () => readJson<{ buildWorkflows: BuildWorkflowDto[] }>(buildsApi),
-        ({ buildWorkflows }) =>
-          buildWorkflows.every((workflow) => FINISHED_BUILD_STATUSES.has(workflow.status)),
-      );
+      const builds = await waitForBuilds();
       const thirdBuild = await importPolicy();
       const thirdBuildError = await thirdBuild.json();
       const [newestBuild] = builds.buildWorkflows;
@@ -519,6 +536,8 @@ describeLive('Bedrock Automated Reasoning policies against the emulator', () => 
         documentContentType: 'txt',
         documentDescription: 'HR leave rules',
       });
+      expect(buildBesideAnother.status).toBe(409);
+      expect(buildBesideAnotherError).toMatchObject({ error: { code: 'ResourceInUseException' } });
       expect(secondBuild.status).toBe(201);
       expect(builds.buildWorkflows).toEqual([
         expect.objectContaining({ type: 'IMPORT_POLICY', status: 'COMPLETED' }),
@@ -690,8 +709,6 @@ describeLive('Bedrock Automated Reasoning policies against the emulator', () => 
       const staleAnnotationDelete = await deleteFirst(oneAnnotation.hash);
       const annotationDelete = await deleteFirst(twoAnnotations.hash);
       const annotationsLeft = await readAnnotations();
-      const scenarios = await runBuild(policy.id, { type: 'GENERATE_POLICY_SCENARIOS' });
-      const scenarioResults = await readResults(scenarios);
       const staleDelete = await deleteBuild(ingest, ingest.createdAt ?? '');
       const freshDelete = await deleteBuild(ingest, ingest.updatedAt ?? '');
       const gone = await app.request(`${buildsApi}/${ingest.id}`);
@@ -719,12 +736,36 @@ describeLive('Bedrock Automated Reasoning policies against the emulator', () => 
       expect(staleAnnotationDelete.status).toBe(409);
       expect(annotationDelete.status).toBe(204);
       expect(annotationsLeft.annotations).toEqual([twoAnnotations.annotations[1]]);
-      expect(scenarioResults.scenarios).toEqual([
-        expect.objectContaining({ expectedResult: 'VALID', ruleIds: ['A00000000001'] }),
-      ]);
       expect(staleDelete.status).toBe(409);
       expect(freshDelete.status).toBe(204);
       expect(gone.status).toBe(404);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should read a scenario for each case that a rule about types and Boolean variables allows',
+    async () => {
+      // Arrange
+      const policy = await createPolicy({
+        name: uniqueName(NAME_PREFIX),
+        policyDefinition: SCENARIO_DEFINITION,
+      });
+
+      // Act
+      const build = await runBuild(policy.id, { type: 'GENERATE_POLICY_SCENARIOS' });
+      const { results } = await readJson<{ results: BuildResultsDto }>(
+        `${POLICIES_API}/${policy.id}/build-workflows/${build.id}/results`,
+      );
+
+      // Assert
+      expect(results.scenarios).toHaveLength(3);
+      expect(results.scenarios).toContainEqual({
+        expression: '(and (= employmentType PART_TIME) (= accruesVacation false))',
+        alternateExpression: 'employmentType is PART_TIME and accruesVacation is false',
+        expectedResult: 'SATISFIABLE',
+        ruleIds: ['A00000000001'],
+      });
     },
     TEST_TIMEOUT_MS,
   );

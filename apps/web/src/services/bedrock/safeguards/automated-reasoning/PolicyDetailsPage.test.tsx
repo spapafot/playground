@@ -465,6 +465,20 @@ describe('PolicyDetailsPage', () => {
     });
   });
 
+  it('should start no build while another one runs', async () => {
+    mockDetailsApi({
+      [`GET ${BUILDS_API}`]: { body: { buildWorkflows: [buildWorkflow({ status: 'BUILDING' })] } },
+    });
+    renderApp(DETAILS_TAB_PATH);
+
+    await screen.findByRole('radio', { name: `Select build ${WORKFLOW_ID}` });
+
+    expect(screen.getByRole('button', { name: 'Start build' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+  });
+
   it('should cancel a running build', async () => {
     // Arrange
     const user = userEvent.setup();

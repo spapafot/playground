@@ -557,6 +557,38 @@ describe('PolicyTestsTab', () => {
       },
     };
 
+    it.each([
+      ['has only rules about numbers', buildResults().definition, /not from rules about numbers/],
+      [
+        'has no rules',
+        { version: '1.0', types: [], variables: [], rules: [] },
+        /has no rules to generate/,
+      ],
+    ])(
+      'should say why there are no scenarios when the policy %s',
+      async (_, definition, reason) => {
+        // Arrange
+        const user = userEvent.setup();
+        mockTestsApi({
+          ...scenarioRoutes,
+          [`GET ${SCENARIO_BUILD_API}/results`]: {
+            body: { results: buildResults({ scenarios: null, definition }) },
+          },
+          [`POST ${BUILDS_API}`]: { status: 201, body: { buildWorkflow: SCENARIO_BUILD } },
+        });
+        renderApp(PAGE_PATH);
+
+        // Act
+        await user.click(await screen.findByRole('button', { name: 'Generate' }));
+
+        // Assert
+        const dialog = await screen.findByRole('dialog', {
+          name: 'Generate test from policy rules',
+        });
+        expect(await within(dialog).findByText(reason)).toBeInTheDocument();
+      },
+    );
+
     async function clickOnceEnabled(user: UserEvent, dialog: HTMLElement, name: string) {
       const button = within(dialog).getByRole('button', { name });
       await waitFor(() => expect(button).toBeEnabled());

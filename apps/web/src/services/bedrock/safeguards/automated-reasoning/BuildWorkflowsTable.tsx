@@ -72,6 +72,7 @@ export function BuildWorkflowsTable({ policyId, builds }: BuildWorkflowsTablePro
   const selectedId = selected[0]?.id;
   // The selection follows the refreshed rows, so its status is the current one
   const current = (builds.data ?? []).find((workflow) => workflow.id === selectedId);
+  const isAnyRunning = (builds.data ?? []).some(({ status }) => isBuildRunning(status));
 
   if (builds.error) {
     return (
@@ -110,7 +111,7 @@ export function BuildWorkflowsTable({ policyId, builds }: BuildWorkflowsTablePro
         header={
           <Header
             counter={`(${builds.data?.length ?? 0})`}
-            description="A build checks the definition and makes its quality report. Tests run on a completed build. A policy can have two builds, whatever their status, so delete one to start a third."
+            description="A build checks the definition and makes its quality report. Tests run on a completed build. One build runs at a time, and a policy can have two builds, whatever their status, so delete one to start a third."
             actions={
               <SpaceBetween direction="horizontal" size="xs">
                 <DoubleClickGuard>
@@ -129,7 +130,13 @@ export function BuildWorkflowsTable({ policyId, builds }: BuildWorkflowsTablePro
                 >
                   Delete build
                 </Button>
-                <Button onClick={() => setIsStarting(true)}>Start build</Button>
+                <Button
+                  disabled={isAnyRunning}
+                  disabledReason="A build is running. Start another one when it has ended."
+                  onClick={() => setIsStarting(true)}
+                >
+                  Start build
+                </Button>
               </SpaceBetween>
             }
           >

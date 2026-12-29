@@ -111,8 +111,10 @@ function ScenariosProgress({
     );
   }
   if (results.data) {
-    return results.data.scenarios?.length
-      ? 'Every scenario of the policy is a test already.'
+    const { scenarios, definition } = results.data;
+    if (scenarios?.length) return 'Every scenario of the policy is a test already.';
+    return definition?.rules.length
+      ? 'No scenarios were generated. The emulator makes them only from rules about custom types and Boolean variables, not from rules about numbers.'
       : 'The policy has no rules to generate scenarios from.';
   }
   if (build.data && build.data.status !== 'COMPLETED' && !isBuildRunning(build.data.status)) {
