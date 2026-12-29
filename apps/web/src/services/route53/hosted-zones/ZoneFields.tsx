@@ -59,7 +59,7 @@ export function PublicDnsFallbackField({
         checked={checked}
         disabled={disabled}
         onChange={({ detail }) => onChange(detail.checked)}
-        description={`When a name doesn't exist in this private hosted zone, Route 53 retries the query against public DNS and returns the public answer instead of NXDOMAIN. When the name doesn't exist in public DNS either, the query still returns NXDOMAIN. Applies to all names in the zone, across every associated VPC.${note ? ` ${note}` : ''}`}
+        description={`When a name doesn't exist in this private hosted zone, Route 53 retries the query against public DNS and returns the public answer instead of NXDOMAIN. When the name doesn't exist in public DNS either, the query still returns NXDOMAIN. Applies to all names in the zone, across every associated VPC. The emulator stores the setting, but always looks the name up in its public hosted zones.${note ? ` ${note}` : ''}`}
       >
         Enable public DNS fallback
       </Checkbox>

@@ -110,6 +110,26 @@ describe('CreateRecordPage', () => {
     ]);
   });
 
+  it.each([
+    ['Geolocation', /^Location/, 'knows the location of only a few IP addresses'],
+    ['Latency', /^Region/, 'does not choose the answer by the latency to the client'],
+    ['Geoproximity', /^Endpoint location type/, 'does not choose the answer by the distance'],
+  ])('should say what the emulator does with the policy %s', async (policy, field, note) => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(zoneRoutes(STATE));
+    renderApp(PAGE);
+    const form = await recordForm(1);
+
+    // Act
+    await choose(user, form, /^Routing policy/, new RegExp(`^${policy}`));
+
+    // Assert
+    expect(within(form).getByRole('button', { name: field })).toHaveAccessibleDescription(
+      expect.stringContaining(note),
+    );
+  });
+
   it('should refuse the same record twice before anything is sent', async () => {
     // Arrange
     const user = userEvent.setup();

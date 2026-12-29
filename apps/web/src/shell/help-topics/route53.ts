@@ -42,6 +42,9 @@ export const help: ServiceHelp = {
       name is looked up in the public DNS. Without it, the answer is that the name doesn't exist.
 
       It needs the advanced tier. Turn it off before you go back to the standard tier.
+
+      The emulator keeps the setting, but it has no effect: such a name is always looked up in the
+      public hosted zones of the emulator.
     `,
     'VPCs to associate with the hosted zone': `
       The VPCs whose resources can resolve the names of the private hosted zone. A private hosted
@@ -89,8 +92,9 @@ export const help: ServiceHelp = {
       The policy decides which of the records with the same name and type Route 53 answers with. With
       simple routing there is only one such record.
 
-      The emulator gives every client the same answer for latency, geoproximity and AZ affinity
-      records.
+      The emulator doesn't know the latency or the distance to a client, or its Availability Zone.
+      You can create latency, geoproximity and AZ affinity records, but the place of the client
+      doesn't change the answer.
     `,
     'Configure records': `
       Define each record in the dialog. They stand in the list until you choose Create records. Then
@@ -126,7 +130,7 @@ export const help: ServiceHelp = {
     `,
     'TTL (seconds)': `
       How long a resolver can keep the answer before it asks again. A short time makes a change
-      visible sooner. All records of one name and type need the same TTL.
+      visible sooner. All weighted records of one name and type have the same TTL.
     `,
     'Routing policy': `
       How Route 53 picks its answer when several records have the same name and type.
@@ -136,9 +140,12 @@ export const help: ServiceHelp = {
 
       The emulator answers by weight, failover, multivalue and IP address as Route 53 does. For
       geolocation it knows the place of only a few addresses, such as 8.8.8.8 (United States) and
-      1.1.1.1 (Australia), and gives every other client the default record. For latency,
-      geoproximity and Availability Zone affinity every client gets the same answer: for latency
-      and geoproximity the record of us-east-1 if there is one.
+      1.1.1.1 (Australia), and gives every other client the default record.
+
+      For latency, geoproximity and Availability Zone affinity the place of the client doesn't
+      count. Latency gives the record of us-east-1 if there is one, and geoproximity the record that
+      is nearest to that Region. In Test record, a resolver IP address turns that off: the answer is
+      then the record whose record ID comes first.
     `,
     'Health check ID': `
       Route 53 leaves the record out of its answers while the health check is unhealthy. A record
@@ -178,7 +185,8 @@ export const help: ServiceHelp = {
       Route 53 can't test the records of a private hosted zone.
 
       For geolocation the emulator knows only a few addresses, such as 8.8.8.8 (United States) and
-      1.1.1.1 (Australia). For latency and geoproximity every address gets the same answer.
+      1.1.1.1 (Australia). For latency and geoproximity the place of an address doesn't count. Leave
+      the resolver IP address blank for them, and the emulator answers as for US East (N. Virginia).
     `,
     'Record name - optional': `
       The part of the name in front of the hosted zone. Leave it blank for the domain itself. A name
@@ -186,6 +194,10 @@ export const help: ServiceHelp = {
     `,
     'Resolver IP address': `
       The address of the DNS resolver that asks for the client. Geolocation records answer by it.
+      Without an address they give the default record.
+
+      Latency and geoproximity records don't look at the place of the address in the emulator. With
+      any address, the record whose record ID comes first is the answer.
 
       IP-based records don't look at it in the emulator. Enter a client subnet IP for them.
     `,

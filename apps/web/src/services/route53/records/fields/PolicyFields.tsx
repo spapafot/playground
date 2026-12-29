@@ -63,6 +63,7 @@ function GeolocationField({ values, errors, onChange }: RecordFieldProps) {
     <FormField
       label="Location"
       description="Choose a location that DNS queries originate from. Queries from that location are routed to the resource that you specify in this record. Choose Default to route queries from locations that you don't create records for."
+      constraintText="The emulator knows the location of only a few IP addresses, such as 8.8.8.8 (United States). Every other client gets the default record."
       errorText={errors.geolocation}
       stretch
     >
@@ -107,6 +108,7 @@ function LatencyField({ values, errors, onChange }: RecordFieldProps) {
     <FormField
       label="Region"
       description="The Amazon EC2 region where the resource that you specified in this record resides. You can only create one latency record for each Amazon EC2 region. You aren't required to create latency records for all Amazon EC2 regions."
+      constraintText="The emulator stores the region, but does not choose the answer by the latency to the client."
       errorText={errors.latencyRegion}
       stretch
     >
@@ -193,7 +195,11 @@ function LocalZoneField({ values, errors, onChange }: RecordFieldProps) {
 
 function GeoproximityTypeField({ values, onChange }: RecordFieldProps) {
   return (
-    <FormField label="Endpoint location type" stretch>
+    <FormField
+      label="Endpoint location type"
+      constraintText="The emulator stores the location, but does not choose the answer by the distance to the client."
+      stretch
+    >
       <Select
         options={GEOPROXIMITY_TYPES}
         selectedOption={

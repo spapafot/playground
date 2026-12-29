@@ -169,7 +169,7 @@ function QuerySettings({ values, errors, onChange }: FieldProps) {
       header={
         <Header
           variant="h2"
-          description="Simulate the response that Route 53 returns to a specific IP address. This is useful for testing geolocation and latency records."
+          description="Simulate the response that Route 53 returns to a specific IP address. This is useful for testing geolocation and IP-based records."
         >
           Settings to simulate DNS queries - <i>optional</i>
         </Header>
@@ -227,7 +227,7 @@ function QuerySettings({ values, errors, onChange }: FieldProps) {
       <FormField
         label="Resolver IP address"
         info={<InfoLink topic="Resolver IP address" />}
-        description="The IP address that the tool uses to simulate the location of the DNS resolver that a client uses to make requests. If you omit this value, the tool uses the IP address of a DNS resolver in the AWS US East (N. Virginia) Region."
+        description="The IP address that the tool uses to simulate the location of the DNS resolver that a client uses to make requests. If you omit this value, geolocation records answer with the default record."
         errorText={errors.resolverIp}
         stretch
       >
