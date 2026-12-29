@@ -57,7 +57,7 @@ async function evaluator({ page, log, openPage, screenshot, expectText }) {
   await page.getByText('200', { exact: true }).waitFor();
 }
 
-async function configuration({ page, log, openPage, screenshot, expectText }) {
+async function configuration({ page, log, openPage, screenshot, expectText, confirmDeletion }) {
   await api('POST', LOG_GROUPS_PATH, { name: logGroupName });
   log('Create an evaluation configuration with the evaluator');
   await openPage(CONFIGURATIONS_PATH);
@@ -102,9 +102,8 @@ async function configuration({ page, log, openPage, screenshot, expectText }) {
   log('Delete it');
   await page.getByRole('button', { name: 'Enable', exact: true, disabled: false }).waitFor();
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Delete evaluation configuration' });
-  await dialog.getByRole('textbox').fill('confirm');
-  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Delete evaluation configuration' }).waitFor();
+  await confirmDeletion({ word: 'confirm' });
   await expectText(`Evaluation configuration ${configurationName} was deleted.`);
 }
 

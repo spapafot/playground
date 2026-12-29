@@ -114,10 +114,10 @@ export async function runSmoke({ name, warmUpPaths, walk, cleanUp }) {
     await page.waitForTimeout(EDITOR_SETTLE_MS);
   }
 
-  async function confirmDeletion() {
+  async function confirmDeletion({ word = 'delete', button = 'Delete' } = {}) {
     const dialog = page.getByRole('dialog');
-    await dialog.getByPlaceholder('delete').fill('delete');
-    await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+    await dialog.getByPlaceholder(word, { exact: true }).fill(word);
+    await dialog.getByRole('button', { name: button, exact: true }).click();
   }
 
   try {

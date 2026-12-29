@@ -15,9 +15,7 @@
   min-inline-size: 0;
 }
 
-/* Beside the select, which stands under its label */
 .agentcore-existing-role__actions {
   display: flex;
   gap: 12px;
-  padding-block-start: 24px;
 }

@@ -49,7 +49,7 @@ Built without a capture:
 On the Agents page, above "Agent runtimes", once there is a harness or an agent (built without a capture):
 
 - Table "Harnesses" with the count. Actions: refresh (icon), "Delete", "Create Harness" (primary). Single selection. Columns "Name" (link), "ID", "Status", "Version", "Last updated". Filter "Find harnesses". It refreshes every 2 seconds while a harness is changing.
-- "Delete" (also in the menu of the details page): dialog "Delete <name>?", "Permanently delete <name>. This can't be undone.", 'To confirm deletion, type "delete".', "Cancel" and "Delete"; for a harness with a managed memory the checkbox "Also delete the managed memory" ("The service made the memory <memory id> for this harness. It stays, with everything in it, unless you delete it too."). Flash "Harness <name> deleted.", with "The memory <memory id> stays, with everything in it." when it was not deleted.
+- "Delete" (also in the menu of the details page): dialog "Delete <name>?", "Permanently delete <name>. This can't be undone.", 'To confirm deletion, type the agent name or "delete".', "Cancel" and "Delete"; for a harness with a managed memory the checkbox "Also delete the managed memory" ("The service made the memory <memory id> for this harness. It stays, with everything in it, unless you delete it too."). Flash "Harness <name> deleted.", with "The memory <memory id> stays, with everything in it." when it was not deleted.
 
 ## Create Harness and Update
 

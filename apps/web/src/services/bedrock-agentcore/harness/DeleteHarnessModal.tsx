@@ -51,7 +51,8 @@ export function DeleteHarnessModal({ harness, onDismiss, onDeleted }: DeleteHarn
       visible
       title={`Delete ${harness.name}?`}
       confirmationText={CONFIRMATION_TEXT}
-      fieldLabel={`To confirm deletion, type "${CONFIRMATION_TEXT}".`}
+      otherConfirmationText={harness.name}
+      fieldLabel={`To confirm deletion, type the agent name or "${CONFIRMATION_TEXT}".`}
       confirmLabel="Delete"
       loading={deleteHarness.isPending}
       onConfirm={confirmDelete}

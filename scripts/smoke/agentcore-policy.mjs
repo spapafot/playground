@@ -133,10 +133,9 @@ async function deletion({ page, log, screenshot, expectText, confirmDeletion }) 
   await expectText(`Policy ${policyName} was deleted.`);
   await page.getByText('No policies').waitFor();
   await page.getByRole('button', { name: 'Delete', exact: true }).first().click();
-  const dialog = page.getByRole('dialog', { name: `Delete policy engine ${engineName}` });
-  await dialog.getByRole('textbox').fill('delete');
+  await page.getByRole('dialog', { name: `Delete policy engine ${engineName}` }).waitFor();
   await screenshot('policy-engine-delete');
-  await dialog.getByRole('button', { name: 'Confirm' }).click();
+  await confirmDeletion({ button: 'Confirm' });
   await expectText(`Policy engine ${engineName} was deleted.`);
 }
 

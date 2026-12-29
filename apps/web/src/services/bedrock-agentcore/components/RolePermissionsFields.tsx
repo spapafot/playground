@@ -40,6 +40,8 @@ function ExistingRole({
           roleArn={roleArn}
           onChange={onChange}
           errorText={errorText}
+          isLabelHidden
+          placeholder="Choose an existing role"
           serviceId={AGENTCORE_SERVICE_ID}
           servicePrincipal={AGENTCORE_SERVICE_PRINCIPAL}
         />
