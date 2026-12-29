@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import type { HealthCheckSource } from '../route53-types';
 import {
   alarmCheck,
   calculatedCheck,
@@ -525,12 +526,15 @@ describe('health check sources', () => {
       cidrBlock: '10.0.0.0/24',
       state: 'available',
     };
+    const created = healthCheckSource();
+    const sources: HealthCheckSource[] = [];
     const fetchMock = mockApi({
       ...healthCheckRoutes({ checks: [] }),
-      [SOURCES_URL]: ({ method }) =>
-        method === 'POST'
-          ? { status: 201, body: { healthCheckSource: healthCheckSource() } }
-          : { body: { healthCheckSources: [] } },
+      [SOURCES_URL]: ({ method }) => {
+        if (method === 'GET') return { body: { healthCheckSources: [...sources] } };
+        sources.push(created);
+        return { status: 201, body: { healthCheckSource: created } };
+      },
       '/api/ec2/network/vpcs': {
         body: {
           vpcs: [{ vpcId: 'vpc-1', name: 'main', cidrBlock: '10.0.0.0/16', isDefault: false }],
@@ -574,6 +578,7 @@ describe('health check sources', () => {
     // Assert
     expect(await screen.findByText(/The health check source is being created/)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(await screen.findByRole('row', { name: /source-1/ })).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', SOURCES_URL)).toEqual([
       {
         name: null,

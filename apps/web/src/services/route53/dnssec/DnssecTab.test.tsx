@@ -166,11 +166,18 @@ describe('DnssecTab', () => {
   it('should create a key and close the dialog', async () => {
     // Arrange
     const user = userEvent.setup();
+    const created = keySigningKey({ name: 'ksk_2' });
+    const dnssec: Dnssec = {
+      status: 'NOT_SIGNING',
+      statusMessage: null,
+      keySigningKeys: [keySigningKey()],
+    };
     const fetchMock = mockApi({
-      ...routes({ keySigningKeys: [keySigningKey()] }),
-      [`${ZONE_URL}/key-signing-keys`]: {
-        status: 201,
-        body: { keySigningKey: keySigningKey({ name: 'ksk_2' }) },
+      ...routes({}),
+      [DNSSEC_URL]: () => ({ body: { dnssec } }),
+      [`${ZONE_URL}/key-signing-keys`]: () => {
+        dnssec.keySigningKeys = [...dnssec.keySigningKeys, created];
+        return { status: 201, body: { keySigningKey: created } };
       },
     });
     openTab();
@@ -186,6 +193,7 @@ describe('DnssecTab', () => {
     // Assert
     expect(await screen.findByText('KSK ksk_2 was created.')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(await screen.findByRole('row', { name: /ksk_2/ })).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', `${ZONE_URL}/key-signing-keys`)).toEqual([
       { name: 'ksk_2', kmsKey: { newAlias: 'dnssec' }, isActive: true },
     ]);
