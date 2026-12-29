@@ -1,9 +1,12 @@
 // Browser smoke test for Route 53: a hosted zone, two weighted records with one name, the edit of
-// one of them, a zone file, Test record, the advanced features, a health check, and a CIDR
-// collection that an IP-based record uses. Needs the API, the web dev server and the emulator.
+// one of them, a zone file, Test record, a key-signing key with DNSSEC signing, the advanced
+// features, a health check, a health check source, and a CIDR collection that an IP-based record
+// uses. Needs the API, the web dev server and the emulator.
 // Usage: node scripts/smoke/route53.mjs [screenshot directory]
 //
 // No name is looked up in the DNS: the emulator answers only through Test record.
+import { setTimeout as sleep } from 'node:timers/promises';
+
 import { expectTitle } from './lib/expect-title.mjs';
 import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
 
@@ -11,7 +14,11 @@ const suffix = uniqueSuffix();
 const zoneName = `r53-smoke-${suffix}.test`;
 const checkName = `pg-r53-smoke-${suffix}`;
 const collectionName = `pg-r53-smoke-${suffix}`;
+const keyAlias = `pg-r53-smoke-${suffix}`;
+const kskName = 'smoke_ksk';
 const STATUS_TIMEOUT_MS = 120_000;
+const KEY_DELETION_DAYS = 7;
+const SOURCE_POLL_MS = 1000;
 const ZONE_FILE = `$TTL 1h
 api   IN A   192.0.2.5
       IN A   192.0.2.6
@@ -55,6 +62,28 @@ async function deleteHealthChecks() {
   }
 }
 
+/** The emulator refuses to delete a source while it is being created, so this waits for it. */
+async function deleteSources() {
+  const deadline = Date.now() + STATUS_TIMEOUT_MS;
+  for (;;) {
+    const { healthCheckSources } = await readApi('/route53/health-check-sources');
+    const source = healthCheckSources.find(({ name }) => name === checkName);
+    if (!source) return;
+    const isBusy = /_(PENDING|IN_PROGRESS)$/.test(source.status);
+    if (!isBusy) await api('DELETE', `/route53/health-check-sources/${source.id}`);
+    if (Date.now() > deadline) throw new Error(`Health check source ${source.id} is still there`);
+    await sleep(SOURCE_POLL_MS);
+  }
+}
+
+async function deleteKmsKeys() {
+  const { keys } = await readApi('/kms/keys?manager=customer');
+  for (const { keyId } of keys.filter(({ aliases }) => aliases.includes(keyAlias))) {
+    await api('DELETE', `/kms/aliases/${keyAlias}`);
+    await api('POST', `/kms/keys/${keyId}/deletion`, { pendingWindowInDays: KEY_DELETION_DAYS });
+  }
+}
+
 async function deleteCollections() {
   const { cidrCollections } = await readApi('/route53/cidr-collections');
   for (const { id } of cidrCollections.filter(({ name }) => name === collectionName)) {
@@ -63,7 +92,13 @@ async function deleteCollections() {
 }
 
 async function cleanUp() {
-  for (const step of [deleteZones, deleteHealthChecks, deleteCollections]) {
+  for (const step of [
+    deleteZones,
+    deleteKmsKeys,
+    deleteHealthChecks,
+    deleteSources,
+    deleteCollections,
+  ]) {
     await step().catch((error) => console.warn(`Clean-up: ${error.message}`));
   }
 }
@@ -88,15 +123,20 @@ await runSmoke({
     '/route53/hosted-zones/create',
     '/route53/health-checks',
     '/route53/health-checks/create',
+    '/route53/health-checks?tab=sources',
     '/route53/cidr-collections',
     '/route53/cidr-collections/create',
   ],
   cleanUp,
-  walk: async ({ page, log, openPage, screenshot, expectText, chooseOption }) => {
+  walk: async ({ page, log, openPage, screenshot, expectText, chooseOption, confirmDeletion }) => {
     const dialog = page.getByRole('dialog');
     // Exact, because the Info link beside a title has the title in its name
     const button = (name) => page.getByRole('button', { name, exact: true });
     const textbox = (name) => page.getByRole('textbox', { name });
+    const chooseAction = async (name) => {
+      await button('Actions').click();
+      await page.getByRole('menuitem', { name }).click();
+    };
 
     log('Create a CIDR collection');
     await openPage('/route53/cidr-collections/create');
@@ -113,6 +153,24 @@ await runSmoke({
     await expectText('CIDR location office was updated.');
     await expectText('2001:db8::/32');
     await screenshot('cidr-collection');
+
+    log('Create a health check source');
+    await openPage('/route53/health-checks?tab=sources');
+    await button('Create health check source').first().click();
+    await dialog.getByRole('textbox', { name: /^Name/ }).fill(checkName);
+    await dialog.getByRole('button', { name: /^VPC/ }).click();
+    await page.getByRole('option', { name: /\(default\)/ }).click();
+    await dialog.getByRole('button', { name: /^Subnets/ }).click();
+    for (const index of [0, 1]) await page.getByRole('option').nth(index).click();
+    await page.keyboard.press('Escape');
+    await dialog.getByRole('button', { name: /^Security groups/ }).click();
+    await page.getByRole('option').first().click();
+    await page.keyboard.press('Escape');
+    await screenshot('create-source');
+    await dialog.getByRole('button', { name: 'Create health check source' }).click();
+    await expectText(/^The health check source is being created/);
+    await dialog.waitFor({ state: 'hidden' });
+    await page.getByRole('row', { name: new RegExp(checkName) }).waitFor();
 
     log('Create a health check and wait for its status');
     await openPage('/route53/health-checks/create');
@@ -249,6 +307,31 @@ await runSmoke({
     await expectText('192.0.2.6');
     await screenshot('test-record');
 
+    log('Create a KSK, sign the hosted zone with it, and take both back');
+    await openPage(`/route53/hosted-zones/${zoneId}?tab=dnssec`);
+    await button('Switch to advanced view').click();
+    await button('Create KSK').click();
+    await dialog.getByRole('textbox', { name: /^KSK name/ }).fill(kskName);
+    await dialog.getByRole('textbox', { name: /^Alias/ }).fill(keyAlias);
+    await dialog.getByRole('button', { name: 'Create KSK' }).click();
+    await expectText(`KSK ${kskName} was created.`);
+    await dialog.waitFor({ state: 'hidden' });
+    await page.getByRole('radio', { name: `Select ${kskName}` }).click();
+    await button('Enable DNSSEC signing').click();
+    await dialog.getByRole('button', { name: 'Enable signing' }).click();
+    await expectText(`DNSSEC signing is on for ${zoneName}.`);
+    await screenshot('dnssec-signing');
+    await button('Disable DNSSEC signing').click();
+    await dialog.getByRole('checkbox', { name: /^The parent zone has no DS record/ }).check();
+    await dialog.getByRole('button', { name: 'Disable', exact: true }).click();
+    await expectText(`DNSSEC signing is off for ${zoneName}.`);
+    await chooseAction('Deactivate KSK');
+    await dialog.getByRole('button', { name: 'Deactivate', exact: true }).click();
+    await expectText(`KSK ${kskName} was deactivated.`);
+    await chooseAction('Delete KSK');
+    await confirmDeletion();
+    await expectText(`Key-signing key ${kskName} was deleted.`);
+
     log('Upgrade the hosted zone and look at its advanced features');
     await openPage(`/route53/hosted-zones/${zoneId}`);
     await button('Upgrade to advanced').first().click();
@@ -297,5 +380,14 @@ await runSmoke({
     await dialog.getByPlaceholder('confirm').fill('confirm');
     await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
     await expectText(`Health check ${checkName} was deleted.`);
+
+    log('Delete the health check source once it is there');
+    await openPage('/route53/health-checks?tab=sources');
+    const sourceRow = page.getByRole('row', { name: new RegExp(`${checkName}.*Available`) });
+    await sourceRow.waitFor({ timeout: STATUS_TIMEOUT_MS });
+    await sourceRow.getByRole('radio').click();
+    await button('Delete').click();
+    await confirmDeletion();
+    await expectText(`Health check source ${checkName} was deleted.`);
   },
 });
