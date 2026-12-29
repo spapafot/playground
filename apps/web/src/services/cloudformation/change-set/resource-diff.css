@@ -1,0 +1,65 @@
+/* The resource before and after the change, side by side as in the console's split panel. */
+.cloudformation-diff {
+  width: 100%;
+  border: 1px solid var(--playground-color-border);
+  border-collapse: collapse;
+  table-layout: fixed;
+  background: var(--playground-color-background-surface);
+  font-family: Monaco, Menlo, Consolas, 'Courier New', monospace;
+  font-size: 13px;
+  line-height: 22px;
+}
+
+.cloudformation-diff col.cloudformation-diff-number {
+  width: 48px;
+}
+
+.cloudformation-diff thead th {
+  padding: 8px;
+  border-bottom: 1px solid var(--playground-color-border);
+  background: var(--playground-color-background-page);
+  font-family: inherit;
+  font-weight: normal;
+  text-align: left;
+}
+
+.cloudformation-diff td {
+  padding: 0 8px;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+  white-space: pre-wrap;
+}
+
+.cloudformation-diff td.cloudformation-diff-number {
+  background: var(--playground-color-background-page);
+  color: var(--playground-color-text-secondary);
+}
+
+/* The sign is drawn before the text, so that copied text stays JSON. */
+.cloudformation-diff-text {
+  position: relative;
+  display: block;
+  padding-left: 24px;
+}
+
+.cloudformation-diff-removed .cloudformation-diff-text::before,
+.cloudformation-diff-added .cloudformation-diff-text::before {
+  position: absolute;
+  left: 4px;
+}
+
+.cloudformation-diff-removed .cloudformation-diff-text::before {
+  content: '-';
+}
+
+.cloudformation-diff-added .cloudformation-diff-text::before {
+  content: '+';
+}
+
+.cloudformation-diff td.cloudformation-diff-removed {
+  background: color-mix(in srgb, var(--playground-color-status-error) 12%, transparent);
+}
+
+.cloudformation-diff td.cloudformation-diff-added {
+  background: color-mix(in srgb, var(--playground-color-status-success) 14%, transparent);
+}
