@@ -125,7 +125,7 @@ describe('CreateRecordPage', () => {
 
     // Assert
     const second = await recordForm(2);
-    expect(within(second).getByText(/^Another record above has the same/)).toBeInTheDocument();
+    expect(within(second).getByText(/^Another new record has the same/)).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', RECORDS_URL)).toEqual([]);
   });
 

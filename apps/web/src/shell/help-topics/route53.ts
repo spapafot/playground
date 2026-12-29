@@ -3,6 +3,10 @@ import type { ServiceHelp } from '../topic-help';
 export const help: ServiceHelp = {
   documentationUrl: 'https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/Welcome.html',
   topics: {
+    'Route 53 Dashboard': `
+      How many hosted zones and health checks Route 53 has. Playground has no page for traffic
+      policies and for the registration of domains, so the dashboard leaves them out.
+    `,
     'Hosted zones': `
       A hosted zone holds the records of a domain, such as example.com, and of its subdomains. A
       public hosted zone answers the internet, a private one the VPCs that you associate with it.
@@ -80,6 +84,22 @@ export const help: ServiceHelp = {
 
       For a routing policy, add one record for each target with the same name and type and a record
       ID of its own.
+    `,
+    'Choose routing policy': `
+      The policy decides which of the records with the same name and type Route 53 answers with. With
+      simple routing there is only one such record.
+
+      The emulator gives every client the same answer for latency, geoproximity and AZ affinity
+      records.
+    `,
+    'Configure records': `
+      Define each record in the dialog. They stand in the list until you choose Create records. Then
+      Route 53 takes all of them together: if one is refused, none is created.
+    `,
+    'Value/Route traffic to': `
+      Enter the values of the record, or choose an AWS resource or another record of the hosted zone.
+      Then the record is an alias: it answers with the addresses that its target has at the time of
+      the query, and it has no TTL of its own.
     `,
     'Record name': `
       The part of the name in front of the hosted zone. Leave it blank for the domain itself. An

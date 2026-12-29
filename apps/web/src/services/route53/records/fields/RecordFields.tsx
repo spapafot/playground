@@ -1,70 +1,26 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import Checkbox from '@cloudscape-design/components/checkbox';
 import ColumnLayout from '@cloudscape-design/components/column-layout';
 import FormField from '@cloudscape-design/components/form-field';
-import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Textarea from '@cloudscape-design/components/textarea';
 import Toggle from '@cloudscape-design/components/toggle';
 import type { ReactElement } from 'react';
 
 import { InfoLink } from '../../../../components/InfoLink';
-import type { RecordType, RoutingPolicy } from '../../route53-types';
-import { endpointsFor } from '../alias-endpoints';
-import { RECORD_TYPE_DESCRIPTIONS, recordTypeLabel } from '../record-types';
-import { valuePlaceholder } from '../record-values';
+import type { RoutingPolicy } from '../../route53-types';
 import { AliasFields } from './AliasFields';
+import {
+  EvaluateTargetHealthField,
+  RecordIdField,
+  RecordNameField,
+  RecordTypeField,
+  TtlField,
+  ValueTextarea,
+} from './BasicFields';
 import type { RecordFieldProps, ZoneRecords } from './field-props';
 import { HealthCheckField } from './HealthCheckField';
 import { policyFields } from './PolicyFields';
 import { POLICY_OPTIONS } from './policy-options';
-import './record-fields.css';
-
-const TTL_BUTTONS = [
-  { text: '1m', label: 'Set the TTL to 1 minute', seconds: 60 },
-  { text: '1h', label: 'Set the TTL to 1 hour', seconds: 3600 },
-  { text: '1d', label: 'Set the TTL to 1 day', seconds: 86_400 },
-];
-const TYPE_OPTIONS = RECORD_TYPE_DESCRIPTIONS.map(([type]) => ({
-  value: type,
-  label: recordTypeLabel(type),
-}));
-const VALUE_ROWS = 4;
-
-function TtlField({ values, errors, onChange }: RecordFieldProps) {
-  return (
-    <FormField
-      label="TTL (seconds)"
-      info={<InfoLink topic="TTL (seconds)" />}
-      constraintText="Recommended values: 60 to 172800 (two days)"
-      errorText={errors.ttl}
-      stretch
-    >
-      <div className="pg-r53-field-row">
-        <Input
-          type="number"
-          inputMode="numeric"
-          value={values.ttl}
-          onChange={({ detail }) => onChange({ ttl: detail.value })}
-        />
-        <SpaceBetween direction="horizontal" size="xs">
-          {TTL_BUTTONS.map(({ text, label, seconds }) => (
-            <Button
-              key={text}
-              formAction="none"
-              ariaLabel={label}
-              onClick={() => onChange({ ttl: String(seconds) })}
-            >
-              {text}
-            </Button>
-          ))}
-        </SpaceBetween>
-      </div>
-    </FormField>
-  );
-}
 
 function RoutingPolicyField({ values, onChange }: RecordFieldProps) {
   // An alias can't have the policy, as its own field says
@@ -82,36 +38,6 @@ function RoutingPolicyField({ values, onChange }: RecordFieldProps) {
           onChange({ policy: detail.selectedOption.value as RoutingPolicy })
         }
       />
-    </FormField>
-  );
-}
-
-function RecordIdField({ values, errors, onChange }: RecordFieldProps) {
-  return (
-    <FormField
-      label="Record ID"
-      info={<InfoLink topic="Record ID" />}
-      errorText={errors.recordId}
-      stretch
-    >
-      <Input
-        value={values.recordId}
-        placeholder="US West load balancer"
-        onChange={({ detail }) => onChange({ recordId: detail.value })}
-      />
-    </FormField>
-  );
-}
-
-function EvaluateTargetHealthField({ values, onChange }: RecordFieldProps) {
-  return (
-    <FormField label="Evaluate target health">
-      <Toggle
-        checked={values.evaluateTargetHealth}
-        onChange={({ detail }) => onChange({ evaluateTargetHealth: detail.checked })}
-      >
-        {values.evaluateTargetHealth ? 'Yes' : 'No'}
-      </Toggle>
     </FormField>
   );
 }
@@ -135,7 +61,7 @@ export function RecordFields({
   ...props
 }: RecordFieldsProps) {
   const { values, errors, onChange } = props;
-  const { isAlias, policy, type } = values;
+  const { isAlias, policy } = values;
   const hasPolicy = policy !== 'simple';
   const cells: ReactElement[] = [];
   if (!isAlias) cells.push(<TtlField key="ttl" {...props} />);
@@ -154,50 +80,15 @@ export function RecordFields({
     );
   }
 
-  function changeType(newType: RecordType): void {
-    const keepsEndpoint = endpointsFor(newType).some(
-      (endpoint) => endpoint !== 'record' && endpoint === values.aliasEndpoint,
-    );
-    onChange({
-      type: newType,
-      // A record of another type is another target, and most types have only that kind
-      ...(!keepsEndpoint && { aliasEndpoint: null, aliasTarget: null }),
-    });
-  }
-
   return (
     <SpaceBetween size="l">
       <ColumnLayout columns={columns}>
-        <FormField
-          label="Record name"
-          info={<InfoLink topic="Record name" />}
-          constraintText="Keep blank to create a record for the root domain."
-          errorText={errors.subdomain}
-          stretch
-        >
-          <div className="pg-r53-field-row pg-r53-field-row-halves">
-            <Input
-              value={values.subdomain}
-              placeholder="subdomain"
-              spellcheck={false}
-              disabled={hasFixedIdentity}
-              onChange={({ detail }) => onChange({ subdomain: detail.value })}
-            />
-            <Box padding={{ top: 'xxs' }}>
-              {columns === 1 ? '.' : ''}
-              {zone.name}
-            </Box>
-          </div>
-        </FormField>
-        <FormField label="Record type" info={<InfoLink topic="Record type" />} stretch>
-          <Select
-            filteringType="auto"
-            disabled={hasFixedIdentity}
-            options={TYPE_OPTIONS}
-            selectedOption={{ value: type, label: recordTypeLabel(type) }}
-            onChange={({ detail }) => changeType(detail.selectedOption.value as RecordType)}
-          />
-        </FormField>
+        <RecordNameField
+          {...props}
+          zoneName={columns === 1 ? `.${zone.name}` : zone.name}
+          disabled={hasFixedIdentity}
+        />
+        <RecordTypeField {...props} disabled={hasFixedIdentity} />
       </ColumnLayout>
       {!hasFixedIdentity && (
         <Toggle
@@ -223,13 +114,7 @@ export function RecordFields({
           errorText={errors.valueText}
           stretch
         >
-          <Textarea
-            value={values.valueText}
-            rows={VALUE_ROWS}
-            placeholder={valuePlaceholder(type)}
-            spellcheck={false}
-            onChange={({ detail }) => onChange({ valueText: detail.value })}
-          />
+          <ValueTextarea {...props} />
         </FormField>
       )}
       <ColumnLayout columns={columns}>{cells}</ColumnLayout>

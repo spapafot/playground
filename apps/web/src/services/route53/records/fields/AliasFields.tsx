@@ -7,7 +7,7 @@ import { DEFAULT_REGION } from '../../../../config';
 import { lookupStatusProps } from '../../../ec2/components/network-select-status';
 import { regionName } from '../../../secretsmanager/replica-regions';
 import { useAliasTargets } from '../../route53-queries';
-import type { AliasTargetKind, HostedZone } from '../../route53-types';
+import type { AliasTargetKind } from '../../route53-types';
 import {
   ALIAS_ENDPOINTS,
   aliasableRecords,
@@ -25,7 +25,7 @@ const S3_NOTE =
   'The record needs the name of the bucket. In the emulator the endpoint answers with its name ' +
   'and not with an address.';
 
-function toEndpointOption(endpoint: AliasEndpoint): SelectProps.Option {
+export function toEndpointOption(endpoint: AliasEndpoint): SelectProps.Option {
   return endpoint === 'stored'
     ? STORED_OPTION
     : { value: endpoint, label: ALIAS_ENDPOINTS[endpoint].label };
@@ -114,6 +114,59 @@ function hasRegion(endpoint: AliasEndpoint | null): endpoint is AliasTargetKind 
   return endpoint !== null && endpoint !== 'record' && endpoint !== 'stored';
 }
 
+/** What a target of this kind needs, besides what its fields say. */
+export function aliasNote(endpoint: AliasEndpoint | null): string | undefined {
+  return endpoint === 's3-website' ? S3_NOTE : undefined;
+}
+
+/** The Region and the resource of the chosen kind of target. */
+export function AliasTargetSelects({
+  values,
+  onChange,
+  zone,
+  records,
+}: Pick<RecordFieldProps, 'values' | 'onChange'> & ZoneRecords) {
+  const { aliasEndpoint: endpoint, aliasTarget: target } = values;
+  const region = { value: DEFAULT_REGION, label: regionName(DEFAULT_REGION) };
+
+  return (
+    <>
+      {hasRegion(endpoint) && (
+        <Select
+          ariaLabel="Choose Region"
+          options={[region]}
+          selectedOption={region}
+          onChange={() => undefined}
+        />
+      )}
+      {hasRegion(endpoint) && (
+        <ListedTargetSelect
+          key={endpoint}
+          kind={endpoint}
+          target={target}
+          onChange={(aliasTarget) => onChange({ aliasTarget })}
+        />
+      )}
+      {endpoint === 'record' && (
+        <RecordTargetSelect
+          values={values}
+          zone={zone}
+          records={records}
+          onChange={(aliasTarget) => onChange({ aliasTarget })}
+        />
+      )}
+      {endpoint === 'stored' && target && (
+        <TargetSelect
+          target={target}
+          placeholder="Choose endpoint"
+          options={[{ value: toTargetValue(target), label: target.dnsName }]}
+          onChange={(aliasTarget) => onChange({ aliasTarget })}
+        />
+      )}
+    </>
+  );
+}
+
 /** "Route traffic to": what kind of target, its Region, and the resource. */
 export function AliasFields({
   values,
@@ -121,17 +174,16 @@ export function AliasFields({
   onChange,
   zone,
   records,
-}: RecordFieldProps & ZoneRecords & { zone: HostedZone }) {
-  const { aliasEndpoint: endpoint, aliasTarget: target } = values;
+}: RecordFieldProps & ZoneRecords) {
+  const { aliasEndpoint: endpoint } = values;
   const endpoints: AliasEndpoint[] = endpointsFor(values.type);
   if (endpoint === 'stored') endpoints.push('stored');
-  const region = { value: DEFAULT_REGION, label: regionName(DEFAULT_REGION) };
 
   return (
     <FormField
       label="Route traffic to"
       info={<InfoLink topic="Route traffic to" />}
-      constraintText={endpoint === 's3-website' ? S3_NOTE : undefined}
+      constraintText={aliasNote(endpoint)}
       errorText={errors.aliasEndpoint ?? errors.aliasTarget}
       stretch
     >
@@ -145,38 +197,7 @@ export function AliasFields({
             if (chosen !== endpoint) onChange({ aliasEndpoint: chosen, aliasTarget: null });
           }}
         />
-        {hasRegion(endpoint) && (
-          <Select
-            ariaLabel="Choose Region"
-            options={[region]}
-            selectedOption={region}
-            onChange={() => undefined}
-          />
-        )}
-        {hasRegion(endpoint) && (
-          <ListedTargetSelect
-            key={endpoint}
-            kind={endpoint}
-            target={target}
-            onChange={(aliasTarget) => onChange({ aliasTarget })}
-          />
-        )}
-        {endpoint === 'record' && (
-          <RecordTargetSelect
-            values={values}
-            zone={zone}
-            records={records}
-            onChange={(aliasTarget) => onChange({ aliasTarget })}
-          />
-        )}
-        {endpoint === 'stored' && target && (
-          <TargetSelect
-            target={target}
-            placeholder="Choose endpoint"
-            options={[{ value: toTargetValue(target), label: target.dnsName }]}
-            onChange={(aliasTarget) => onChange({ aliasTarget })}
-          />
-        )}
+        <AliasTargetSelects values={values} zone={zone} records={records} onChange={onChange} />
       </SpaceBetween>
     </FormField>
   );

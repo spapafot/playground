@@ -19,6 +19,7 @@ function healthCheck(healthCheckId: string, tab?: 'alarms' | 'checkers' | 'tags'
 }
 
 export const route53Paths = {
+  dashboard: `${ROUTE53_BASE_PATH}/dashboard`,
   hostedZones: HOSTED_ZONES,
   createHostedZone: `${HOSTED_ZONES}/create`,
   hostedZone,

@@ -7,6 +7,9 @@ import { CidrCollectionBreadcrumbs } from './cidr/CidrCollectionBreadcrumbs';
 import { HealthCheckBreadcrumbs } from './health-checks/HealthCheckBreadcrumbs';
 import { ROUTE53_BASE_PATH, route53Paths } from './route53-paths';
 
+const Route53DashboardPage = lazy(async () => ({
+  default: (await import('./dashboard/Route53DashboardPage')).Route53DashboardPage,
+}));
 const HostedZonesPage = lazy(async () => ({
   default: (await import('./hosted-zones/HostedZonesPage')).HostedZonesPage,
 }));
@@ -103,6 +106,7 @@ export const route53Service: ServiceDefinition = {
   basePath: ROUTE53_BASE_PATH,
   homePath: route53Paths.hostedZones,
   navItems: [
+    { type: 'link', text: 'Dashboard', href: route53Paths.dashboard },
     { type: 'link', text: ZONES_TITLE, href: route53Paths.hostedZones },
     { type: 'link', text: HEALTH_CHECKS_TITLE, href: route53Paths.healthChecks },
     {
@@ -112,6 +116,12 @@ export const route53Service: ServiceDefinition = {
     },
   ],
   routes: [
+    {
+      path: route53Paths.dashboard,
+      component: Route53DashboardPage,
+      pageTitle: () => 'Route 53 dashboard',
+      breadcrumbs: () => [{ text: 'Dashboard', href: route53Paths.dashboard }],
+    },
     {
       path: route53Paths.hostedZones,
       component: HostedZonesPage,

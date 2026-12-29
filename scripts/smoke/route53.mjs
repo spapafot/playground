@@ -83,6 +83,7 @@ function assertEqual(actual, expected, what) {
 await runSmoke({
   name: 'route53',
   warmUpPaths: [
+    '/route53/dashboard',
     '/route53/hosted-zones',
     '/route53/hosted-zones/create',
     '/route53/health-checks',
@@ -215,6 +216,21 @@ await runSmoke({
     await button('Create records').click();
     await page.waitForURL(ZONE_PATH);
 
+    log('Create a record with the wizard');
+    await openPage(`/route53/hosted-zones/${zoneId}/create-record`);
+    await button('Switch to wizard').click();
+    await page.getByRole('radio', { name: /^Multivalue answer/ }).click();
+    await button('Next').click();
+    await button('Define multivalue answer record').first().click();
+    await dialog.getByRole('textbox', { name: /^Record name/ }).fill('many');
+    await dialog.getByRole('textbox', { name: /^Value/ }).fill('203.0.113.30');
+    await dialog.getByRole('textbox', { name: /^Record ID/ }).fill('one');
+    await screenshot('record-wizard');
+    await dialog.getByRole('button', { name: 'Define multivalue answer record' }).click();
+    await button('Create records').click();
+    await page.waitForURL(ZONE_PATH);
+    await page.getByRole('row', { name: /many\..*Multivalue/ }).waitFor();
+
     log('Import a zone file');
     await openPage(`/route53/hosted-zones/${zoneId}/import`);
     await page.getByRole('textbox', { name: /^Zone file/ }).fill(ZONE_FILE);
@@ -250,7 +266,14 @@ await runSmoke({
     }
     await screenshot('record-protections');
 
+    log('See the numbers on the dashboard');
+    await openPage('/route53/dashboard');
+    await page.getByRole('link', { name: /^Hosted zones: [1-9]/ }).waitFor();
+    await page.getByRole('link', { name: /^Health checks: [1-9]/ }).waitFor();
+    await screenshot('dashboard');
+
     log('Delete the records and the hosted zone');
+    await openPage(`/route53/hosted-zones/${zoneId}`);
     await page.getByRole('tab', { name: /^Records/ }).click();
     for (const { name, type, setIdentifier } of (await listRecords(zoneId)).filter(
       (record) => !isOfZoneItself(record),

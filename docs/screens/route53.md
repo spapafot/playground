@@ -4,7 +4,7 @@ Route 53: hosted zones with their records, health checks and CIDR collections. L
 
 ## Captures
 
-Saved console pages of 2026-12-29: the list of hosted zones, the page of a public and of a private hosted zone with its tabs, "Create hosted zone", "Edit hosted zone", "Create record" with every record type, alias target and routing policy, the edit panel, the delete dialogs, "Import zone file", "Test record", the health checks with their forms, and the dashboard. They are private: they hold domain names, an account and the user. Never copy a value from them.
+Saved console pages of 2026-12-29: the list of hosted zones, the page of a public and of a private hosted zone with its tabs, "Create hosted zone", "Edit hosted zone", "Create record" with every record type, alias target and routing policy, the record wizard with simple routing, the edit panel, the delete dialogs, "Import zone file", "Test record", the health checks with their forms, and the dashboard. They are private: they hold domain names, an account and the user. Never copy a value from them.
 
 Built without a capture (from console conventions):
 
@@ -16,28 +16,41 @@ Built without a capture (from console conventions):
 - "Edit health check", the dialogs that enable a health check and stop inverting it, and everything about health check sources.
 - The page of a calculated health check and of one that follows an alarm.
 - Everything about CIDR collections.
+- The list and the dialog of the record wizard for every policy but simple routing.
 
 ## Shared chrome
 
-- **Browser title:** "Hosted zones", "Create hosted zone", "`<zone>` - details", "`<zone>` - edit", "Create record", "Import zone file" and "Test record", each followed by "| Route 53 | `<region>`". Playground has the ID of the hosted zone where the console has its name.
+- **Browser title:** "Route 53 dashboard", "Hosted zones", "Create hosted zone", "`<zone>` - details", "`<zone>` - edit", "Create record", "Import zone file" and "Test record", each followed by "| Route 53 | `<region>`". Playground has the ID of the hosted zone where the console has its name.
 - **Breadcrumbs:** "Route 53" > "Hosted zones" > `<zone name>` > "Edit", "Create record", "Import zone file" or "Test record".
-- **Side nav:** "Hosted zones". The forms open with the nav closed.
+- **Side nav:** "Dashboard", "Hosted zones", "Health checks", and "CIDR collections" in the group "IP-based routing". The forms open with the nav closed.
 - **Missing values** are "-".
 
 ## Playground routes
 
-| Path                                      | Page                  |
-| ----------------------------------------- | --------------------- |
-| `/route53`                                | Redirects to the list |
-| `/route53/hosted-zones`                   | Hosted zones          |
-| `/route53/hosted-zones/create`            | Create hosted zone    |
-| `/route53/hosted-zones/:id`               | Page of a hosted zone |
-| `/route53/hosted-zones/:id/edit`          | Edit hosted zone      |
-| `/route53/hosted-zones/:id/create-record` | Create record         |
-| `/route53/hosted-zones/:id/import`        | Import zone file      |
-| `/route53/hosted-zones/:id/test-record`   | Test record           |
+| Path                                      | Page                                          |
+| ----------------------------------------- | --------------------------------------------- |
+| `/route53`                                | Redirects to the list                         |
+| `/route53/dashboard`                      | Dashboard                                     |
+| `/route53/hosted-zones`                   | Hosted zones                                  |
+| `/route53/hosted-zones/create`            | Create hosted zone                            |
+| `/route53/hosted-zones/:id`               | Page of a hosted zone                         |
+| `/route53/hosted-zones/:id/edit`          | Edit hosted zone                              |
+| `/route53/hosted-zones/:id/create-record` | Create record                                 |
+| `/route53/hosted-zones/:id/import`        | Import zone file                              |
+| `/route53/hosted-zones/:id/test-record`   | Test record                                   |
+| `/route53/health-checks`                  | Health checks, `?tab=sources` for the sources |
+| `/route53/health-checks/create`           | Create health check                           |
+| `/route53/health-checks/:id`              | Page of a health check                        |
+| `/route53/health-checks/:id/edit`         | Edit health check                             |
+| `/route53/cidr-collections`               | CIDR collections                              |
+| `/route53/cidr-collections/create`        | Create CIDR collection                        |
+| `/route53/cidr-collections/:id`           | Page of a CIDR collection                     |
 
 The API is mounted at `/api/route53`.
+
+## Dashboard
+
+"Route 53 Dashboard": "DNS management" with the number of hosted zones, "Availability monitoring" with the number of health checks, both links to their list, and "More resources" with Documentation, API reference and FAQs. The console also has traffic management, domain registration, its notifications and the service health, which have nothing to show here. `/route53` opens the hosted zones and not the dashboard.
 
 ## Hosted zones
 
@@ -125,12 +138,26 @@ The description, the tags, and for a private hosted zone its VPCs and "Public DN
 
 ## Create record
 
+"Record creation method" at the top names both ways: "Quick create (recommended for expert users)" and "Wizard (recommended for new users)". "Switch to wizard" and "Switch to quick create" change between them, and each keeps its input.
+
+### Quick create
+
 - "Quick create record" with "Record 1" and its button "Delete", "Add another record", "Cancel" and "Create records". All records are created in one change: all or none.
 - Fields: Record name (placeholder "subdomain", "Keep blank to create a record for the root domain."), Record type, Alias, Value ("Enter multiple values on separate lines.") or "Route traffic to", TTL (seconds) with 1m, 1h and 1d ("Recommended values: 60 to 172800 (two days)"), Routing policy, Record protection ("Enable record protection").
 - Record types: A, AAAA, CNAME, MX, TXT, PTR, SRV, SPF, NAPTR, CAA, NS, DS, TLSA, SSHFP, HTTPS, SVCB.
 - "Route traffic to": another record of the hosted zone, an API of API Gateway, an Application or Classic Load Balancer, a Network Load Balancer, an S3 website endpoint, a VPC endpoint. Most record types have only the first one.
 - Routing policies: Simple, Weighted, Geolocation, Latency, Failover, Multivalue answer, IP-based, Geoproximity, Availability Zone affinity. Every policy but the simple one has "Health check ID" and "Record ID".
 - "View existing records" has the table of the hosted zone.
+
+### Wizard
+
+- **Step 1, "Choose routing policy":** one tile for each policy with the text of the console. The pictures of the console are left out.
+- **Step 2, "Configure records":** the table "Simple routing records to add to `<zone>`" (Record name, Type, Value/Route traffic to, TTL (seconds)) with "Edit", "Delete" and "Define simple record". Empty: "Define simple records to this list, then choose **Create records**." Below it "Existing records", closed at first.
+- The dialog "Define simple record" has Record name, Record type, "Value/Route traffic to" and TTL (seconds), each with its explanation. "Value/Route traffic to" starts with "IP address or another value depending on the record type". Any other choice makes the record an alias, which has "Evaluate target health" in place of the TTL.
+- Below the record type the console names AWS resources, also those that Playground has no pages for. Playground shows an example value there.
+- **Other policies:** the table also has Differentiator, Health check ID and Record ID, and the dialog the fields of the policy. The next record starts with the name, type and TTL of the one before it, because the records of a policy share them.
+- A record with the name, type and record ID of another one in the list is refused in the dialog.
+- "Previous" and another policy keep the records of the first policy, but only those of the chosen one are created, in one change: all or none.
 
 ## Import zone file
 
@@ -208,7 +235,6 @@ In the side nav under "IP-based routing". Built without a capture.
 
 - "Automatic mode" of the search field.
 - "Configure query logging": the emulator keeps the setting but never writes a log.
-- "Switch to wizard" and the record creation method.
 - Alias targets that Playground has no pages for: Elastic Beanstalk, Global Accelerator, App Runner, AppSync, OpenSearch Service, VPC Lattice, Lambda function URLs and others. An alias to a distribution of CloudFront can't be chosen yet.
 - The chart and the setting of latency on the pages of a health check: the setting is kept, but nothing is measured.
 - Registered domains, traffic policies, profiles, the resolver and its DNS firewall.

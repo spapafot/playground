@@ -1,118 +1,116 @@
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
+import ColumnLayout from '@cloudscape-design/components/column-layout';
 import Container from '@cloudscape-design/components/container';
 import ContentLayout from '@cloudscape-design/components/content-layout';
 import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import Form from '@cloudscape-design/components/form';
 import Header from '@cloudscape-design/components/header';
+import Link from '@cloudscape-design/components/link';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useState, type FormEvent } from 'react';
+import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { dialogFailure } from '../../../components/dialog-failure';
 import { DialogError } from '../../../components/DialogError';
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
-import { useNotifications } from '../../../shell/notifications';
 import { LoadedZone } from '../components/LoadedZone';
 import { route53Paths } from '../route53-paths';
-import { useCreateRecords, useRecords } from '../route53-queries';
+import { useRecords } from '../route53-queries';
 import type { HostedZone } from '../route53-types';
 import { RecordFields } from './fields/RecordFields';
-import {
-  NEW_RECORD,
-  type RecordFormErrors,
-  type RecordFormValues,
-  toNewRecord,
-  validateRecord,
-} from './record-form';
-import { recordKey, recordLabel } from './record-names';
+import { nextDraftKey, type RecordDraft, validateDraft } from './record-drafts';
+import { NEW_RECORD, type RecordFormErrors, type RecordFormValues } from './record-form';
 import { RecordsTable } from './RecordsTable';
+import { useSubmitRecords } from './use-submit-records';
+import { NEW_WIZARD, RecordWizard } from './wizard/RecordWizard';
 
 const TITLE = 'Create record';
-
-interface RecordDraft {
-  key: number;
-  values: RecordFormValues;
-}
+const METHODS = [
+  {
+    title: 'Quick create (recommended for expert users)',
+    text: 'Choose this method if you are confident in the process of creating records and know which options you need.',
+  },
+  {
+    title: 'Wizard (recommended for new users)',
+    text: 'Choose this method if you need more explanations as you create your record.',
+  },
+];
 
 /** The errors of each record. Two of them can't be the same record. */
 function validateDrafts(drafts: readonly RecordDraft[], zone: HostedZone): RecordFormErrors[] {
-  const keys = drafts.map(({ values }) => recordKey(toNewRecord(values, zone)));
-  return drafts.map(({ values }, index) => {
-    const errors = validateRecord(values);
-    const isRepeated = keys.indexOf(keys[index] ?? '') < index;
-    if (!isRepeated) return errors;
-    return values.policy === 'simple'
-      ? { subdomain: 'Another record above has the same name and type.', ...errors }
-      : { recordId: 'Another record above has the same name, type and record ID.', ...errors };
-  });
+  return drafts.map(({ values }, index) =>
+    validateDraft(
+      values,
+      drafts.slice(0, index).map((draft) => draft.values),
+      zone,
+    ),
+  );
 }
 
-function QuickCreateForm({ zone }: { zone: HostedZone }) {
+interface QuickCreateFormProps {
+  zone: HostedZone;
+  drafts: readonly RecordDraft[];
+  onChange: (drafts: readonly RecordDraft[]) => void;
+  onSwitchToWizard: () => void;
+}
+
+function QuickCreateForm({ zone, drafts, onChange, onSwitchToWizard }: QuickCreateFormProps) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
   const records = useRecords(zone.id);
-  const createRecords = useCreateRecords(zone.id);
-  const [drafts, setDrafts] = useState<RecordDraft[]>([{ key: 0, values: NEW_RECORD }]);
+  const { submit, isSubmitting, failure } = useSubmitRecords(zone);
   // Errors stay hidden until the first submit, then follow every edit
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = hasSubmitted ? validateDrafts(drafts, zone) : [];
-  const zonePath = route53Paths.hostedZone(zone.id);
-  const failure = dialogFailure(createRecords.error, 'Failed to create records');
 
   function changeDraft(key: number, changes: Partial<RecordFormValues>): void {
-    setDrafts((current) =>
-      current.map((draft) =>
+    onChange(
+      drafts.map((draft) =>
         draft.key === key ? { key, values: { ...draft.values, ...changes } } : draft,
       ),
     );
   }
 
-  function addDraft(): void {
-    setDrafts((current) => [
-      ...current,
-      { key: Math.max(...current.map(({ key }) => key)) + 1, values: NEW_RECORD },
-    ]);
-  }
-
-  function submit(event: FormEvent): void {
+  function submitForm(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
     if (validateDrafts(drafts, zone).some((found) => Object.keys(found).length > 0)) return;
-    const newRecords = drafts.map(({ values }) => toNewRecord(values, zone));
-    createRecords.mutate(newRecords, {
-      onSuccess: () => {
-        const [first] = newRecords;
-        notify({
-          type: 'success',
-          content:
-            newRecords.length === 1 && first
-              ? `The ${recordLabel(first)} was created in ${zone.name}.`
-              : `${newRecords.length} records were created in ${zone.name}.`,
-        });
-        navigate(zonePath);
-      },
-    });
+    submit(drafts);
   }
 
   return (
-    <form onSubmit={submit} noValidate>
+    <form onSubmit={submitForm} noValidate>
       <Form
         actions={
           <FormActions
             submitLabel="Create records"
-            isSubmitting={createRecords.isPending}
-            onCancel={() => navigate(zonePath)}
+            isSubmitting={isSubmitting}
+            onCancel={() => navigate(route53Paths.hostedZone(zone.id))}
           />
         }
       >
         <SpaceBetween size="l">
           <Container
-            header={<Header variant="h2">Quick create record</Header>}
+            header={
+              <Header
+                variant="h2"
+                actions={
+                  <Link variant="primary" onFollow={onSwitchToWizard}>
+                    Switch to wizard
+                  </Link>
+                }
+              >
+                Quick create record
+              </Header>
+            }
             footer={
               <Box float="right">
-                <Button formAction="none" onClick={addDraft}>
+                <Button
+                  formAction="none"
+                  onClick={() =>
+                    onChange([...drafts, { key: nextDraftKey(drafts), values: NEW_RECORD }])
+                  }
+                >
                   Add another record
                 </Button>
               </Box>
@@ -130,9 +128,7 @@ function QuickCreateForm({ zone }: { zone: HostedZone }) {
                       formAction="none"
                       ariaLabel={`Delete record ${index + 1}`}
                       disabled={drafts.length === 1}
-                      onClick={() =>
-                        setDrafts((current) => current.filter((draft) => draft.key !== key))
-                      }
+                      onClick={() => onChange(drafts.filter((draft) => draft.key !== key))}
                     >
                       Delete
                     </Button>
@@ -158,7 +154,39 @@ function QuickCreateForm({ zone }: { zone: HostedZone }) {
   );
 }
 
-export function CreateRecordPage() {
+function CreationMethods() {
+  return (
+    <ExpandableSection variant="container" defaultExpanded headerText="Record creation method">
+      <ColumnLayout columns={METHODS.length}>
+        {METHODS.map(({ title, text }) => (
+          <div key={title}>
+            <Box variant="awsui-key-label">{title}</Box>
+            <Box variant="p">{text}</Box>
+          </div>
+        ))}
+      </ColumnLayout>
+    </ExpandableSection>
+  );
+}
+
+/** Each way keeps its own input, so switching to the other one and back loses nothing. */
+function CreateRecord({ zone }: { zone: HostedZone }) {
+  const [isWizard, setIsWizard] = useState(false);
+  const [quickDrafts, setQuickDrafts] = useState<readonly RecordDraft[]>([
+    { key: 0, values: NEW_RECORD },
+  ]);
+  const [wizardValues, setWizardValues] = useState(NEW_WIZARD);
+
+  if (isWizard) {
+    return (
+      <RecordWizard
+        zone={zone}
+        values={wizardValues}
+        onChange={setWizardValues}
+        onSwitchToQuickCreate={() => setIsWizard(false)}
+      />
+    );
+  }
   return (
     <ContentLayout
       header={
@@ -167,20 +195,34 @@ export function CreateRecordPage() {
         </Header>
       }
     >
-      <LoadedZone>
-        {(zone) => (
-          <SpaceBetween size="l">
-            <QuickCreateForm zone={zone} />
-            <ExpandableSection
-              headerText="View existing records"
-              headerDescription={`The following table lists the existing records in ${zone.name}.`}
-              variant="default"
-            >
-              <RecordsTable zoneId={zone.id} title="Existing records" />
-            </ExpandableSection>
-          </SpaceBetween>
-        )}
-      </LoadedZone>
+      <SpaceBetween size="l">
+        <QuickCreateForm
+          zone={zone}
+          drafts={quickDrafts}
+          onChange={setQuickDrafts}
+          onSwitchToWizard={() => setIsWizard(true)}
+        />
+        <ExpandableSection
+          headerText="View existing records"
+          headerDescription={`The following table lists the existing records in ${zone.name}.`}
+          variant="default"
+        >
+          <RecordsTable zoneId={zone.id} title="Existing records" />
+        </ExpandableSection>
+      </SpaceBetween>
     </ContentLayout>
+  );
+}
+
+export function CreateRecordPage() {
+  return (
+    <LoadedZone>
+      {(zone) => (
+        <SpaceBetween size="l">
+          <CreationMethods />
+          <CreateRecord zone={zone} />
+        </SpaceBetween>
+      )}
+    </LoadedZone>
   );
 }
