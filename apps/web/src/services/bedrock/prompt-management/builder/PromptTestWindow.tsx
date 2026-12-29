@@ -10,9 +10,11 @@ import { JsonBlock } from '../../../../components/JsonBlock';
 import { EMPTY_VALUE } from '../../../../config';
 import { useSplitPanel } from '../../../../shell/split-panel';
 import { formatCount, formatLatency } from '../../catalog/catalog-format';
-import type { ConverseReply, ToolUse } from '../../catalog/catalog-types';
+import type { ConverseReply, ConverseRequest, ToolUse } from '../../catalog/catalog-types';
 import { ClearChatIcon } from '../../catalog/playground/playground-icons';
+import { ChatCard } from '../../components/ChatCard';
 import { toTestRequest, type PromptFormValues } from '../prompt-form';
+import '../prompt-text.css';
 import './prompt-builder.css';
 import type { PromptTest } from './use-prompt-test';
 
@@ -39,7 +41,11 @@ function TestReply({ reply }: { reply: ConverseReply }) {
   const usesCache = Boolean(cacheReadInputTokens) || Boolean(cacheWriteInputTokens);
   return (
     <SpaceBetween size="s">
-      {(text !== '' || toolUses.length === 0) && <JsonBlock text={text} label="Model response" />}
+      {(text !== '' || toolUses.length === 0) && (
+        <div className="prompt-text" role="group" aria-label="Model response">
+          {text}
+        </div>
+      )}
       {toolUses.length > 0 && <ToolCalls toolUses={toolUses} />}
       <KeyValuePairs
         columns={2}
@@ -60,7 +66,20 @@ function TestReply({ reply }: { reply: ConverseReply }) {
   );
 }
 
-function TestStatus({ run }: Pick<PromptTest, 'run'>) {
+/** The prompt as it was sent, with the test values in place of its variables. */
+function SentPrompt({ request }: { request: ConverseRequest }) {
+  return (
+    <SpaceBetween size="m">
+      {request.messages.map(({ role, text }, index) => (
+        <ChatCard key={index} kind={role === 'user' ? 'question' : 'answer'}>
+          <div className="prompt-text">{text}</div>
+        </ChatCard>
+      ))}
+    </SpaceBetween>
+  );
+}
+
+function RunStatus({ run }: Pick<PromptTest, 'run'>) {
   if (run.isPending) return <StatusIndicator type="loading">Generating response</StatusIndicator>;
   if (run.error) {
     return (
@@ -69,11 +88,27 @@ function TestStatus({ run }: Pick<PromptTest, 'run'>) {
       </Alert>
     );
   }
-  if (run.data) return <TestReply reply={run.data} />;
+  if (!run.data) return null;
   return (
-    <Box color="text-status-inactive" textAlign="center">
-      Choose Run to test the prompt as it stands.
-    </Box>
+    <ChatCard kind="answer">
+      <TestReply reply={run.data} />
+    </ChatCard>
+  );
+}
+
+function TestStatus({ run }: Pick<PromptTest, 'run'>) {
+  if (!run.variables) {
+    return (
+      <Box color="text-body-secondary" textAlign="center">
+        Run prompt to view the output
+      </Box>
+    );
+  }
+  return (
+    <SpaceBetween size="m">
+      <SentPrompt request={run.variables} />
+      <RunStatus run={run} />
+    </SpaceBetween>
   );
 }
 

@@ -43,7 +43,6 @@ export const buildAssessPaths = {
   editBlueprint: (arn: string, stage?: BlueprintStage) =>
     withStage(`${DATA_AUTOMATION}/blueprints/${pathSegment(arn)}/edit`, stage),
   libraries: `${DATA_AUTOMATION}/libraries`,
-  createLibrary: `${DATA_AUTOMATION}/libraries/create`,
   libraryPattern: `${DATA_AUTOMATION}/libraries/:libraryArn`,
   library: (arn: string) => `${DATA_AUTOMATION}/libraries/${pathSegment(arn)}`,
   addVocabularyPattern: `${DATA_AUTOMATION}/libraries/:libraryArn/add-vocabulary`,

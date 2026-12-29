@@ -28,11 +28,28 @@
   }
 }
 
-.prompt-builder__variable {
-  padding: 2px 4px;
-  border-radius: 4px;
-  background: var(--playground-color-background-selected);
-  color: var(--playground-color-text-heading);
+/* The chosen model, with the pencil that changes it and the cross that removes it */
+.prompt-builder__model {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border: 1px solid var(--playground-color-border);
+  border-radius: 8px;
+}
+
+.prompt-builder__model-name {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.prompt-builder__parameters {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
 }
 
 /* "Run" stays in view below a long answer */

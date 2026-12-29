@@ -1,6 +1,10 @@
+import SpaceBetween from '@cloudscape-design/components/space-between';
+
+import { TypedConfirmationModal } from '../../../../../components/TypedConfirmationModal';
 import { useNotifications, useReportError } from '../../../../../shell/notifications';
-import { DeleteConfirmationModal } from '../../components/DeleteConfirmationModal';
 import { useDeleteLibrary } from './library-queries';
+
+const CONFIRMATION_TEXT = 'confirm';
 
 interface DeleteLibraryModalProps {
   library: { arn: string; name: string };
@@ -8,7 +12,7 @@ interface DeleteLibraryModalProps {
   onDeleted?: () => void;
 }
 
-/** Built without a capture. Mount it only while it is open. */
+/** Mount it only while it is open. */
 export function DeleteLibraryModal({ library, onDismiss, onDeleted }: DeleteLibraryModalProps) {
   const { notify } = useNotifications();
   const reportError = useReportError();
@@ -26,14 +30,23 @@ export function DeleteLibraryModal({ library, onDismiss, onDeleted }: DeleteLibr
   }
 
   return (
-    <DeleteConfirmationModal
-      title={`Delete library ${library.name}?`}
-      isDeleting={deleteLibrary.isPending}
+    <TypedConfirmationModal
+      visible
+      title={`Delete "${library.name}" library`}
+      confirmationText={CONFIRMATION_TEXT}
+      fieldLabel={`To confirm this deletion, type "${CONFIRMATION_TEXT}".`}
+      confirmLabel="Delete"
+      loading={deleteLibrary.isPending}
       onConfirm={confirm}
       onDismiss={onDismiss}
     >
-      Delete the library <b>{library.name}</b> and all its custom vocabulary lists? Take the library
-      out of its projects first. You can&apos;t undo this action.
-    </DeleteConfirmationModal>
+      <SpaceBetween size="m">
+        <div>
+          <b>Permanently delete &quot;{library.name}&quot; library?</b> You cannot undo this action.
+          Take the library out of its projects first.
+        </div>
+        <div>To avoid accidental deletions, we ask you to provide additional written consent.</div>
+      </SpaceBetween>
+    </TypedConfirmationModal>
   );
 }

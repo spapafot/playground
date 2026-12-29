@@ -17,7 +17,7 @@ import { describePhrase, formatLanguage, isJobRunning } from './library-format';
 import { libraryKeys, useLibrary, useUpdateVocabulary, useVocabulary } from './library-queries';
 import type { Library, Vocabulary, VocabularyContent } from './library-types';
 import { lastOutputUri, toVocabularyValues } from './vocabulary-form';
-import { VocabularyForm } from './VocabularyForm';
+import { VocabularyUpdateForm } from './VocabularyUpdateForm';
 
 /** Everything that the next save replaces. */
 function StoredVocabulary({ description, language, phrases }: VocabularyContent) {
@@ -52,11 +52,8 @@ function EditVocabularyForm({ library, vocabulary, onEdit }: EditVocabularyFormP
   const libraryPath = buildAssessPaths.library(library.arn);
 
   return (
-    <VocabularyForm
-      title="Edit custom vocabulary list"
+    <VocabularyUpdateForm
       initialValues={initialValues}
-      isStored
-      submitLabel="Save updates"
       isSubmitting={updateVocabulary.isPending}
       isJobRunning={library.ingestionJobs.some(isJobRunning)}
       saveError={
@@ -74,14 +71,14 @@ function EditVocabularyForm({ library, vocabulary, onEdit }: EditVocabularyFormP
         )
       }
       onEdit={onEdit}
-      onSubmit={(id, input) =>
+      onSubmit={(input) =>
         updateVocabulary.mutate(
           { ...input, loaded: { description, language, phrases } },
           {
             onSuccess: () => {
               notify({
-                type: 'success',
-                content: `Ingestion job started. It updates the custom vocabulary list ${id}.`,
+                type: 'info',
+                content: `Custom vocabulary update in progress. An ingestion job updates the list ${vocabulary.id}.`,
               });
               navigate(libraryPath);
             },

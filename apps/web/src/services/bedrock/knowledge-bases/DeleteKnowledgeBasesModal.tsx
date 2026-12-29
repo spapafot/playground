@@ -13,8 +13,8 @@ interface DeleteKnowledgeBasesModalProps {
 }
 
 /**
- * Built without a capture. The emulator answers DELETING and drops the Knowledge Base a few
- * seconds later, together with its data sources. Mount it only while it is open.
+ * The emulator answers DELETING and drops the Knowledge Base a few seconds later, together with
+ * its data sources, which AWS asks to remove first. Mount it only while it is open.
  */
 export function DeleteKnowledgeBasesModal({
   knowledgeBases,
@@ -51,25 +51,32 @@ export function DeleteKnowledgeBasesModal({
   return (
     <TypedConfirmationModal
       visible
-      title={
-        isSingle ? 'Delete Knowledge Base?' : `Delete ${knowledgeBases.length} Knowledge Bases?`
-      }
+      title={isSingle ? 'Delete Knowledge Base' : 'Delete Knowledge Bases'}
       confirmationText={CONFIRMATION_TEXT}
-      fieldLabel={`To confirm deletion, type "${CONFIRMATION_TEXT}" in the field.`}
+      fieldLabel={`To confirm this delete, type '${CONFIRMATION_TEXT}'.`}
       confirmLabel="Delete"
       loading={deleteKnowledgeBases.isPending}
       onConfirm={confirmDelete}
       onDismiss={onDismiss}
     >
-      {isSingle && first
-        ? `Deleting ${first.name} also deletes its data sources and their sync history. You can't undo this action.`
-        : `Deleting ${knowledgeBases.map(({ name }) => name).join(', ')} also deletes their data sources and sync history. You can't undo this action.`}
+      <Box variant="p">
+        Permanently delete <b>{knowledgeBases.map(({ name }) => name).join(', ')}</b>? You
+        can&apos;t undo this action.
+      </Box>
+      <Box variant="p">
+        {isSingle
+          ? 'If deleted, any resource using this Knowledge Base will experience runtime errors. Its data sources and their sync history are deleted too.'
+          : 'If deleted, any resource using these Knowledge Bases will experience runtime errors. Their data sources and sync history are deleted too.'}
+      </Box>
       {hasOwnStore && (
         <Box variant="p">
           The vector store is not deleted. You can delete an S3 vector index and its bucket in
           Amazon S3, and an OpenSearch Serverless collection with the AWS CLI.
         </Box>
       )}
+      <Box variant="p">
+        To avoid accidental deletions, we ask you to provide additional written consent.
+      </Box>
     </TypedConfirmationModal>
   );
 }

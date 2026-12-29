@@ -103,8 +103,8 @@ async function createProgrammatic(tools) {
     models: [{ modelIdentifier: NOVA_PRO_ID, inferenceParams: null }],
     outputS3Uri: outputUri,
   });
-  const metrics = page.getByRole('table', { name: 'Metrics of Builtin.BoolQ' });
-  await metrics.getByRole('row', { name: /^Accuracy [0-9.]+ \d+ of \d+/ }).waitFor();
+  const accuracy = page.getByRole('table', { name: 'Builtin.Accuracy' });
+  await accuracy.getByRole('row', { name: /^BoolQ [0-9.]+ \d+ \d+/ }).waitFor();
   await page.getByRole('table', { name: 'Prompts of Builtin.BoolQ' }).waitFor();
   await screenshot('programmatic-details');
   return job;
@@ -151,9 +151,14 @@ async function createJudge(tools, roleArn) {
   await screenshot('judge-details');
 }
 
+async function confirmDelete(page) {
+  const dialog = page.getByRole('dialog', { name: 'Delete evaluations' });
+  await dialog.getByRole('button', { name: 'Delete evaluations' }).click();
+}
+
 /** Uses responses of its own: a knowledge base would have to be created and synced first. */
 async function createRag(tools, roleArn) {
-  const { page, log, openPage, screenshot, expectText, confirmDeletion } = tools;
+  const { page, log, openPage, screenshot, expectText } = tools;
   log('Create a RAG evaluation from the RAG tab and delete it');
   await openPage('/bedrock/evaluations');
   await page.getByRole('tab', { name: 'RAG' }).click();
@@ -182,7 +187,7 @@ async function createRag(tools, roleArn) {
   await expectText('The job wrote no results to its S3 location');
   await screenshot('rag-details');
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
-  await confirmDeletion();
+  await confirmDelete(page);
   await expectText(`Evaluation job ${ragName} deleted.`);
   await page.getByRole('tab', { name: 'RAG', selected: true }).waitFor();
 }
@@ -199,10 +204,7 @@ async function compareJobs({ page, log, openPage, screenshot }) {
   await screenshot('compare');
 }
 
-async function stopAndDelete(
-  { page, log, openPage, screenshot, expectText, confirmDeletion },
-  roleArn,
-) {
+async function stopAndDelete({ page, log, openPage, screenshot, expectText }, roleArn) {
   log('Stop a running job from the list');
   const response = await api('POST', JOBS_PATH, {
     jobName: stopName,
@@ -230,7 +232,8 @@ async function stopAndDelete(
   }
   await screenshot('evaluations-selected');
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
-  await confirmDeletion();
+  await screenshot('delete-evaluations');
+  await confirmDelete(page);
   await expectText('3 evaluation jobs deleted.');
 }
 

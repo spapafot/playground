@@ -1,68 +1,54 @@
-import Box from '@cloudscape-design/components/box';
-import Header from '@cloudscape-design/components/header';
-import Table, { type TableProps } from '@cloudscape-design/components/table';
+import type { TableProps } from '@cloudscape-design/components/table';
 
 import { CopyableValue } from '../../../../components/CopyableValue';
-import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
+import { ResourceTable } from '../../../../components/ResourceTable';
 import { formatDateTime } from '../../../../utils/format';
-import { versionLabel } from '../safeguards-format';
+import { formatUtcOffset } from '../safeguards-format';
 import { usePolicyVersions } from '../safeguards-queries';
 import type { Policy } from '../safeguards-types';
-import { SaveVersionButton } from './SaveVersionButton';
 
-const COLUMNS: TableProps.ColumnDefinition<Policy>[] = [
-  {
-    id: 'version',
-    header: 'Version',
-    cell: (version) => versionLabel(version.version),
-    isRowHeader: true,
-  },
-  {
-    id: 'arn',
-    header: 'ARN',
-    cell: (version) => <CopyableValue label="ARN" value={version.arn} />,
-  },
-  {
-    id: 'createdAt',
-    header: 'Creation time',
-    cell: (version) => formatDateTime(version.createdAt),
-  },
-];
+// The table knows its sorting column by the function, so it has to be the same on every render
+function compareVersions(first: Policy, second: Policy): number {
+  return first.version.localeCompare(second.version, undefined, { numeric: true });
+}
 
-/** The "Saved Versions" tab; its content is built without a capture. */
+/** "ARN" is Playground's own: a guardrail that is made with the API names the version by it. */
+function columnDefinitions(): TableProps.ColumnDefinition<Policy>[] {
+  return [
+    {
+      id: 'version',
+      header: 'Version ID',
+      cell: ({ version }) => version,
+      sortingComparator: compareVersions,
+      isRowHeader: true,
+      width: 160,
+    },
+    {
+      id: 'createdAt',
+      header: `Created (UTC${formatUtcOffset()})`,
+      cell: ({ createdAt }) => formatDateTime(createdAt),
+      width: 300,
+    },
+    { id: 'arn', header: 'ARN', cell: ({ arn }) => <CopyableValue label="ARN" value={arn} /> },
+  ];
+}
+
+/** The "Saved Versions" tab: the versions of a policy and its working draft. */
 export function PolicyVersionsTable({ policy }: { policy: Policy }) {
-  const { data: versions, error, isPending, refetch } = usePolicyVersions(policy.id);
-
-  if (error) {
-    return (
-      <ResourceErrorAlert error={error} resourceLabel="versions" onRetry={() => void refetch()} />
-    );
-  }
-
+  const versions = usePolicyVersions(policy.id);
   return (
-    <Table
-      items={versions ?? []}
-      columnDefinitions={COLUMNS}
-      loading={isPending}
-      loadingText="Loading versions"
-      ariaLabels={{ tableLabel: 'Saved versions' }}
-      header={
-        <Header
-          counter={`(${versions?.length ?? 0})`}
-          description="A version is a snapshot of the working draft that a guardrail can use."
-          actions={<SaveVersionButton policy={policy} />}
-        >
-          Saved versions
-        </Header>
-      }
-      empty={
-        <Box textAlign="center" color="inherit">
-          <b>No versions</b>
-          <Box variant="p" color="inherit">
-            Save a version to use this policy in a guardrail.
-          </Box>
-        </Box>
-      }
+    <ResourceTable
+      title="Saved versions"
+      resourceLabel="versions"
+      variant="container"
+      hidesRefresh
+      query={{ ...versions, data: versions.data && [...versions.data, policy] }}
+      columnDefinitions={columnDefinitions()}
+      getKey={({ version }) => version}
+      getName={({ version }) => version}
+      getSearchTexts={({ version, arn }) => [version, arn]}
+      emptyTitle="No versions"
+      emptyDescription="Save a version to use this policy in a guardrail."
     />
   );
 }

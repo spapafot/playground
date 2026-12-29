@@ -44,8 +44,8 @@ describe('KnowledgeBaseListPage', () => {
         `/bedrock/knowledge-bases/${KB_ID}`,
       );
       const row = within(getRowOf('lc-kb'));
-      expect(row.getByText('Active')).toBeInTheDocument();
-      expect(row.getByText('Managed')).toBeInTheDocument();
+      expect(row.getByText('Available')).toBeInTheDocument();
+      expect(row.getByText('Managed KB')).toBeInTheDocument();
       expect(row.getByText('1')).toBeInTheDocument();
       const newRow = within(getRowOf('lc-kb-new'));
       expect(newRow.getByText('Failed')).toBeInTheDocument();
@@ -95,7 +95,7 @@ describe('KnowledgeBaseListPage', () => {
       // Act
       await user.click(screen.getByRole('button', { name: 'More actions' }));
       await user.click(screen.getByRole('menuitem', { name: 'Delete' }));
-      const dialog = await screen.findByRole('dialog', { name: 'Delete Knowledge Base?' });
+      const dialog = await screen.findByRole('dialog', { name: 'Delete Knowledge Base' });
       await user.type(within(dialog).getByRole('textbox'), 'delete');
       await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
 

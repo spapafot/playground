@@ -236,34 +236,12 @@ export function formatEvaluationType(
     : 'Automatic: Programmatic';
 }
 
-const MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
-function padTwoDigits(value: number): string {
-  return String(value).padStart(2, '0');
-}
-
-/** "November 20, 2026, 19:50:47 (GMT)" for the evaluations' "Creation time (GMT)". */
+/** "Fri, 20 Nov 2026 19:50:47", under a heading that names GMT. */
 export function formatGmtDateTime(isoDate: string | null): string {
   if (!isoDate) return EMPTY_VALUE;
   const date = new Date(isoDate);
   if (Number.isNaN(date.getTime())) return EMPTY_VALUE;
-  const time = [date.getUTCHours(), date.getUTCMinutes(), date.getUTCSeconds()]
-    .map(padTwoDigits)
-    .join(':');
-  return `${MONTHS[date.getUTCMonth()]} ${date.getUTCDate()}, ${date.getUTCFullYear()}, ${time} (GMT)`;
+  return date.toUTCString().replace(' GMT', '');
 }
 
 /** The last segment of an ARN ("...:blueprint/<id>"), the console's "Id" columns. */

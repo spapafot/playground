@@ -1,33 +1,52 @@
 import Button from '@cloudscape-design/components/button';
-import Container from '@cloudscape-design/components/container';
+import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FileUpload from '@cloudscape-design/components/file-upload';
 import FormField from '@cloudscape-design/components/form-field';
-import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
+import Tiles from '@cloudscape-design/components/tiles';
 
 import { fileUploadStrings } from '../../components/file-upload-strings';
 import { S3LocationField } from '../../components/S3LocationField';
+import { NAME_CONSTRAINT } from '../knowledge-bases-format';
 import {
   ACCEPTED_FILES,
+  BASE64_MIME_TYPES,
   type DocumentDraft,
   type DocumentErrors,
   type DocumentFormKind,
-  INLINE_FORMATS,
+  documentId,
+  type InlineFormat,
 } from './document-form';
 
-const TEXT_ROWS = 8;
+const MIME_TYPE_OPTIONS = BASE64_MIME_TYPES.map((value) => ({ value }));
 const UPLOAD_STRINGS = fileUploadStrings('Choose file');
 const INPUT_ITEMS = [
-  { value: 'UPLOAD', label: 'Upload' },
-  { value: 'INLINE', label: 'Add document inline' },
+  {
+    value: 'UPLOAD',
+    label: 'Upload',
+    description: 'Upload files to add to your data source.',
+  },
+  {
+    value: 'INLINE',
+    label: 'Add document inline',
+    description: 'Enter text content to add as a document to your data source.',
+  },
+];
+const FORMAT_ITEMS = [
+  { value: 'TEXT', label: 'Plain text', description: 'Include only textual data.' },
+  {
+    value: 'BASE64',
+    label: 'Base64 encoded string',
+    description: 'Include multimodal data by encoding its byte value as a Base64-encoded string.',
+  },
 ];
 
 interface DocumentFieldsProps {
-  title: string;
+  number: number;
   kind: DocumentFormKind;
   value: DocumentDraft;
   errors: DocumentErrors;
@@ -38,15 +57,55 @@ interface DocumentFieldsProps {
   onRemove?: () => void;
 }
 
-function DirectContent({
-  value,
-  errors,
-  onChange,
-}: Pick<DocumentFieldsProps, 'value' | 'errors' | 'onChange'>) {
+type ContentProps = Pick<DocumentFieldsProps, 'value' | 'errors' | 'onChange'>;
+
+function InlineContent({ value, errors, onChange }: ContentProps) {
   return (
     <SpaceBetween size="l">
-      <FormField label="Content">
+      <FormField label="Document format">
         <RadioGroup
+          value={value.format}
+          items={FORMAT_ITEMS}
+          onChange={({ detail }) => onChange({ format: detail.value as InlineFormat })}
+        />
+      </FormField>
+      {value.format === 'TEXT' ? (
+        <FormField label="Plain text" errorText={errors.text}>
+          <Textarea
+            value={value.text}
+            onChange={({ detail }) => onChange({ text: detail.value })}
+          />
+        </FormField>
+      ) : (
+        <>
+          <FormField label="MIME type">
+            <Select
+              selectedOption={{ value: value.base64MimeType }}
+              options={MIME_TYPE_OPTIONS}
+              onChange={({ detail }) =>
+                onChange({ base64MimeType: detail.selectedOption.value ?? value.base64MimeType })
+              }
+            />
+          </FormField>
+          <FormField label="Base64 encoded string" errorText={errors.base64}>
+            <Textarea
+              value={value.base64}
+              spellcheck={false}
+              onChange={({ detail }) => onChange({ base64: detail.value })}
+            />
+          </FormField>
+        </>
+      )}
+    </SpaceBetween>
+  );
+}
+
+function DirectContent({ value, errors, onChange }: ContentProps) {
+  return (
+    <SpaceBetween size="l">
+      <FormField>
+        <Tiles
+          ariaLabel="Content of the document"
           value={value.input}
           items={INPUT_ITEMS}
           onChange={({ detail }) => onChange({ input: detail.value as DocumentDraft['input'] })}
@@ -54,8 +113,8 @@ function DirectContent({
       </FormField>
       {value.input === 'UPLOAD' ? (
         <FormField
-          label="File"
-          constraintText="A .txt, .md, .html, .csv, .pdf, .doc, .docx, .xls or .xlsx file of up to 5 MB."
+          label="Upload document"
+          constraintText="Limit: 1 file (5MB). Format: .pdf, .md, .txt, .doc, .docx, .html, .csv, .xls, .xlsx"
           errorText={errors.file}
         >
           <FileUpload
@@ -67,25 +126,7 @@ function DirectContent({
           />
         </FormField>
       ) : (
-        <SpaceBetween size="l">
-          <FormField label="Format">
-            <Select
-              selectedOption={
-                INLINE_FORMATS.find((format) => format.value === value.format) ?? null
-              }
-              options={INLINE_FORMATS}
-              onChange={({ detail }) => onChange({ format: detail.selectedOption.value })}
-            />
-          </FormField>
-          <FormField stretch label="Text" errorText={errors.text}>
-            <Textarea
-              rows={TEXT_ROWS}
-              value={value.text}
-              placeholder="Enter the text of the document"
-              onChange={({ detail }) => onChange({ text: detail.value })}
-            />
-          </FormField>
-        </SpaceBetween>
+        <InlineContent value={value} errors={errors} onChange={onChange} />
       )}
     </SpaceBetween>
   );
@@ -93,7 +134,7 @@ function DirectContent({
 
 /** The fields of one new document. */
 export function DocumentFields({
-  title,
+  number,
   kind,
   value,
   errors,
@@ -105,35 +146,28 @@ export function DocumentFields({
     ? 'The data source has this document already. It will be replaced.'
     : undefined;
   return (
-    <Container
-      header={
-        <Header
-          variant="h2"
-          actions={
-            onRemove && (
-              <Button formAction="none" ariaLabel={`Remove ${title}`} onClick={onRemove}>
-                Remove
-              </Button>
-            )
-          }
-        >
-          {title}
-        </Header>
+    <ExpandableSection
+      variant="container"
+      defaultExpanded
+      headingTagOverride="h2"
+      headerText={documentId(value, kind) || 'Document'}
+      headerActions={
+        onRemove && (
+          <Button formAction="none" ariaLabel={`Remove document ${number}`} onClick={onRemove}>
+            Remove
+          </Button>
+        )
       }
     >
       <SpaceBetween size="l">
         {kind.hasIds && (
           <FormField
             label="Document identifier"
-            description="A unique name for the document."
+            constraintText={NAME_CONSTRAINT}
             warningText={replaceWarning}
             errorText={errors.id}
           >
-            <Input
-              value={value.id}
-              placeholder="Enter a document identifier"
-              onChange={({ detail }) => onChange({ id: detail.value })}
-            />
+            <Input value={value.id} onChange={({ detail }) => onChange({ id: detail.value })} />
           </FormField>
         )}
         {kind.origin === 'DIRECT' && (
@@ -156,6 +190,6 @@ export function DocumentFields({
           </FormField>
         )}
       </SpaceBetween>
-    </Container>
+    </ExpandableSection>
   );
 }

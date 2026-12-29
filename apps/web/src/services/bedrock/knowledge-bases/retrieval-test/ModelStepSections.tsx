@@ -7,7 +7,11 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 import type { ReactNode } from 'react';
 
-import { HUNDREDTHS, SliderNumberField } from '../../components/SliderNumberField';
+import {
+  HUNDREDTHS,
+  MAX_SLIDER_TOKENS,
+  SliderNumberField,
+} from '../../components/SliderNumberField';
 import { StopSequencesField } from '../../components/StopSequencesField';
 import {
   DEFAULT_INFERENCE,
@@ -17,8 +21,6 @@ import {
 import type { Sections } from './use-sections';
 
 const MAX_STOP_SEQUENCES = 4;
-/** Where the slider ends; the field takes more. */
-const MAX_SLIDER_TOKENS = 10_000;
 const PROMPT_ROWS = 6;
 
 interface ModelStepSectionsProps {

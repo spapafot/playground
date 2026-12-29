@@ -1,11 +1,14 @@
 import { type ApiError } from '../../../../api/client';
-import { encodeBase64, encodeUtf8Base64 } from '../../base64';
+import { encodeBase64 } from '../../base64';
 import { isS3Uri } from '../../components/s3-location';
 import type { NewDocument } from '../knowledge-bases-types';
 
 /** The console takes up to 10 documents at a time. */
 export const MAX_NEW_DOCUMENTS = 10;
-const MAX_ID_LENGTH = 2048;
+const MAX_ID_LENGTH = 100;
+const ID_PATTERN = /^[\w-]+$/;
+const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
+const BASE64_GROUP_LENGTH = 4;
 const MEGABYTE = 1024 * 1024;
 const MAX_DOCUMENT_SIZE = 5 * MEGABYTE;
 /** The emulator takes requests of up to 16 MB, in which the content of a file grows by a third. */
@@ -30,11 +33,10 @@ export const ACCEPTED_FILES = Object.keys(MIME_TYPES)
   .map((extension) => `.${extension}`)
   .join(',');
 
-export const INLINE_FORMATS = [
-  { value: TEXT_MIME_TYPE, label: 'Plain text' },
-  { value: 'text/html', label: 'HTML' },
-  { value: 'text/csv', label: 'CSV' },
-];
+/** The media types that a Base64-encoded document can have. */
+export const BASE64_MIME_TYPES = [...new Set(Object.values(MIME_TYPES))];
+
+export type InlineFormat = 'TEXT' | 'BASE64';
 
 /** Where the form takes the documents from. */
 export type DocumentOrigin = 'DIRECT' | 'S3';
@@ -45,9 +47,11 @@ export interface DocumentDraft {
   id: string;
   input: 'UPLOAD' | 'INLINE';
   file: File | null;
-  /** The media type of the inline text. */
-  format: string;
+  format: InlineFormat;
   text: string;
+  base64: string;
+  /** The media type of the Base64-encoded content. */
+  base64MimeType: string;
   s3Uri: string;
 }
 
@@ -55,6 +59,7 @@ export interface DocumentErrors {
   id?: string;
   file?: string;
   text?: string;
+  base64?: string;
   s3Uri?: string;
 }
 
@@ -70,8 +75,10 @@ export function emptyDocument(key: number): DocumentDraft {
     id: '',
     input: 'UPLOAD',
     file: null,
-    format: TEXT_MIME_TYPE,
+    format: 'TEXT',
     text: '',
+    base64: '',
+    base64MimeType: TEXT_MIME_TYPE,
     s3Uri: '',
   };
 }
@@ -87,7 +94,8 @@ function mimeTypeOf(fileName: string): string | undefined {
 
 function validateId(id: string, isTaken: boolean): string | undefined {
   if (!id) return 'Enter a document identifier.';
-  if (id.length > MAX_ID_LENGTH) return 'The identifier can have up to 2,048 characters.';
+  if (id.length > MAX_ID_LENGTH) return 'The identifier can have up to 100 characters.';
+  if (!ID_PATTERN.test(id)) return 'Use only letters, numbers, _ and -.';
   return isTaken ? 'Another document in this form has the same identifier.' : undefined;
 }
 
@@ -105,6 +113,25 @@ function validateText(text: string): string | undefined {
   return text.length > MAX_DOCUMENT_SIZE
     ? 'The text can have up to 5,242,880 characters.'
     : undefined;
+}
+
+/** The console's own line breaks and spaces do not matter in Base64. */
+function base64Content(base64: string): string {
+  return base64.replace(/\s/g, '');
+}
+
+function base64Size(base64: string): number {
+  const content = base64Content(base64);
+  return Math.floor((content.replace(/=+$/, '').length * 3) / BASE64_GROUP_LENGTH);
+}
+
+function validateBase64(base64: string): string | undefined {
+  const content = base64Content(base64);
+  if (!content) return 'Enter the Base64-encoded content of the document.';
+  if (!BASE64_PATTERN.test(content) || content.length % BASE64_GROUP_LENGTH !== 0) {
+    return 'Enter a valid Base64-encoded string.';
+  }
+  return base64Size(content) > MAX_DOCUMENT_SIZE ? 'The document can have up to 5 MB.' : undefined;
 }
 
 function validateFileUri(s3Uri: string, isTaken: boolean): string | undefined {
@@ -127,14 +154,16 @@ export function validateDocuments(
     if (kind.origin === 'S3') {
       return { ...errors, s3Uri: validateFileUri(draft.s3Uri.trim(), !kind.hasIds && isTaken) };
     }
-    return draft.input === 'UPLOAD'
-      ? { ...errors, file: validateFile(draft.file) }
-      : { ...errors, text: validateText(draft.text) };
+    if (draft.input === 'UPLOAD') return { ...errors, file: validateFile(draft.file) };
+    return draft.format === 'TEXT'
+      ? { ...errors, text: validateText(draft.text) }
+      : { ...errors, base64: validateBase64(draft.base64) };
   });
 }
 
-function contentSize({ input, file, text }: DocumentDraft): number {
-  return input === 'UPLOAD' ? (file?.size ?? 0) : new Blob([text]).size;
+function contentSize({ input, file, format, text, base64 }: DocumentDraft): number {
+  if (input === 'UPLOAD') return file?.size ?? 0;
+  return format === 'TEXT' ? new Blob([text]).size : base64Size(base64);
 }
 
 /** One request sends all documents, so their sum has a limit too. A file in Amazon S3 has none. */
@@ -165,12 +194,12 @@ export async function toNewDocument(
       contentBase64: encodeBase64(new Uint8Array(await draft.file.arrayBuffer())),
     };
   }
-  if (draft.format === TEXT_MIME_TYPE) return { source: 'TEXT', id, text: draft.text };
+  if (draft.format === 'TEXT') return { source: 'TEXT', id, text: draft.text };
   return {
     source: 'FILE',
     id,
-    mimeType: draft.format,
-    contentBase64: encodeUtf8Base64(draft.text),
+    mimeType: draft.base64MimeType,
+    contentBase64: base64Content(draft.base64),
   };
 }
 

@@ -18,6 +18,7 @@ export const DESCRIPTION_CONSTRAINT = 'The description can have up to 200 charac
 // Bedrock's pattern for the names of prompts and variables
 const NAME_PATTERN = /^([0-9a-zA-Z][_-]?){1,100}$/;
 const VARIABLE_PATTERN = /\{\{\s*([^{}]+?)\s*\}\}/g;
+const VARIABLE_PART_PATTERN = /(\{\{[^{}]+\}\})/;
 const MAX_VARIABLES = 20;
 
 /** The prompt builder as typed; numbers stay text until they are checked. */
@@ -42,9 +43,6 @@ export interface PromptFormErrors {
   temperature?: string;
   topP?: string;
   maxTokens?: string;
-  /** One per stop sequence. */
-  stopSequences: (string | undefined)[];
-  additionalFields?: string;
   caching?: string;
 }
 
@@ -70,6 +68,14 @@ export function valuesFromPrompt(prompt: Prompt): PromptFormValues {
 
 function textsOf({ system, messages }: Pick<PromptFormValues, 'system' | 'messages'>): string[] {
   return [system, ...messages.map((message) => message.text)];
+}
+
+/** The text in parts, so that its variables can be marked. */
+export function splitVariables(text: string): { content: string; isVariable: boolean }[] {
+  return text
+    .split(VARIABLE_PART_PATTERN)
+    .filter((content) => content !== '')
+    .map((content) => ({ content, isVariable: VARIABLE_PART_PATTERN.test(content) }));
 }
 
 /** The variables of the prompt, each name once, in the order they appear. */
@@ -100,13 +106,6 @@ function maxTokensError(text: string): string | undefined {
   if (!text.trim()) return undefined;
   const value = Number(text);
   return Number.isInteger(value) && value >= 1 ? undefined : 'Enter a whole number of at least 1.';
-}
-
-function stopSequenceErrors(stopSequences: readonly string[]): (string | undefined)[] {
-  return stopSequences.map((sequence, index) => {
-    if (!sequence) return 'Enter a stop sequence or remove it.';
-    return stopSequences.indexOf(sequence) < index ? 'This stop sequence is repeated.' : undefined;
-  });
 }
 
 /** Null for blank text, undefined for text that is not a JSON object. */
@@ -163,8 +162,6 @@ function cachingError(values: PromptFormValues, opened: PromptFormValues): strin
 export function validatePromptForm(values: PromptFormValues, prompt: Prompt): PromptFormErrors {
   const opened = valuesFromPrompt(prompt);
   const isTemplateStored = prompt.template !== null && isSameTemplate(values, opened);
-  const areSequencesStored =
-    JSON.stringify(values.stopSequences) === JSON.stringify(opened.stopSequences);
   return {
     messages: values.messages.map(({ text }) =>
       text.trim() || isTemplateStored ? undefined : 'Enter a message.',
@@ -174,19 +171,12 @@ export function validatePromptForm(values: PromptFormValues, prompt: Prompt): Pr
       values.temperature === opened.temperature ? undefined : probabilityError(values.temperature),
     topP: values.topP === opened.topP ? undefined : probabilityError(values.topP),
     maxTokens: values.maxTokens === opened.maxTokens ? undefined : maxTokensError(values.maxTokens),
-    stopSequences: areSequencesStored
-      ? values.stopSequences.map(() => undefined)
-      : stopSequenceErrors(values.stopSequences),
-    additionalFields:
-      parseJsonObject(values.additionalFields) === undefined ? 'Enter a JSON object.' : undefined,
     caching: cachingError(values, opened),
   };
 }
 
-export function hasPromptErrors({ messages, stopSequences, ...errors }: PromptFormErrors): boolean {
-  return [...messages, ...stopSequences, ...Object.values(errors)].some(
-    (error) => error !== undefined,
-  );
+export function hasPromptErrors({ messages, ...errors }: PromptFormErrors): boolean {
+  return [...messages, ...Object.values(errors)].some((error) => error !== undefined);
 }
 
 function toNumber(text: string): number | null {

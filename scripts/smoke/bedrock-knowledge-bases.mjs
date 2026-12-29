@@ -190,7 +190,7 @@ async function createKnowledgeBase(page) {
   }
   const locationInput = page.getByRole('textbox', { name: 'S3 URI' });
   await locationInput.fill(`s3://${bucketName}-gone/docs/`);
-  await page.getByRole('button', { name: 'Additional configurations' }).click();
+  await page.getByRole('button', { name: 'Additional configurations', exact: true }).click();
   await page.getByRole('textbox', { name: /KB description/ }).fill('Playground smoke test');
   await page.getByRole('textbox', { name: 'Service role name' }).fill(roleName);
   isRefusalExpected = true;
@@ -205,7 +205,7 @@ async function createKnowledgeBase(page) {
   knowledgeBaseId = KNOWLEDGE_BASE_ID_IN_URL.exec(page.url())?.[1] ?? '';
   await expectFlash(page, `Knowledge Base ${knowledgeBaseName} created.`);
   await page.getByRole('heading', { level: 1, name: knowledgeBaseName }).waitFor();
-  await page.getByText('Active', { exact: true }).first().waitFor();
+  await page.getByText('Available', { exact: true }).first().waitFor();
   await dataSourceRow(page, dataSourceName).waitFor();
   await expectTitle(page, `${knowledgeBaseName} | Knowledge Base | Amazon Bedrock`);
   const { knowledgeBase } = await api(`/bedrock/knowledge-bases/${knowledgeBaseId}`);
@@ -218,23 +218,25 @@ async function createKnowledgeBase(page) {
 
 async function syncDataSource(page) {
   log('Sync the data source');
-  await page.getByRole('radio', { name: `Select ${dataSourceName}` }).check();
+  await page.getByRole('checkbox', { name: `Select ${dataSourceName}` }).check();
   await page.getByRole('button', { name: 'Sync', exact: true }).click();
   await expectFlash(page, `Sync started for ${dataSourceName}.`);
   await dataSourceRow(page, dataSourceName).getByText('Complete').waitFor();
 
   log('Data source details and sync history');
   await page.getByRole('link', { name: dataSourceName, exact: true }).click();
-  await page.getByRole('heading', { level: 1, name: dataSourceName }).waitFor();
+  await page
+    .getByRole('heading', { level: 1, name: `Data source: ${dataSourceName}`, exact: true })
+    .waitFor();
   await page.getByText('Amazon S3', { exact: true }).waitFor();
   const historyRow = page.getByRole('table', { name: 'Sync history' }).getByRole('row').nth(1);
   await historyRow.getByText('Complete').waitFor();
   const cells = await historyRow.getByRole('cell').allInnerTexts();
-  // Selection, then Sync ID (row header), Status, Start time, Last updated time, Source files
+  // Status, Start time, Last updated time, Source files
   if (!cells.includes('2')) throw new Error(`The sync did not scan 2 files: ${cells.join(' | ')}`);
   await page.getByRole('link', { name: knowledgeBaseName }).first().waitFor();
   await screenshot(page, 'data-source');
-  await page.getByRole('link', { name: knowledgeBaseName }).last().click();
+  await page.getByRole('link', { name: knowledgeBaseName }).first().click();
   await page.getByRole('heading', { level: 1, name: knowledgeBaseName }).waitFor();
 }
 
@@ -242,6 +244,8 @@ async function addAndDeleteDataSource(page) {
   log('Add data source');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await page.getByRole('heading', { level: 1, name: 'Add data source' }).waitFor();
+  await page.getByRole('button', { name: 'Additional configurations - optional' }).click();
+  await page.getByRole('textbox', { name: 'Data source description' }).fill('Second source');
   const nameInput = page.getByRole('textbox', { name: 'Data source name' });
   if ((await nameInput.inputValue()) !== secondDataSourceName) {
     throw new Error(`Unexpected default data source name: ${await nameInput.inputValue()}`);
@@ -252,9 +256,9 @@ async function addAndDeleteDataSource(page) {
   await dataSourceRow(page, secondDataSourceName).waitFor();
 
   log('Delete data source');
-  await page.getByRole('radio', { name: `Select ${secondDataSourceName}` }).check();
-  // The page header's Delete is the first, the data source table's the second
-  await page.getByRole('button', { name: 'Delete', exact: true }).nth(1).click();
+  await page.getByRole('checkbox', { name: `Select ${secondDataSourceName}` }).check();
+  await page.getByRole('button', { name: 'More data source actions' }).click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
   const dialog = page.getByRole('dialog', { name: `Delete data source ${secondDataSourceName}?` });
   await dialog.getByRole('textbox').fill('delete');
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
@@ -264,14 +268,13 @@ async function addAndDeleteDataSource(page) {
 
 async function editKnowledgeBase(page) {
   log('Edit Knowledge Base');
-  // The data source table has an Edit too
-  await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByRole('heading', { level: 1, name: 'Edit Knowledge Base' }).waitFor();
   await page.getByRole('textbox', { name: /KB description/ }).fill('Edited by the smoke test');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expectFlash(page, `Knowledge Base ${knowledgeBaseName} updated.`);
   await page.getByText('Edited by the smoke test').waitFor();
-  await page.getByText('Active', { exact: true }).first().waitFor();
+  await page.getByText('Available', { exact: true }).first().waitFor();
 }
 
 async function editTags(page) {
@@ -302,7 +305,7 @@ async function deleteFromList(page) {
   await page.getByRole('checkbox', { name: `Select ${knowledgeBaseName}` }).check();
   await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('menuitem', { name: 'Delete' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Delete Knowledge Base?' });
+  const dialog = page.getByRole('dialog', { name: 'Delete Knowledge Base' });
   await dialog.getByRole('textbox').fill('delete');
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
   await expectFlash(page, `Knowledge Base ${knowledgeBaseName} is being deleted.`);
@@ -353,13 +356,13 @@ async function createVectorKnowledgeBase(page) {
   await expectFlash(page, `Knowledge Base ${vectorKnowledgeBaseName} created.`);
   const { knowledgeBase } = await api(`/bedrock/knowledge-bases/${vectorKnowledgeBaseId}`);
   vectorStore = knowledgeBase.vectorStore;
-  await page.getByText('Active', { exact: true }).first().waitFor();
+  await page.getByText('Available', { exact: true }).first().waitFor();
 }
 
 async function syncVectorKnowledgeBase(page) {
   log('Sync into the vector index');
   const name = `${vectorKnowledgeBaseName}-data-source`;
-  await page.getByRole('radio', { name: `Select ${name}` }).check();
+  await page.getByRole('checkbox', { name: `Select ${name}` }).check();
   await page.getByRole('button', { name: 'Sync', exact: true }).click();
   await dataSourceRow(page, name).getByText('Complete').waitFor();
   await screenshot(page, 'vector-knowledge-base');
@@ -399,8 +402,8 @@ async function testKnowledgeBase(page) {
   await page.getByRole('radio', { name: 'Standard retrieval only' }).check();
   await input.fill('Text about leave');
   await page.getByRole('button', { name: 'Run', exact: true }).click();
-  await page.getByRole('button', { name: 'Show source details' }).click();
-  await page.getByRole('button', { name: 'Source chunk 1' }).click();
+  await page.getByRole('button', { name: 'Details', exact: true }).click();
+  await page.getByRole('button', { name: 'Source chunk 1' }).waitFor();
   await page
     .getByRole('link', { name: `s3://${bucketName}/docs/leave.txt` })
     .first()
@@ -458,24 +461,33 @@ async function testWithAgent(page) {
     page.getByRole('heading', { level: 1, name: testTitle(knowledgeBaseName) }),
   );
   const input = page.getByRole('textbox', { name: 'Write a prompt' });
-  await page.getByRole('radio', { name: /^Agentic retrieval with answer generation/ }).check();
+  await page.getByRole('heading', { name: 'Managed model' }).waitFor();
+  await screenshot(page, 'test-agentic-first-view');
   await input.fill('Text about leave');
   await input.press('Enter');
   await page.getByText('No language model runs in this emulator.').waitFor();
   await page.getByRole('button', { name: '[1]' }).waitFor();
-  await page.getByRole('button', { name: 'Show source details' }).click();
-  await page.getByRole('button', { name: 'Agent steps' }).click();
-  await page.getByText('Query: Text about leave').first().waitFor();
+  await page.getByRole('button', { name: 'View source chunks' }).click();
+  await page.getByRole('button', { name: 'Source chunk 1' }).waitFor();
   await screenshot(page, 'test-agentic-response');
+  await page.getByRole('tab', { name: 'Trace details' }).click();
+  await page.getByRole('button', { name: 'Expand all iterations' }).click();
+  await page.getByText('Query 1: Text about leave').first().waitFor();
+  await screenshot(page, 'test-agentic-trace');
   await page.getByRole('button', { name: 'Close details' }).click();
 
   await page.getByRole('radio', { name: /^Agentic retrieval only/ }).check();
   await page.getByRole('button', { name: 'Add Managed KB' }).click();
-  await page.getByRole('dialog', { name: 'Add Managed KB' }).waitFor();
+  const addDialog = page.getByRole('dialog', { name: /^Add Managed KB/ });
+  await addDialog.getByRole('checkbox', { name: `Select ${knowledgeBaseName}` }).waitFor();
   await screenshot(page, 'test-add-managed-kb');
-  await page.getByRole('button', { name: 'Cancel' }).click();
+  await addDialog.getByRole('button', { name: 'Cancel' }).click();
+  await input.fill('Text about leave');
+  await input.press('Enter');
+  await page.getByRole('button', { name: 'Source chunk 1' }).waitFor();
+  await screenshot(page, 'test-agentic-retrieval');
   await page.getByRole('button', { name: 'Close', exact: true }).click();
-  await page.getByRole('heading', { level: 1, name: knowledgeBaseName }).waitFor();
+  await page.getByRole('heading', { level: 1, name: knowledgeBaseName, exact: true }).waitFor();
 }
 
 async function editDataSource(page) {
@@ -486,9 +498,9 @@ async function editDataSource(page) {
     `${BASE_URL}/bedrock/knowledge-bases/${vectorKnowledgeBaseId}`,
     page.getByRole('heading', { level: 1, name: vectorKnowledgeBaseName }),
   );
-  await page.getByRole('radio', { name: `Select ${name}` }).check();
-  // The page header's Edit is the first, the data source table's the second
-  await page.getByRole('button', { name: 'Edit', exact: true }).nth(1).click();
+  await page.getByRole('checkbox', { name: `Select ${name}` }).check();
+  await page.getByRole('button', { name: 'More data source actions' }).click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
   await page.getByRole('heading', { level: 1, name: 'Edit data source' }).waitFor();
   await expectTitle(page, `Edit | ${name} | Knowledge Base | Amazon Bedrock`);
   await page.getByRole('textbox', { name: 'S3 URI' }).fill(`s3://${bucketName}/`);
@@ -529,17 +541,19 @@ async function addDocuments(page) {
   await page.getByRole('button', { name: 'Add data source' }).click();
   await expectFlash(page, `Data source ${customDataSourceName} added.`);
   await page.getByRole('link', { name: customDataSourceName, exact: true }).click();
-  await page.getByRole('heading', { level: 1, name: customDataSourceName }).waitFor();
-  await page.getByText('No documents', { exact: true }).waitFor();
+  await page
+    .getByRole('heading', { level: 1, name: `Data source: ${customDataSourceName}` })
+    .waitFor();
+  await page.getByText('No document', { exact: true }).waitFor();
 
   log('Add documents directly');
   await page.getByRole('button', { name: 'Add documents' }).click();
-  await page.getByRole('menuitem', { name: 'Add documents directly' }).click();
+  await page.getByRole('menuitem', { name: 'Add document directly' }).click();
   await page.getByRole('heading', { level: 1, name: 'Add documents directly' }).waitFor();
   await page.getByRole('textbox', { name: 'Document identifier' }).fill('whales');
-  await page.getByRole('radio', { name: 'Add document inline' }).check();
-  await page.getByRole('textbox', { name: 'Text', exact: true }).fill('Whales sing songs.');
-  await page.getByRole('button', { name: 'Add another document' }).click();
+  await page.getByRole('radio', { name: /^Add document inline/ }).check();
+  await page.getByRole('textbox', { name: 'Plain text' }).fill('Whales sing songs.');
+  await page.getByRole('button', { name: 'Add document', exact: true }).click();
   await page.getByRole('textbox', { name: 'Document identifier' }).last().fill('dogs');
   await page.locator('input[type="file"]').setInputFiles({
     name: 'dogs.html',
@@ -551,8 +565,8 @@ async function addDocuments(page) {
   await expectFlash(page, '2 documents are being added.');
   const table = page.getByRole('table', { name: 'Documents' });
   const rowOf = (id) => table.getByRole('row').filter({ hasText: id });
-  await rowOf('whales').getByText('Indexed').waitFor();
-  await rowOf('dogs').getByText('Indexed').waitFor();
+  await rowOf('whales').getByText('INDEXED').waitFor();
+  await rowOf('dogs').getByText('INDEXED').waitFor();
 
   log('Add S3 documents');
   await page.getByRole('button', { name: 'Add documents' }).click();
@@ -561,7 +575,7 @@ async function addDocuments(page) {
   await page.getByRole('textbox', { name: 'S3 URI' }).fill(`s3://${bucketName}/docs/leave.txt`);
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await expectFlash(page, '1 document is being added.');
-  await rowOf('leave').getByText('Indexed').waitFor();
+  await rowOf('leave').getByText('INDEXED').waitFor();
   await screenshot(page, 'documents');
 
   log('Find and delete a document');
@@ -630,7 +644,7 @@ async function openSearchKnowledgeBase(page) {
   await page.getByText(MISSING_COLLECTION_ARN).waitFor();
 
   const name = `${openSearchKnowledgeBaseName}-data-source`;
-  await page.getByRole('radio', { name: `Select ${name}` }).check();
+  await page.getByRole('checkbox', { name: `Select ${name}` }).check();
   await page.getByRole('button', { name: 'Sync', exact: true }).click();
   await page.getByText('Files failed in the last sync').first().waitFor();
   await page

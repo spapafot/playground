@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { mockApi, renderApp } from '../../../test/test-utils';
+import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   dataSource,
   DATA_SOURCE_API,
@@ -18,15 +18,21 @@ import {
 import type { DataSource, IngestionJob } from './knowledge-bases-types';
 import { MODEL_OPTIONS, NOVA_LITE } from './vector/vector-test-data';
 
-function openDataSource(overrides: Partial<DataSource>, jobs: IngestionJob[] = []): void {
-  mockApi({
+function openDataSource(
+  overrides: Partial<DataSource>,
+  jobs: IngestionJob[] = [],
+  extra: Parameters<typeof mockApi>[0] = {},
+): ReturnType<typeof mockApi> {
+  const fetchMock = mockApi({
     '/api/bedrock/model-options': { body: MODEL_OPTIONS },
     [`GET ${KB_DETAIL_API}`]: { body: { knowledgeBase: knowledgeBase() } },
     [`GET ${DATA_SOURCE_API}`]: { body: { dataSource: dataSource(overrides) } },
     [`GET ${INGESTION_JOBS_API}`]: { body: { ingestionJobs: jobs } },
     [`GET ${DOCUMENTS_API}`]: { body: { documents: [] } },
+    ...extra,
   });
   renderApp(`/bedrock/knowledge-bases/${KB_ID}/data-sources/${DS_ID}`);
+  return fetchMock;
 }
 
 describe('DataSourceDetailsPage', () => {
@@ -57,19 +63,46 @@ describe('DataSourceDetailsPage', () => {
     openDataSource({ type: 'S3' });
 
     // Assert
-    expect(await screen.findByText('Default chunking')).toBeInTheDocument();
+    expect(await screen.findByText('Default')).toBeInTheDocument();
     expect(screen.getByText('Amazon Bedrock default parser')).toBeInTheDocument();
   });
 
-  it('should leave these settings out for a managed Knowledge Base', async () => {
+  it('should name the parser that a managed Knowledge Base brings', async () => {
     // Act
     openDataSource({});
 
     // Assert
     expect(
-      await screen.findByRole('heading', { name: 'Data source overview' }),
+      await screen.findByRole('heading', { level: 1, name: 'Data source: lc-kb-data-source' }),
     ).toBeInTheDocument();
-    expect(screen.queryByText('Chunking strategy')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Name and description' })).toBeInTheDocument();
+    expect(screen.getByText('Managed parser')).toBeInTheDocument();
+    expect(screen.getByText('Default')).toBeInTheDocument();
+  });
+
+  it('should stop the running sync', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const running = ingestionJob({ status: 'IN_PROGRESS' });
+    const stopApi = `${INGESTION_JOBS_API}/${running.id}/stop`;
+    const fetchMock = openDataSource({ type: 'S3' }, [running], {
+      [`POST ${stopApi}`]: { body: { ingestionJob: { ...running, status: 'STOPPING' } } },
+    });
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Stop sync' }));
+
+    // Assert
+    expect(await screen.findByText(`Stopping sync ${running.id}.`)).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', stopApi)).toHaveLength(1);
+  });
+
+  it('should have no sync to stop while none runs', async () => {
+    // Act
+    openDataSource({ type: 'S3' }, [ingestionJob()]);
+
+    // Assert
+    expect(await screen.findByRole('button', { name: 'Stop sync' })).toBeDisabled();
   });
 
   it('should say above the overview which files failed in the last sync only', async () => {

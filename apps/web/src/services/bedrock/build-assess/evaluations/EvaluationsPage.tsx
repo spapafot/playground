@@ -9,7 +9,6 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { InfoLink } from '../../../../components/InfoLink';
 import { readTab } from '../../bedrock-paths';
-import { useModelName } from '../../components/use-model-name';
 import { useKnowledgeBases } from '../../knowledge-bases/knowledge-bases-queries';
 import {
   buildAssessPaths,
@@ -18,11 +17,11 @@ import {
   type EvaluationsTabId,
 } from '../build-assess-paths';
 import { CreateEvaluationMenu } from './CreateEvaluationMenu';
+import { describeInferenceSource } from './evaluation-job-columns';
 import { EvaluationJobsTable } from './EvaluationJobsTable';
 
 function ModelEvaluationsTab() {
   const navigate = useNavigate();
-  const modelName = useModelName();
   return (
     <SpaceBetween size="l">
       <Header
@@ -58,9 +57,7 @@ function ModelEvaluationsTab() {
         filterLabel="Find evaluation"
         createControl={<CreateEvaluationMenu variant="primary" />}
         onCompare={(jobs) => navigate(compareEvaluationsOf(jobs.map(({ arn }) => arn)))}
-        describeSource={({ modelIdentifiers, ownResponsesNames }) =>
-          [...modelIdentifiers.map(modelName), ...ownResponsesNames].join(', ')
-        }
+        describeSource={describeInferenceSource}
       />
     </SpaceBetween>
   );

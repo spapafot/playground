@@ -18,12 +18,11 @@ import { EmptyState } from '../../../components/EmptyState';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { RouterLink } from '../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE } from '../../../components/TablePreferences';
 import { EMPTY_VALUE } from '../../../config';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { formatDateTime } from '../../../utils/format';
-import { formatSelectionCounter } from '../../../utils/table-text';
+import { formatDataSourceChunking, formatDataSourceParser } from './data-source-format';
 import { DeleteDataSourceModal } from './DeleteDataSourceModal';
 import { EmptySyncsAlert } from './EmptySyncsAlert';
 import {
@@ -33,7 +32,6 @@ import {
   formatDataDeletionPolicy,
   formatDataSourceType,
   hasSyncs,
-  MANAGED_CONNECTOR_TYPE,
   syncStatus,
 } from './knowledge-bases-format';
 import { knowledgeBasesPaths } from './knowledge-bases-paths';
@@ -51,8 +49,6 @@ import { SyncFailuresAlert } from './SyncFailuresAlert';
 import { SyncWarnings } from './SyncWarnings';
 import { isMissingResource } from '../bedrock-errors';
 import { useModelName } from '../components/use-model-name';
-import { formatChunking } from './vector/chunking-form';
-import { formatParser } from './vector/data-source-form';
 
 function statisticColumn(
   id: string,
@@ -101,8 +97,6 @@ interface SyncHistoryProps {
 }
 
 function SyncHistory({ knowledgeBaseId, dataSourceId }: SyncHistoryProps) {
-  const reportError = useReportError();
-  const { notify } = useNotifications();
   const {
     data: jobs,
     error,
@@ -110,7 +104,6 @@ function SyncHistory({ knowledgeBaseId, dataSourceId }: SyncHistoryProps) {
     isFetching,
     refetch,
   } = useIngestionJobs(knowledgeBaseId, dataSourceId);
-  const stopSync = useStopIngestionJob();
   const { items, collectionProps, paginationProps } = useCollection(jobs ?? [], {
     filtering: {
       empty: (
@@ -121,20 +114,7 @@ function SyncHistory({ knowledgeBaseId, dataSourceId }: SyncHistoryProps) {
       ),
     },
     pagination: { pageSize: DEFAULT_PAGE_SIZE },
-    selection: { trackBy: 'id' },
   });
-  const selectedId = collectionProps.selectedItems?.[0]?.id;
-  const selected = jobs?.find((job) => job.id === selectedId);
-
-  function stop(job: IngestionJob): void {
-    stopSync.mutate(
-      { knowledgeBaseId, dataSourceId, ingestionJobId: job.id },
-      {
-        onSuccess: () => notify({ type: 'success', content: `Stopping sync ${job.id}.` }),
-        onError: (stopError) => reportError(stopError, 'Failed to stop the sync'),
-      },
-    );
-  }
 
   if (error) {
     return (
@@ -151,37 +131,21 @@ function SyncHistory({ knowledgeBaseId, dataSourceId }: SyncHistoryProps) {
       {...collectionProps}
       items={items}
       columnDefinitions={SYNC_COLUMNS}
-      selectionType="single"
       trackBy="id"
       loading={isPending}
       loadingText="Loading sync history"
       resizableColumns
-      ariaLabels={{
-        selectionGroupLabel: 'Sync selection',
-        itemSelectionLabel: (_selection, job) => `Select sync ${job.id}`,
-        tableLabel: 'Sync history',
-      }}
+      ariaLabels={{ tableLabel: 'Sync history' }}
       header={
         <Header
-          counter={formatSelectionCounter(jobs?.length ?? 0, selected !== undefined)}
+          counter={`(${jobs?.length ?? 0})`}
           actions={
-            <SpaceBetween direction="horizontal" size="xs">
-              <Button
-                iconName="refresh"
-                ariaLabel="Refresh sync history"
-                loading={isFetching && !isPending}
-                onClick={() => void refetch()}
-              />
-              <DoubleClickGuard>
-                <Button
-                  disabled={!selected || !canStopSync(selected)}
-                  loading={stopSync.isPending}
-                  onClick={() => selected && stop(selected)}
-                >
-                  Stop
-                </Button>
-              </DoubleClickGuard>
-            </SpaceBetween>
+            <Button
+              iconName="refresh"
+              ariaLabel="Refresh sync history"
+              loading={isFetching && !isPending}
+              onClick={() => void refetch()}
+            />
           }
         >
           Sync history
@@ -192,47 +156,17 @@ function SyncHistory({ knowledgeBaseId, dataSourceId }: SyncHistoryProps) {
   );
 }
 
-/** A managed connector parses and chunks on its own, so it has none of these. */
-function ingestionItems(
-  { type, chunking, parsing, kmsKeyArn }: DataSource,
-  modelName: (modelIdentifier: string) => string,
-) {
-  if (type === MANAGED_CONNECTOR_TYPE) return [];
-  const parser = formatParser(parsing?.strategy);
-  return [
-    { label: 'Chunking strategy', value: formatChunking(chunking) },
-    {
-      label: 'Parsing strategy',
-      value:
-        parsing?.strategy === 'BEDROCK_FOUNDATION_MODEL'
-          ? `${parser} (${modelName(parsing.modelArn)})`
-          : parser,
-    },
-    ...(parsing?.strategy === 'BEDROCK_FOUNDATION_MODEL' && parsing.prompt
-      ? [{ label: 'Instructions for the parser', value: parsing.prompt }]
-      : []),
-    {
-      label: 'KMS key for transient data storage',
-      value: kmsKeyArn ? <CopyableValue value={kmsKeyArn} label="KMS key ARN" /> : EMPTY_VALUE,
-    },
-  ];
-}
-
-function DataSourceOverview({
-  dataSource,
-  knowledgeBaseName,
-}: {
-  dataSource: DataSource;
-  knowledgeBaseName: string;
-}) {
+/** "Name and description" of the console, with what Playground adds after its first four values. */
+function NameAndDescription({ dataSource }: { dataSource: DataSource }) {
   const status = dataSourceStatus(dataSource.status);
-  const modelName = useModelName();
   return (
-    <Container header={<Header variant="h2">Data source overview</Header>}>
+    <Container header={<Header variant="h2">Name and description</Header>}>
       <KeyValuePairs
-        columns={3}
+        columns={4}
         items={[
+          { label: 'Data source type', value: formatDataSourceType(dataSource) },
           { label: 'Data source name', value: dataSource.name },
+          { label: 'Description', value: dataSource.description ?? EMPTY_VALUE },
           {
             label: 'Data source ID',
             value: <CopyableValue label="Data source ID" value={dataSource.id} />,
@@ -241,15 +175,6 @@ function DataSourceOverview({
             label: 'Status',
             value: <StatusIndicator type={status.type}>{status.label}</StatusIndicator>,
           },
-          {
-            label: 'Knowledge Base',
-            value: (
-              <RouterLink href={knowledgeBasesPaths.knowledgeBase(dataSource.knowledgeBaseId)}>
-                {knowledgeBaseName}
-              </RouterLink>
-            ),
-          },
-          { label: 'Data source type', value: formatDataSourceType(dataSource) },
           {
             label: 'Source link',
             value: dataSource.s3Uri ? (
@@ -265,10 +190,40 @@ function DataSourceOverview({
             label: 'Data deletion policy',
             value: formatDataDeletionPolicy(dataSource.dataDeletionPolicy),
           },
-          ...ingestionItems(dataSource, modelName),
-          { label: 'Description', value: dataSource.description ?? EMPTY_VALUE },
           { label: 'Creation time', value: formatDateTime(dataSource.createdAt) },
           { label: 'Last updated time', value: formatDateTime(dataSource.updatedAt) },
+        ]}
+      />
+    </Container>
+  );
+}
+
+function ParsingAndChunking({ dataSource }: { dataSource: DataSource }) {
+  const modelName = useModelName();
+  const { parsing, kmsKeyArn } = dataSource;
+  const parserModel =
+    parsing?.strategy === 'BEDROCK_FOUNDATION_MODEL' ? ` (${modelName(parsing.modelArn)})` : '';
+  return (
+    <Container header={<Header variant="h2">Content parsing and chunking</Header>}>
+      <KeyValuePairs
+        columns={2}
+        items={[
+          {
+            label: 'Parsing strategy',
+            value: `${formatDataSourceParser(dataSource)}${parserModel}`,
+          },
+          { label: 'Text chunking strategy', value: formatDataSourceChunking(dataSource) },
+          ...(parsing?.strategy === 'BEDROCK_FOUNDATION_MODEL' && parsing.prompt
+            ? [{ label: 'Instructions for the parser', value: parsing.prompt }]
+            : []),
+          ...(kmsKeyArn
+            ? [
+                {
+                  label: 'KMS key for transient data storage',
+                  value: <CopyableValue value={kmsKeyArn} label="KMS key ARN" />,
+                },
+              ]
+            : []),
         ]}
       />
     </Container>
@@ -282,7 +237,7 @@ function hasDocuments(
   return dataSource.type === 'CUSTOM' || dataSource.type === 'S3';
 }
 
-/** Data source details, documents and sync history, built without a capture. */
+/** Data source details. The sync history is Playground's own (docs/screens/bedrock-knowledge-bases.md). */
 export function DataSourceDetailsPage() {
   const { knowledgeBaseId = '', dataSourceId = '' } = useParams();
   const navigate = useNavigate();
@@ -297,6 +252,7 @@ export function DataSourceDetailsPage() {
   } = useDataSource(knowledgeBaseId, dataSourceId);
   const jobs = useIngestionJobs(knowledgeBaseId, dataSourceId);
   const startSync = useStartIngestionJob();
+  const stopSync = useStopIngestionJob();
   const [isDeleting, setIsDeleting] = useState(false);
   const detailsPath = knowledgeBasesPaths.knowledgeBase(knowledgeBaseId);
 
@@ -322,6 +278,16 @@ export function DataSourceDetailsPage() {
         onSuccess: () =>
           notify({ type: 'success', content: `Sync started for ${dataSource.name}.` }),
         onError: (syncError) => reportError(syncError, 'Failed to start the sync'),
+      },
+    );
+  }
+
+  function stop(job: IngestionJob): void {
+    stopSync.mutate(
+      { knowledgeBaseId, dataSourceId, ingestionJobId: job.id },
+      {
+        onSuccess: () => notify({ type: 'success', content: `Stopping sync ${job.id}.` }),
+        onError: (stopError) => reportError(stopError, 'Failed to stop the sync'),
       },
     );
   }
@@ -353,10 +319,8 @@ export function DataSourceDetailsPage() {
           />
         )}
         {emptySync && <EmptySyncsAlert syncs={[emptySync]} />}
-        <DataSourceOverview
-          dataSource={dataSource}
-          knowledgeBaseName={knowledgeBase.data?.name ?? knowledgeBaseId}
-        />
+        <NameAndDescription dataSource={dataSource} />
+        <ParsingAndChunking dataSource={dataSource} />
         {hasSyncs(dataSource) && (
           <SyncHistory knowledgeBaseId={knowledgeBaseId} dataSourceId={dataSourceId} />
         )}
@@ -376,24 +340,10 @@ export function DataSourceDetailsPage() {
           actions={
             dataSource && (
               <SpaceBetween direction="horizontal" size="xs">
-                <Button
-                  disabled={dataSource.status === 'DELETING'}
-                  onClick={() => setIsDeleting(true)}
-                >
-                  Delete
-                </Button>
-                <Button
-                  disabled={dataSource.status === 'DELETING'}
-                  onClick={() =>
-                    navigate(knowledgeBasesPaths.editDataSource(knowledgeBaseId, dataSourceId))
-                  }
-                >
-                  Edit
-                </Button>
                 {hasSyncs(dataSource) && (
                   <DoubleClickGuard>
                     <Button
-                      variant="primary"
+                      iconName="refresh"
                       disabled={!isSyncable}
                       loading={startSync.isPending}
                       onClick={sync}
@@ -402,11 +352,37 @@ export function DataSourceDetailsPage() {
                     </Button>
                   </DoubleClickGuard>
                 )}
+                {hasSyncs(dataSource) && (
+                  <DoubleClickGuard>
+                    <Button
+                      iconName="status-stopped"
+                      disabled={!latestJob || !canStopSync(latestJob)}
+                      loading={stopSync.isPending}
+                      onClick={() => latestJob && stop(latestJob)}
+                    >
+                      Stop sync
+                    </Button>
+                  </DoubleClickGuard>
+                )}
+                <Button
+                  disabled={dataSource.status === 'DELETING'}
+                  onClick={() =>
+                    navigate(knowledgeBasesPaths.editDataSource(knowledgeBaseId, dataSourceId))
+                  }
+                >
+                  Edit
+                </Button>
+                <Button
+                  disabled={dataSource.status === 'DELETING'}
+                  onClick={() => setIsDeleting(true)}
+                >
+                  Delete
+                </Button>
               </SpaceBetween>
             )
           }
         >
-          {dataSource?.name ?? dataSourceId}
+          Data source: {dataSource?.name ?? dataSourceId}
         </Header>
       }
     >

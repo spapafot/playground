@@ -8,8 +8,7 @@ import ExpandableSection from '@cloudscape-design/components/expandable-section'
 import Header from '@cloudscape-design/components/header';
 import Pagination from '@cloudscape-design/components/pagination';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import StatusIndicator from '@cloudscape-design/components/status-indicator';
-import Table, { type TableProps } from '@cloudscape-design/components/table';
+import Table from '@cloudscape-design/components/table';
 import TextFilter from '@cloudscape-design/components/text-filter';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -19,14 +18,10 @@ import { InfoLink } from '../../../components/InfoLink';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../components/TablePreferences';
-import { formatDateTime } from '../../../utils/format';
 import { CreateKnowledgeBaseMenu } from './CreateKnowledgeBaseMenu';
 import { DeleteKnowledgeBasesModal } from './DeleteKnowledgeBasesModal';
-import {
-  countOrEmpty,
-  formatKnowledgeBaseType,
-  knowledgeBaseStatus,
-} from './knowledge-bases-format';
+import { knowledgeBaseColumns } from './knowledge-base-columns';
+import { formatKnowledgeBaseType, knowledgeBaseStatus } from './knowledge-bases-format';
 import { knowledgeBasesPaths } from './knowledge-bases-paths';
 import { useKnowledgeBases } from './knowledge-bases-queries';
 import type { KnowledgeBaseSummary } from './knowledge-bases-types';
@@ -35,58 +30,9 @@ import { selectedRows } from '../selected-rows';
 
 type MoreActionId = 'edit' | 'delete';
 
-const COLUMN_DEFINITIONS: TableProps.ColumnDefinition<KnowledgeBaseSummary>[] = [
-  {
-    id: 'name',
-    header: 'Name',
-    cell: (knowledgeBase) => (
-      <RouterLink href={knowledgeBasesPaths.knowledgeBase(knowledgeBase.id)}>
-        {knowledgeBase.name}
-      </RouterLink>
-    ),
-    sortingField: 'name',
-    isRowHeader: true,
-  },
-  {
-    id: 'status',
-    header: 'Status',
-    cell: (knowledgeBase) => {
-      const status = knowledgeBaseStatus(knowledgeBase.status);
-      return <StatusIndicator type={status.type}>{status.label}</StatusIndicator>;
-    },
-    sortingField: 'status',
-  },
-  {
-    id: 'type',
-    header: 'Type',
-    cell: (knowledgeBase) => formatKnowledgeBaseType(knowledgeBase.type),
-    sortingField: 'type',
-  },
-  {
-    id: 'dataSources',
-    header: 'Data sources',
-    cell: (knowledgeBase) => knowledgeBase.dataSourceCount,
-    sortingField: 'dataSourceCount',
-  },
-  {
-    id: 'createdAt',
-    header: 'Creation time',
-    cell: (knowledgeBase) => formatDateTime(knowledgeBase.createdAt),
-    sortingField: 'createdAt',
-  },
-  {
-    id: 'lastSyncedAt',
-    header: 'Last sync date',
-    cell: (knowledgeBase) => formatDateTime(knowledgeBase.lastSyncedAt),
-    sortingField: 'lastSyncedAt',
-  },
-  {
-    id: 'lastSyncWarnings',
-    header: 'Last sync warnings',
-    cell: (knowledgeBase) => countOrEmpty(knowledgeBase.lastSyncWarningCount),
-    sortingField: 'lastSyncWarningCount',
-  },
-];
+const COLUMN_DEFINITIONS = knowledgeBaseColumns(({ id, name }) => (
+  <RouterLink href={knowledgeBasesPaths.knowledgeBase(id)}>{name}</RouterLink>
+));
 
 function matchesKnowledgeBase(knowledgeBase: KnowledgeBaseSummary, filteringText: string): boolean {
   const searchText = filteringText.trim().toLowerCase();

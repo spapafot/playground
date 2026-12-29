@@ -42,9 +42,6 @@ const EditBlueprintPage = lazy(async () => ({
 const LibrariesPage = lazy(async () => ({
   default: (await import('./data-automation/libraries/LibrariesPage')).LibrariesPage,
 }));
-const CreateLibraryPage = lazy(async () => ({
-  default: (await import('./data-automation/libraries/CreateLibraryPage')).CreateLibraryPage,
-}));
 const LibraryDetailsPage = lazy(async () => ({
   default: (await import('./data-automation/libraries/LibraryDetailsPage')).LibraryDetailsPage,
 }));
@@ -223,17 +220,6 @@ export const buildAssessRoutes: ServiceRoute[] = [
     component: LibrariesPage,
     pageTitle: () => 'Data Automation Libraries',
     breadcrumbs: () => [DATA_AUTOMATION_CRUMB, LIBRARIES_CRUMB],
-  },
-  {
-    path: buildAssessPaths.createLibrary,
-    component: CreateLibraryPage,
-    pageTitle: () => 'Create library',
-    breadcrumbs: () => [
-      DATA_AUTOMATION_CRUMB,
-      LIBRARIES_CRUMB,
-      { text: 'Create library', href: buildAssessPaths.createLibrary },
-    ],
-    closesNavigation: true,
   },
   {
     path: buildAssessPaths.libraryPattern,

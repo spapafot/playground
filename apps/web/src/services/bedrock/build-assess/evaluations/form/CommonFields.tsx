@@ -46,7 +46,7 @@ export function DetailsContainer({
     <Container
       header={<Header variant="h2">{title}</Header>}
       footer={
-        <ExpandableSection variant="footer" headerText="Tags - optional" defaultExpanded>
+        <ExpandableSection variant="footer" headerText="Tags - optional">
           <TagsEditor
             tags={values.tags}
             keyErrors={errors?.tags}

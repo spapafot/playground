@@ -5,9 +5,9 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
+import { S3LocationField } from '../../../components/S3LocationField';
 import type { EvaluationTaskType } from '../../build-assess-types';
 import { TASK_METRICS, type TaskMetric } from '../evaluation-options';
-import { S3Field } from '../form/CommonFields';
 import {
   type MetricRow,
   type MetricRowErrors,
@@ -90,14 +90,19 @@ function MetricRowFields({
           />
         </FormField>
         {row.usesOwnDataset ? (
-          <S3Field
-            label={`Prompt dataset of ${metric.label}`}
+          <FormField
+            label="S3 URI"
             description="A .jsonl file with one prompt per line."
-            placeholder="s3://input-dataset-bucket/optional-prefix/prompts.jsonl"
-            value={row.ownDatasetS3Uri}
             errorText={errors?.ownDatasetS3Uri}
-            onChange={(ownDatasetS3Uri) => onChange({ ...row, ownDatasetS3Uri })}
-          />
+          >
+            <S3LocationField
+              value={row.ownDatasetS3Uri}
+              ariaLabel={`Prompt dataset of ${metric.label} S3 URI`}
+              placeholder="s3://input-dataset-bucket/optional-prefix/prompts.jsonl"
+              invalid={errors?.ownDatasetS3Uri !== undefined}
+              onChange={(ownDatasetS3Uri) => onChange({ ...row, ownDatasetS3Uri })}
+            />
+          </FormField>
         ) : (
           <FormField errorText={errors?.builtInDatasets}>
             <>

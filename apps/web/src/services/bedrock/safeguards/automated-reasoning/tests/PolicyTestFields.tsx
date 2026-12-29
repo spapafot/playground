@@ -1,8 +1,10 @@
+import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
+import { useState } from 'react';
 
 import { testResultLabel } from '../../safeguards-format';
 import { EXPECTED_RESULTS, type PolicyTestErrors, type PolicyTestValues } from './policy-test-form';
@@ -17,43 +19,36 @@ interface PolicyTestFieldsProps {
   onChange: (changes: Partial<PolicyTestValues>) => void;
 }
 
-/** The fields of a test; the names and what they mean come from the AWS docs. */
+/** The fields of a test. */
 export function PolicyTestFields({ values, errors, onChange }: PolicyTestFieldsProps) {
+  const [isOpen, setIsOpen] = useState(false);
   return (
     <SpaceBetween size="l">
       <FormField
+        stretch
         label={
           <>
             Input - <i>optional</i>
           </>
         }
-        description="The question that a user might ask your application."
-        constraintText="Up to 1,024 characters."
         errorText={errors.input}
       >
         <Textarea
+          placeholder="A question or an additional context"
           value={values.input}
           rows={3}
           onChange={({ detail }) => onChange({ input: detail.value })}
         />
       </FormField>
-      <FormField
-        label="Output"
-        description="The response that your foundation model might provide."
-        constraintText="Up to 2,048 characters."
-        errorText={errors.output}
-      >
+      <FormField stretch label="Output" errorText={errors.output}>
         <Textarea
+          placeholder="An answer or a content that you want to test"
           value={values.output}
-          rows={4}
+          rows={3}
           onChange={({ detail }) => onChange({ output: detail.value })}
         />
       </FormField>
-      <FormField
-        label="Expected result"
-        description="The test passes when the check gives this result."
-        errorText={errors.expectedResult}
-      >
+      <FormField label="Expected result" errorText={errors.expectedResult}>
         <Select
           selectedOption={
             values.expectedResult
@@ -65,24 +60,25 @@ export function PolicyTestFields({ values, errors, onChange }: PolicyTestFieldsP
           onChange={({ detail }) => onChange({ expectedResult: detail.selectedOption.value ?? '' })}
         />
       </FormField>
-      <FormField
-        label={
-          <>
-            Confidence threshold - <i>optional</i>
-          </>
-        }
-        description="The minimum confidence level for logic validation. A finding below it counts as an ambiguous translation."
-        constraintText="A number from 0 to 1."
-        errorText={errors.confidenceThreshold}
+      <ExpandableSection
+        headerText="Additional settings"
+        expanded={isOpen || errors.confidenceThreshold !== undefined}
+        onChange={({ detail }) => setIsOpen(detail.expanded)}
       >
-        <Input
-          type="number"
-          inputMode="decimal"
-          step={THRESHOLD_STEP}
-          value={values.confidenceThreshold}
-          onChange={({ detail }) => onChange({ confidenceThreshold: detail.value })}
-        />
-      </FormField>
+        <FormField
+          label="Confidence threshold"
+          description="To validate a test, Automated Reasoning checks first translates the natural language input into logic, then checks that the logic is consistent with the policy rules. Each translated logical set of premises and claims is called a finding. The translation is assigned a confidence score. Findings that are below the threshold are marked ambiguous. If you configure a confidence threshold of 0, you will be able to review all findings."
+          errorText={errors.confidenceThreshold}
+        >
+          <Input
+            type="number"
+            inputMode="decimal"
+            step={THRESHOLD_STEP}
+            value={values.confidenceThreshold}
+            onChange={({ detail }) => onChange({ confidenceThreshold: detail.value })}
+          />
+        </FormField>
+      </ExpandableSection>
     </SpaceBetween>
   );
 }

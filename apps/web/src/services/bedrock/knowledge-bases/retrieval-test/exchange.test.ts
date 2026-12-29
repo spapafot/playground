@@ -76,8 +76,9 @@ describe('citeResponse', () => {
 });
 
 describe('lastSessionId', () => {
-  it('should go on with the session of the last response only', () => {
+  it('should go on with the session of the last response, also after another answer', () => {
     expect(lastSessionId([CHUNKS_EXCHANGE, RESPONSE_EXCHANGE])).toBe('session-1');
+    expect(lastSessionId([RESPONSE_EXCHANGE, CHUNKS_EXCHANGE])).toBe('session-1');
     expect(lastSessionId([CHUNKS_EXCHANGE])).toBeUndefined();
     expect(lastSessionId([])).toBeUndefined();
   });
