@@ -123,40 +123,35 @@ function resourceItems(check: HealthCheck): KeyValuePairsProps.Item[] {
 
 function advancedItems(check: HealthCheck): KeyValuePairsProps.Item[] {
   const regions = check.regions.length > 0 ? check.regions : Object.keys(HEALTH_CHECKER_REGIONS);
-  return [
+  const isByIp = check.ipAddress !== null;
+  const items: (KeyValuePairsProps.Item | false)[] = [
     { label: 'Request interval', value: `${check.requestInterval ?? EMPTY_VALUE} seconds` },
     { label: 'Failure threshold', value: check.failureThreshold ?? EMPTY_VALUE },
+    !check.isPrivateEndpoint && {
+      label: 'Latency graphs',
+      value: yesOrNo(check.measuresLatency),
+    },
+    { label: 'SNI', value: yesOrNo(check.sendsServerName) },
     { label: 'Search string', value: check.searchString ?? EMPTY_VALUE },
     { label: 'Protocol', value: protocolOf(check.type) },
-    ...(check.ipAddress === null ? [] : [{ label: 'IP address', value: check.ipAddress }]),
-    {
-      label: check.ipAddress === null ? 'Domain name' : 'Host name',
-      value: check.domainName ?? EMPTY_VALUE,
-    },
+    isByIp && { label: 'IP address', value: check.ipAddress },
+    { label: isByIp ? 'Host name' : 'Domain name', value: check.domainName ?? EMPTY_VALUE },
     { label: 'Port', value: check.port ?? EMPTY_VALUE },
     { label: 'Path', value: check.path ?? EMPTY_VALUE },
-    { label: 'SNI', value: yesOrNo(check.sendsServerName) },
-    ...(check.isPrivateEndpoint
-      ? [
-          {
-            label: 'Health check source',
-            value: <SourceName sourceId={check.healthCheckSourceId} />,
-          },
-        ]
-      : [
-          { label: 'Latency graphs', value: yesOrNo(check.measuresLatency) },
-          {
-            label: 'Health checker Regions',
-            value: (
-              <>
-                {regions.map((region) => (
-                  <div key={region}>{HEALTH_CHECKER_REGIONS[region] ?? region}</div>
-                ))}
-              </>
-            ),
-          },
-        ]),
+    check.isPrivateEndpoint
+      ? { label: 'Health check source', value: <SourceName sourceId={check.healthCheckSourceId} /> }
+      : {
+          label: 'Health checker Regions',
+          value: (
+            <>
+              {regions.map((region) => (
+                <div key={region}>{HEALTH_CHECKER_REGIONS[region] ?? region}</div>
+              ))}
+            </>
+          ),
+        },
   ];
+  return items.filter((item) => item !== false);
 }
 
 function ConfigurationContainer({ check }: { check: HealthCheck }) {

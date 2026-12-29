@@ -13,7 +13,13 @@ import {
 import { alarmCheck, calculatedCheck, healthCheck } from './health-check-test-data';
 
 function formValues(change: Partial<HealthCheckValues>): HealthCheckValues {
-  return { ...START_VALUES, endpoint: 'www.example.com', ...change };
+  return {
+    ...START_VALUES,
+    resource: 'public',
+    endpointBy: 'domain',
+    endpoint: 'www.example.com',
+    ...change,
+  };
 }
 
 describe('parseEndpoint', () => {
@@ -154,6 +160,7 @@ describe('validateHealthCheck', () => {
     ['a private endpoint without a source', { resource: 'private' }, 'sourceId'],
     ['no health checks to monitor', { resource: 'calculated' }, 'childIds'],
     ['no alarm', { resource: 'alarm' }, 'alarmName'],
+    ['no resource', { resource: null }, 'resource'],
     ['a name with a blank', { name: 'my check' }, 'name'],
   ] as const)('should refuse %s', (_case, change, field) => {
     const values = formValues(change as Partial<HealthCheckValues>);

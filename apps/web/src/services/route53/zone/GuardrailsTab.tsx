@@ -113,16 +113,11 @@ function ChecksTable({ group, description, statuses, actions }: ChecksTableProps
       header={
         <Header
           variant="h2"
-          info={
-            <SpaceBetween direction="horizontal" size="xs" alignItems="center">
-              <Badge color={summary.color}>{summary.text}</Badge>
-              <InfoLink topic={group.title} />
-            </SpaceBetween>
-          }
+          info={<InfoLink topic={group.title} />}
           description={description}
           actions={actions}
         >
-          {group.title}
+          {group.title} <Badge color={summary.color}>{summary.text}</Badge>
         </Header>
       }
       columnDefinitions={[

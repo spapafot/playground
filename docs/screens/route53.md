@@ -172,9 +172,9 @@ List with the tabs "Health checks" and "Health check sources".
 
 ### Create health check
 
-- "Create a new health check to monitor the health of a specified resource.", with "Restore defaults".
+- "Create a new health check to monitor the health of a specified resource.", with "Restore defaults", which is disabled until something changed. No resource is chosen at first, and the form then shows only the name, the resources and the tags.
 - "Configuration": Name, and Resource with the tiles "Public endpoint", "Private endpoint", "Calculated health check" and "CloudWatch alarm".
-- **Endpoint:** Specify endpoint by (IP address, Domain name), the protocol (HTTP, HTTPS, TCP) next to one text for the address with port and path, and Request interval (Standard, Fast). Without a port, HTTP takes 80 and HTTPS 443.
+- **Endpoint:** Specify endpoint by (IP address, which is chosen at first, or Domain name), the protocol (HTTP, HTTPS, TCP) next to one text for the address with port and path, and Request interval (Standard, Fast). Without a port, HTTP takes 80 and HTTPS 443.
 - **Additional configurations of an endpoint:** Failure threshold, String matching with Search string, Latency graphs, Invert health check status, Disable health check, Server Name Indication (SNI) for HTTPS, Host name for an IP address, and Health checker Regions, where none means all.
 - **Private endpoint:** Health check source with "Create health check source". It has no latency graphs and no Regions.
 - **Calculated health check:** Health checks to monitor, and Report healthy when (all, or a minimum number).

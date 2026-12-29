@@ -56,9 +56,9 @@ export interface HealthCheckFieldsProps {
   editedId?: string;
 }
 
-function ResourceField({ values, onChange }: HealthCheckFieldsProps) {
+function ResourceField({ values, errors, onChange }: HealthCheckFieldsProps) {
   return (
-    <FormField label="Resource" stretch>
+    <FormField label="Resource" errorText={errors.resource} stretch>
       <Tiles
         columns={4}
         value={values.resource}

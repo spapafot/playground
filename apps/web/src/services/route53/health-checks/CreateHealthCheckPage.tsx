@@ -13,6 +13,7 @@ import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications } from '../../../shell/notifications';
+import { isSameValue } from '../../../utils/changed-fields';
 import { validateTagKeys } from '../../../utils/tags';
 import { useCreateHealthCheck } from '../health-checks-queries';
 import { route53Paths } from '../route53-paths';
@@ -63,7 +64,11 @@ export function CreateHealthCheckPage() {
           variant="h1"
           info={<InfoLink topic={TITLE} />}
           description="Create a new health check to monitor the health of a specified resource."
-          actions={<Button onClick={restoreDefaults}>Restore defaults</Button>}
+          actions={
+            <Button disabled={isSameValue(values, START_VALUES)} onClick={restoreDefaults}>
+              Restore defaults
+            </Button>
+          }
         >
           {TITLE}
         </Header>

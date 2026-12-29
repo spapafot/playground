@@ -128,6 +128,8 @@ describe('CreateHealthCheckPage', () => {
 
     // Act
     await user.type(await screen.findByRole('textbox', { name: /^Name/ }), 'shop');
+    await user.click(screen.getByRole('radio', { name: /^Public endpoint/ }));
+    await user.click(screen.getByRole('radio', { name: 'Domain name' }));
     await user.type(screen.getByRole('textbox', { name: /^Domain name/ }), 'localhost:9301/status');
     await user.click(screen.getByRole('checkbox', { name: /^Invert health check status/ }));
     await user.click(screen.getByRole('button', { name: 'Create health check' }));
@@ -172,7 +174,10 @@ describe('CreateHealthCheckPage', () => {
     await user.click(await screen.findByRole('button', { name: 'Create health check' }));
 
     // Assert
-    expect(await screen.findByText(/^Enter a domain name/)).toBeInTheDocument();
+    expect(await screen.findByText('Choose a resource.')).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: /^Public endpoint/ }));
+    await user.click(screen.getByRole('button', { name: 'Create health check' }));
+    expect(await screen.findByText(/^Enter an IP address/)).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', LIST_URL)).toEqual([]);
   });
 
@@ -189,7 +194,7 @@ describe('CreateHealthCheckPage', () => {
     renderApp(`${LIST_PATH}/create`);
 
     // Act
-    await user.click(await screen.findByRole('radio', { name: 'IP address' }));
+    await user.click(await screen.findByRole('radio', { name: /^Public endpoint/ }));
     await user.type(screen.getByRole('textbox', { name: /^IP address/ }), '192.0.2.44:80');
     await user.click(screen.getByRole('button', { name: 'Create health check' }));
 

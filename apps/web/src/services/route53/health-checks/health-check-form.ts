@@ -29,7 +29,8 @@ const WHOLE_NUMBER = /^\d+$/;
 
 export interface HealthCheckValues {
   name: string;
-  resource: HealthCheckResource;
+  /** null until the user chose one. */
+  resource: HealthCheckResource | null;
   sourceId: string | null;
   endpointBy: 'ip' | 'domain';
   protocol: EndpointProtocol;
@@ -60,9 +61,9 @@ export type HealthCheckErrors = Partial<Record<keyof HealthCheckValues, string>>
 
 export const START_VALUES: HealthCheckValues = {
   name: '',
-  resource: 'public',
+  resource: null,
   sourceId: null,
-  endpointBy: 'domain',
+  endpointBy: 'ip',
   protocol: 'HTTP',
   endpoint: '',
   hostName: '',
@@ -132,6 +133,7 @@ function findErrors(values: HealthCheckValues): HealthCheckErrors {
   if (values.name && !NAME_PATTERN.test(values.name)) {
     errors.name = 'Enter up to 256 letters, numbers, hyphens and underscores.';
   }
+  if (values.resource === null) errors.resource = 'Choose a resource.';
   if (values.resource === 'calculated') {
     if (values.childIds.length === 0) errors.childIds = 'Choose at least one health check.';
     if (
