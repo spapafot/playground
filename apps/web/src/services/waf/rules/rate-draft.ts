@@ -1,3 +1,4 @@
+import { errorsOfChanges } from '../../../utils/edited-form';
 import type { WafJson } from '../waf-types';
 import {
   buildCombined,
@@ -182,11 +183,12 @@ function findCustomKeysError({ aggregation, customKeys }: RateDraft): string | u
     : undefined;
 }
 
-export function findRateErrors(draft: RateDraft): RateErrors {
+/** Without errors about what is still as in `opened`, which is stored. */
+export function findRateErrors(draft: RateDraft, opened?: RateDraft): RateErrors {
   const limit = Number(draft.limit);
   const isLimit = Number.isInteger(limit) && limit >= LIMIT_MIN && limit <= LIMIT_MAX;
   const isHeader = HEADER_NAME_PATTERN.test(draft.addressHeader.trim());
-  return {
+  const errors: RateErrors = {
     limit: isLimit
       ? undefined
       : `Rate limit must be between ${LIMIT_MIN} and ${LIMIT_MAX.toLocaleString('en-US')}.`,
@@ -201,12 +203,19 @@ export function findRateErrors(draft: RateDraft): RateErrors {
             hasKeyName(kind) && !name.trim() ? 'Enter a name.' : undefined,
           )
         : [],
-    scopeDown: draft.scopeDown ? findCombinedErrors(draft.scopeDown) : undefined,
+    scopeDown: draft.scopeDown ? findCombinedErrors(draft.scopeDown, opened?.scopeDown) : undefined,
     missingScopeDown:
       draft.aggregation === 'CONSTANT' && !draft.scopeDown
         ? 'Count all needs a rule statement that says which requests count.'
         : undefined,
   };
+  const changed = errorsOfChanges(errors, draft, opened, {
+    addressHeader: ['addressHeader', 'aggregation', 'customKeys'],
+    customKeys: ['aggregation', 'customKeys'],
+    customKeyNames: ['aggregation', 'customKeys'],
+    missingScopeDown: ['aggregation', 'scopeDown'],
+  });
+  return { ...changed, customKeyNames: changed.customKeyNames ?? [] };
 }
 
 export function hasRateErrors(errors: RateErrors): boolean {

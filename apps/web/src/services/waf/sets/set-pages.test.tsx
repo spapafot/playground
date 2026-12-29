@@ -162,6 +162,23 @@ describe('the page of an IP set', () => {
 });
 
 describe('editing a set', () => {
+  it('should save new addresses next to a stored description that the form would refuse', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [`GET ${IP_SET_ROUTE}`]: { body: { ipSet: { ...ipSet, description: 'A?' } } },
+      [`PATCH ${IP_SET_ROUTE}`]: { status: 204 },
+    });
+    renderApp(wafPaths.editIpSet(ipSetKey));
+
+    await user.click(await screen.findByRole('button', { name: 'Remove IP address 1' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await screen.findByText('The IP set office was saved.');
+    expect(getRequestBodies(fetchMock, 'PATCH', IP_SET_ROUTE)).toMatchObject([
+      { description: 'A?', addresses: ['198.51.100.7/32'] },
+    ]);
+  });
+
   it('should keep what was added elsewhere when the save is repeated', async () => {
     const user = userEvent.setup();
     const changed = {

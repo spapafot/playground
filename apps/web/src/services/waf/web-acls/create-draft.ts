@@ -7,7 +7,12 @@ import {
   toAction,
 } from '../rules/action-draft';
 import { newManagedGroupRule } from '../rules/new-rule';
-import { findDescriptionError, findMetricNameError, findNameError } from '../waf-fields';
+import {
+  findDescriptionError,
+  findMetricNameError,
+  findNameError,
+  findReservedMetricNameError,
+} from '../waf-fields';
 import type { CreateWebAclInput, ManagedRuleGroup, ResourceCandidate, Scope } from '../waf-types';
 
 export interface CreateDraft {
@@ -48,7 +53,8 @@ export function findCreateErrors(draft: CreateDraft): CreateErrors {
     name: findNameError(name),
     description: findDescriptionError(description),
     defaultAction: findActionErrors(defaultAction),
-    metricName: metricName === null ? undefined : findMetricNameError(metricName),
+    metricName:
+      metricName === null ? findReservedMetricNameError(name) : findMetricNameError(metricName),
   };
 }
 

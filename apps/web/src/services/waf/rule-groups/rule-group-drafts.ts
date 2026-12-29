@@ -1,5 +1,10 @@
 import type { FieldTexts } from '../../../utils/edited-form';
-import { findDescriptionError, findMetricNameError, findNameError } from '../waf-fields';
+import {
+  findDescriptionError,
+  findMetricNameError,
+  findNameError,
+  findReservedMetricNameError,
+} from '../waf-fields';
 import { MAX_CAPACITY } from '../waf-labels';
 import type { CreateRuleGroupInput, RuleGroupDetail, RuleGroupSettings, Scope } from '../waf-types';
 
@@ -38,7 +43,10 @@ function findCapacityError(text: string): string | undefined {
 export function findNewRuleGroupErrors(draft: NewRuleGroupDraft): RuleGroupErrors {
   return {
     name: findNameError(draft.name),
-    metricName: draft.metricName === null ? undefined : findMetricNameError(draft.metricName),
+    metricName:
+      draft.metricName === null
+        ? findReservedMetricNameError(draft.name)
+        : findMetricNameError(draft.metricName),
     description: findDescriptionError(draft.description),
     capacity: findCapacityError(draft.capacity),
   };

@@ -21,13 +21,16 @@ export function findHeaderNameError(name: string): string | undefined {
     : 'Enter a header name without spaces, such as x-order-type.';
 }
 
+/** For a resource whose metric has the same name. */
+export function findReservedMetricNameError(name: string): string | undefined {
+  return RESERVED_METRIC_NAMES.includes(name.toLowerCase())
+    ? 'AWS WAF uses this name for metrics of its own. Enter another one.'
+    : undefined;
+}
+
 export function findMetricNameError(metricName: string): string | undefined {
-  if (RESERVED_METRIC_NAMES.includes(metricName.toLowerCase())) {
-    return 'AWS WAF uses this name itself. Enter another one.';
-  }
-  return METRIC_NAME_PATTERN.test(metricName)
-    ? undefined
-    : 'Enter 1-255 characters. Valid characters are letters, numbers and # : . / - _';
+  if (METRIC_NAME_PATTERN.test(metricName)) return findReservedMetricNameError(metricName);
+  return 'Enter 1-255 characters. Valid characters are letters, numbers and # : . / - _';
 }
 
 export function findDescriptionError(description: string): string | undefined {

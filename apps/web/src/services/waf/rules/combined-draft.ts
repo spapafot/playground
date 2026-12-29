@@ -1,3 +1,4 @@
+import { isSameValue } from '../../../utils/changed-fields';
 import type { WafJson } from '../waf-types';
 import { groupIn, groupsIn, onlyMember } from './json-members';
 import {
@@ -85,10 +86,20 @@ export interface CombinedErrors {
   tooFew?: string;
 }
 
-export function findCombinedErrors({ combination, statements }: CombinedDraft): CombinedErrors {
-  const isTooShort = isSeveral(combination) && statements.length < MIN_COMBINED;
+/** Without errors about what is still as in `opened`, which is stored. */
+export function findCombinedErrors(
+  { combination, statements }: CombinedDraft,
+  opened?: CombinedDraft | null,
+): CombinedErrors {
+  const isStored = (statement: StatementDraft) =>
+    opened?.statements.some((stored) => isSameValue(stored, statement));
+  const isStoredLength =
+    opened?.combination === combination && opened.statements.length === statements.length;
+  const isTooShort = isSeveral(combination) && statements.length < MIN_COMBINED && !isStoredLength;
   return {
-    statements: statements.map(findStatementErrors),
+    statements: statements.map((statement) =>
+      isStored(statement) ? {} : findStatementErrors(statement),
+    ),
     tooFew: isTooShort ? 'AND and OR need at least two statements.' : undefined,
   };
 }

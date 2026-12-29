@@ -293,6 +293,19 @@ describe('a new rule', () => {
     ]);
   });
 
+  it('should not give the metric of a new rule a name that WAF uses itself', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi(routes);
+    openPanel('add-rate-rule');
+
+    await typeName(user, 'ALL');
+    await user.type(screen.getByRole('spinbutton', { name: 'Rate limit' }), '100');
+    await user.click(screen.getByRole('button', { name: 'Add rule' }));
+
+    expect(await screen.findByText(/AWS WAF uses this name for metrics/)).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', RULES_ROUTE)).toEqual([]);
+  });
+
   it('should show why WAF would refuse the rule before it is saved', async () => {
     const user = userEvent.setup();
     mockApi({
@@ -431,6 +444,135 @@ describe('a stored rule', () => {
     await screen.findByText('Rule block-coffee was saved.');
     const [, second] = getRequestBodies(fetchMock, 'PUT', RULES_ROUTE) as { loaded: RuleJson }[];
     expect(second?.loaded).toEqual(changed);
+  });
+
+  describe('that somebody else changed and moved', () => {
+    const changed: RuleJson = { ...headerRule, Priority: 7, Action: { Count: {} } };
+
+    function mockChangedRule() {
+      let isChanged = false;
+      return mockApi({
+        ...routes,
+        [`GET ${WEB_ACL_ROUTE}`]: () => detailWith(isChanged ? changed : headerRule),
+        [`PUT ${RULES_ROUTE}`]: () => {
+          if (isChanged) return { status: 204 };
+          isChanged = true;
+          return { status: 409, body: errorBody('ChangedSinceOpened', 'It changed') };
+        },
+      });
+    }
+
+    async function saveTwice(user: UserEvent) {
+      await user.click(screen.getByRole('button', { name: 'Save rule' }));
+      await screen.findByLabelText('stored rule');
+      await user.click(screen.getByRole('button', { name: 'Save rule' }));
+      await screen.findByText('Rule block-coffee was saved.');
+    }
+
+    it('should stay in its new place', async () => {
+      const user = userEvent.setup();
+      const fetchMock = mockChangedRule();
+      openPanel('rule', 'block-coffee');
+      fireEvent.change(await screen.findByRole('textbox', { name: 'String to match' }), {
+        target: { value: 'tea' },
+      });
+
+      await saveTwice(user);
+
+      expect(getRequestBodies(fetchMock, 'PUT', RULES_ROUTE)[1]).toMatchObject({
+        rule: { Priority: 7, Action: { Block: {} } },
+        loaded: changed,
+      });
+    });
+
+    it('should move when the user typed another priority', async () => {
+      const user = userEvent.setup();
+      const fetchMock = mockChangedRule();
+      openPanel('rule', 'block-coffee');
+      await user.click(await screen.findByRole('button', { name: 'JSON' }));
+      fireEvent.change(await screen.findByRole('textbox', { name: 'Rule JSON' }), {
+        target: { value: JSON.stringify({ ...headerRule, Priority: 3 }) },
+      });
+
+      await saveTwice(user);
+
+      expect(getRequestBodies(fetchMock, 'PUT', RULES_ROUTE)[1]).toMatchObject({
+        rule: { Priority: 3 },
+        loaded: changed,
+      });
+    });
+  });
+
+  it('should open a rule with an action that has no field as JSON', async () => {
+    const monetized: RuleJson = {
+      ...headerRule,
+      Action: { Monetize: { PriceMultiplier: '2' } },
+    };
+    mockApi({ ...routes, [`GET ${WEB_ACL_ROUTE}`]: detailWith(monetized) });
+    openPanel('rule', 'block-coffee');
+
+    const editor = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Rule JSON' });
+    expect(editor.value).toContain('"Monetize"');
+    expect(screen.getByRole('button', { name: 'Visual' })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it.each([
+    [
+      'a label with a reserved name and an AND with one statement',
+      {
+        ...headerRule,
+        Statement: { AndStatement: { Statements: [headerRule.Statement] } },
+        RuleLabels: [{ Name: 'managed:thing' }],
+      },
+    ],
+    [
+      'a rate limit below the smallest one',
+      {
+        ...rateRule,
+        Name: 'block-coffee',
+        Statement: {
+          RateBasedStatement: { Limit: 5, EvaluationWindowSec: 300, AggregateKeyType: 'IP' },
+        },
+      },
+    ],
+  ])('should save another change of a rule with %s', async (_what, stored) => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...routes,
+      [`GET ${WEB_ACL_ROUTE}`]: detailWith(stored as RuleJson),
+    });
+    openPanel('rule', 'block-coffee');
+
+    await choose(user, /^Action\b/, /^Allow/);
+    await user.click(screen.getByRole('button', { name: 'Save rule' }));
+
+    await screen.findByText('Rule block-coffee was saved.');
+    expect(getRequestBodies(fetchMock, 'PUT', RULES_ROUTE)).toEqual([
+      { rule: { ...stored, Action: { Allow: {} } }, loaded: stored },
+    ]);
+  });
+
+  it('should save a rule group whose rule has a label that no field shows', async () => {
+    const user = userEvent.setup();
+    const stored = {
+      Name: 'common',
+      Priority: 0,
+      Statement: {
+        ManagedRuleGroupStatement: { VendorName: 'AWS', Name: 'AWSManagedRulesCommonRuleSet' },
+      },
+      OverrideAction: { None: {} },
+      RuleLabels: [{ Name: 'aws:x' }],
+      VisibilityConfig: headerRule.VisibilityConfig,
+    } as RuleJson;
+    const fetchMock = mockApi({ ...routes, [`GET ${WEB_ACL_ROUTE}`]: detailWith(stored) });
+    openPanel('rule', 'common');
+
+    await choose(user, /Action of NoUserAgent_HEADER/, /^Count/);
+    await user.click(screen.getByRole('button', { name: 'Save rule' }));
+
+    await screen.findByText('Rule common was saved.');
+    const [sent] = getRequestBodies(fetchMock, 'PUT', RULES_ROUTE) as { rule: RuleJson }[];
+    expect(sent?.rule.RuleLabels).toEqual([{ Name: 'aws:x' }]);
   });
 
   it('should add the rule again when somebody else deleted it', async () => {

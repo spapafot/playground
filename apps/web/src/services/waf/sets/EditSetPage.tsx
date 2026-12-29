@@ -13,6 +13,7 @@ import { ChangedFieldsAlert } from '../../../components/ChangedFieldsAlert';
 import { FormActions } from '../../../components/FormActions';
 import { OpenedForm } from '../../../components/OpenedForm';
 import { useFormFlash } from '../../../shell/use-form-flash';
+import { errorsOfChanges } from '../../../utils/edited-form';
 import { SCOPE_LABELS } from '../waf-labels';
 import { wafKeyFromParams } from '../waf-paths';
 import { useWafSave, wafKeys } from '../waf-queries';
@@ -50,7 +51,12 @@ function EditSetForm({ kind, openedWith }: EditSetFormProps) {
   );
   const [mode, setMode] = useState(() => initialEntryMode(openedWith.entries));
   const [showErrors, setShowErrors] = useState(false);
-  const errors = findSetErrors(kind, values, set.addressVersion);
+  const errors = errorsOfChanges(
+    findSetErrors(kind, values, set.addressVersion),
+    values,
+    form.opened,
+    { entryErrors: ['entries'] },
+  );
   const shownErrors: SetErrors = showErrors ? errors : {};
 
   function submit(event: FormEvent): void {

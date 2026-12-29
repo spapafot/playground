@@ -18,6 +18,12 @@ describe('toAction', () => {
     });
   });
 
+  it('should take the chosen action instead of one that the fields do not know', () => {
+    const stored = { FutureAction: { Level: 1 } };
+
+    expect(toAction(toActionDraft({ Count: {} }, 'Block'), stored)).toEqual({ Count: {} });
+  });
+
   it('should add headers to a request that is counted', () => {
     const draft = {
       ...toActionDraft({ Count: {} }, 'Block'),

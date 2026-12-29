@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { isSameValue } from '../../../utils/changed-fields';
 import type { NewRule, RuleJson } from '../waf-types';
+import { findReservedMetricNameError } from '../waf-fields';
 import {
   findNewAddressesError,
   type NewAddresses,
@@ -48,14 +49,22 @@ interface RuleContent {
   errors: { rule?: RuleErrors; text?: string };
 }
 
-function toContent({ draft, text, base }: EditorState, isNew: boolean): RuleContent {
+/** `opened` is the stored rule in the form of the visual editor. */
+function toContent(
+  { draft, text, base }: EditorState,
+  isNew: boolean,
+  opened?: RuleDraft,
+): RuleContent {
   if (!draft) {
     const { rule, error } = parseRuleText(text);
     return { built: rule, isComplete: rule !== null, errors: { text: error } };
   }
-  const errors = findRuleErrors(draft);
+  const built = buildRule(draft, { base, isNew });
+  const errors = findRuleErrors(draft, opened);
+  // The metric of a new rule gets the name of the rule
+  if (isNew) errors.name ??= findReservedMetricNameError(built.Name);
   return {
-    built: buildRule(draft, { base, isNew }),
+    built,
     isComplete: !hasRuleErrors(errors),
     errors: { rule: errors },
   };
@@ -89,7 +98,8 @@ export function useRuleForm(start: RuleStart): RuleForm {
   const [addresses, setAddresses] = useState<NewAddresses>(NO_ADDRESSES);
 
   const { draft, text } = state;
-  const { built, isComplete, errors } = toContent(state, isNew);
+  const openedDraft = isNew ? undefined : (initial.draft ?? undefined);
+  const { built, isComplete, errors } = toContent(state, isNew, openedDraft);
   const needsAddresses = isNew && built !== null && usesNewIpSet(built);
   const addressesError = needsAddresses ? findNewAddressesError(addresses) : undefined;
   const parsedDraft = !draft && built ? toRuleDraft(built) : null;

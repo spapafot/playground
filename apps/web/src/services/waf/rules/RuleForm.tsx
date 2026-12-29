@@ -16,7 +16,7 @@ import { PanelBody } from '../panels/PanelBody';
 import type { RuleHolderRef } from '../panels/rule-holder';
 import { wafApi } from '../waf-api';
 import { useWafSave, wafKeys } from '../waf-queries';
-import type { NewRule, RuleGroupDetail } from '../waf-types';
+import type { NewRule, RuleGroupDetail, RuleJson } from '../waf-types';
 import { toRuleText } from './rule-json-text';
 import { RuleCapacity } from './RuleCapacity';
 import { RuleContentFields, type ShortForm } from './RuleContentFields';
@@ -25,6 +25,14 @@ import { type EditorMode, type RuleStart, useRuleForm } from './use-rule-form';
 
 const RULES_PANEL = 'rules';
 const JSON_EDITOR_HEIGHT_PX = 480;
+
+/**
+ * Somebody may have moved the rule since the form was opened. It goes back only when the user typed
+ * another priority into the JSON.
+ */
+function inCurrentPlace(rule: RuleJson, opened: RuleJson, stored: RuleJson): RuleJson {
+  return rule.Priority === opened.Priority ? { ...rule, Priority: stored.Priority } : rule;
+}
 
 interface RuleFormProps {
   holder: RuleHolderRef;
@@ -45,13 +53,17 @@ export function RuleForm({ holder, openedWith, start, shortForm }: RuleFormProps
   const [deletingName, setDeletingName] = useState<string | null>(null);
   useUnsavedInput(form.isChanged);
 
-  const originalName = start.stored?.Name;
+  const opened = start.stored;
+  const originalName = opened?.Name;
   const stored =
     originalName === undefined
       ? undefined
       : state.document.Rules?.find((rule) => rule.Name === originalName);
   const save = useWafSave(({ rule, newIpSet }: NewRule) => {
-    if (stored) return wafApi.replaceRule(kind, key, { rule, loaded: stored });
+    if (opened && stored) {
+      const edited = inCurrentPlace(rule, opened, stored);
+      return wafApi.replaceRule(kind, key, { rule: edited, loaded: stored });
+    }
     // A rule that somebody deleted meanwhile has lost its place in the order
     const place = originalName === undefined ? {} : { Priority: undefined };
     return wafApi.addRule(kind, key, { rule: { ...rule, ...place }, newIpSet });

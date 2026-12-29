@@ -13,6 +13,7 @@ import { NotFoundState } from '../../../components/NotFoundState';
 import { OpenedForm } from '../../../components/OpenedForm';
 import { useNotifications } from '../../../shell/notifications';
 import { isSameValue } from '../../../utils/changed-fields';
+import { errorsOfChanges } from '../../../utils/edited-form';
 import { DeleteDialog } from '../components/DeleteDialog';
 import { PanelFormActions } from '../components/PanelFormActions';
 import { usePanelNavigation, useUnsavedInput } from '../panels/panel-navigation';
@@ -56,9 +57,9 @@ function ResponseBodyForm({ holder: { kind, key }, openedWith, bodyName }: Respo
   const [showErrors, setShowErrors] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   useUnsavedInput(!isSameValue(opened, draft));
-  const errors = findResponseBodyErrors(draft);
-  const shownErrors = showErrors ? errors : {};
   const isNew = bodyName === undefined;
+  const errors = errorsOfChanges(findResponseBodyErrors(draft), draft, isNew ? undefined : opened);
+  const shownErrors = showErrors ? errors : {};
 
   function submit(event: FormEvent): void {
     event.preventDefault();

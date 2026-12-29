@@ -87,7 +87,10 @@ function hiddenMembers(group: WafJson | undefined, shownNames: readonly string[]
  * a changed one keeps the members that the fields don't show.
  */
 export function toAction(draft: ActionDraft, original?: WafJson): WafJson {
-  if (original && isSameAction(draft, toActionDraft(original, draft.type))) return original;
+  const isKnown = actionTypeOf(original) !== undefined;
+  if (original && isKnown && isSameAction(draft, toActionDraft(original, draft.type))) {
+    return original;
+  }
   const { type, isCustomized, responseBody } = draft;
   const options = groupOf(original, type);
   const others = hiddenMembers(options, ['CustomResponse', 'CustomRequestHandling']);

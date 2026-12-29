@@ -119,10 +119,14 @@ export interface GroupErrors {
   scopeDown?: CombinedErrors;
 }
 
-export function findGroupErrors({ group, scopeDown }: GroupDraft): GroupErrors {
+/** Without errors about what is still as in `opened`, which is stored. */
+export function findGroupErrors(
+  { group, scopeDown }: GroupDraft,
+  opened?: GroupDraft,
+): GroupErrors {
   return {
     group: group.source === 'own' && !group.arn ? 'Choose a rule group.' : undefined,
-    scopeDown: scopeDown ? findCombinedErrors(scopeDown) : undefined,
+    scopeDown: scopeDown ? findCombinedErrors(scopeDown, opened?.scopeDown) : undefined,
   };
 }
 

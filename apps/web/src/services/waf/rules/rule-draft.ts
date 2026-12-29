@@ -1,8 +1,10 @@
 import { isSameValue } from '../../../utils/changed-fields';
+import { errorsOfChanges } from '../../../utils/edited-form';
 import type { RuleJson, WafJson } from '../waf-types';
 import {
   type ActionDraft,
   type ActionErrors,
+  actionTypeOf,
   findActionErrors,
   hasActionErrors,
   newActionDraft,
@@ -124,7 +126,9 @@ export function buildRule(draft: RuleDraft, { base, isNew }: BuildOptions): Rule
  */
 export function toRuleDraft(rule: RuleJson): RuleDraft | null {
   const content = parseContent(rule);
-  if (!content) return null;
+  // The field for the action would show an action that it doesn't know as another one
+  const hasField = content?.kind === 'group' || actionTypeOf(rule.Action) !== undefined;
+  if (!content || !hasField) return null;
   const draft: RuleDraft = {
     name: rule.Name,
     content,
@@ -172,20 +176,46 @@ function findLabelError(label: string): string | undefined {
   return reserved && `"${reserved}" is a reserved name.`;
 }
 
-export function findRuleErrors({ name, content, action, labels }: RuleDraft): RuleErrors {
-  const errors: RuleErrors = { name: findRuleNameError(name), labels: labels.map(findLabelError) };
+function findContentErrors(content: RuleContent, opened: RuleContent | undefined) {
   switch (content.kind) {
     case 'group':
-      return { ...errors, group: findGroupErrors(content.group) };
+      return {
+        group: findGroupErrors(content.group, opened?.kind === 'group' ? opened.group : undefined),
+      };
     case 'rate':
-      return { ...errors, action: findActionErrors(action), rate: findRateErrors(content.rate) };
+      return {
+        rate: findRateErrors(content.rate, opened?.kind === 'rate' ? opened.rate : undefined),
+      };
     case 'custom':
       return {
-        ...errors,
-        action: findActionErrors(action),
-        statement: findCombinedErrors(content.statement),
+        statement: findCombinedErrors(
+          content.statement,
+          opened?.kind === 'custom' ? opened.statement : undefined,
+        ),
       };
   }
+}
+
+/**
+ * What the user has to correct. The stored rule works with what it has, so an error about a part
+ * that is still as in `opened` must not block another change.
+ */
+export function findRuleErrors(draft: RuleDraft, opened?: RuleDraft): RuleErrors {
+  const { name, content, action, labels } = draft;
+  const isGroup = content.kind === 'group';
+  const fields = {
+    name: findRuleNameError(name),
+    // A rule group has no field for an action
+    action: isGroup ? undefined : findActionErrors(action),
+  };
+  return {
+    ...errorsOfChanges(fields, draft, opened),
+    // The same for labels
+    labels: labels.map((label) =>
+      isGroup || opened?.labels.includes(label) ? undefined : findLabelError(label),
+    ),
+    ...findContentErrors(content, opened?.content),
+  };
 }
 
 export function hasRuleErrors(errors: RuleErrors): boolean {
