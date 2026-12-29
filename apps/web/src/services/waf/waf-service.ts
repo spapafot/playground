@@ -43,6 +43,9 @@ const RegexPatternSetPage = lazy(async () => ({
 const EditRegexPatternSetPage = lazy(async () => ({
   default: (await import('./sets/regex-pattern-set-pages')).EditRegexPatternSetPage,
 }));
+const RuleGroupsPage = lazy(async () => ({
+  default: (await import('./rule-groups/RuleGroupsPage')).RuleGroupsPage,
+}));
 
 const CREATE_WEB_ACL_TITLE = 'Create protection pack (web ACL)';
 
@@ -52,6 +55,7 @@ const regexPatternSetsCrumb: Breadcrumb = {
   text: 'Regex pattern sets',
   href: wafPaths.regexPatternSets,
 };
+const ruleGroupsCrumb: Breadcrumb = { text: 'Rule groups', href: wafPaths.ruleGroups };
 
 interface SetPages {
   listCrumb: Breadcrumb;
@@ -119,6 +123,7 @@ export const wafService: ServiceDefinition = {
         { type: 'link', text: WEB_ACL_LIST_TITLE, href: wafPaths.webAcls },
         { type: 'link', text: ipSetsCrumb.text, href: ipSetsCrumb.href },
         { type: 'link', text: regexPatternSetsCrumb.text, href: regexPatternSetsCrumb.href },
+        { type: 'link', text: ruleGroupsCrumb.text, href: ruleGroupsCrumb.href },
       ],
     },
   ],
@@ -164,5 +169,16 @@ export const wafService: ServiceDefinition = {
         edit: EditRegexPatternSetPage,
       },
     }),
+    {
+      path: wafPaths.ruleGroups,
+      component: RuleGroupsPage,
+      pageTitle: () => ruleGroupsCrumb.text,
+      // As for web ACLs: the panels are on the list
+      breadcrumbs: (_params, searchParams) => {
+        const address = readPanelQuery('ruleGroup', searchParams);
+        if (!address) return [ruleGroupsCrumb];
+        return [ruleGroupsCrumb, { text: address.key.name, href: wafPaths.ruleGroup(address.key) }];
+      },
+    },
   ],
 };

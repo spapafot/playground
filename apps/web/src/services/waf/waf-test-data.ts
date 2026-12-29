@@ -1,6 +1,7 @@
 import type {
   ProtectedResource,
   ResourceCandidate,
+  RuleGroupDetail,
   RuleJson,
   WafKey,
   WebAclDetail,
@@ -112,4 +113,35 @@ export const protectedCandidate: ResourceCandidate = {
   name: 'other-lb',
   type: 'APPLICATION_LOAD_BALANCER',
   webAcl: { arn: 'arn:aws:wafv2:us-east-1:000000000000:regional/webacl/old/1', name: 'old' },
+};
+
+export const ruleGroupKey: WafKey = {
+  scope: 'REGIONAL',
+  name: 'shared-rules',
+  id: '22222222-3333-4444-5555-666666666666',
+};
+export const RULE_GROUP_ROUTE = `/api/waf/rule-groups/regional/shared-rules/${ruleGroupKey.id}`;
+
+export const ruleGroupDetail: RuleGroupDetail = {
+  ...ruleGroupKey,
+  arn: `arn:aws:wafv2:us-east-1:000000000000:regional/rulegroup/shared-rules/${ruleGroupKey.id}`,
+  description: 'Rules for all shops',
+  document: {
+    Name: 'shared-rules',
+    Capacity: 100,
+    Rules: [headerRule],
+    VisibilityConfig: {
+      SampledRequestsEnabled: true,
+      CloudWatchMetricsEnabled: true,
+      MetricName: 'shared-rules',
+    },
+  },
+};
+
+export const ruleGroupRoutes = {
+  'GET /api/waf/rule-groups': {
+    body: { ruleGroups: [{ ...ruleGroupDetail, ruleCount: 1, capacity: 100 }] },
+  },
+  [`GET ${RULE_GROUP_ROUTE}`]: { body: { ruleGroup: ruleGroupDetail } },
+  [`GET ${RULE_GROUP_ROUTE}/rule-capacities`]: { body: { capacities: {} } },
 };

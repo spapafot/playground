@@ -14,12 +14,13 @@ Built without a capture (from console conventions):
 - The capacity below a rule form.
 - The dialogs for the body size limit and for disassociating a resource.
 - The page and the edit page of a regex pattern set, which follow those of an IP set, the bulk field of both kinds, and the question before one entry is deleted.
+- The panel with the details of a rule group.
 - The scope on the create page, and its section "Customize protection pack (web ACL)" when it is open.
 
 ## Shared chrome
 
 - **Name:** "WAF & Shield" in the side navigation, the breadcrumbs and the browser title. Services menu category "Security, Identity, & Compliance".
-- **Side navigation:** the section "AWS WAF" with "Protection packs (web ACLs)", "IP sets" and "Regex pattern sets".
+- **Side navigation:** the section "AWS WAF" with "Protection packs (web ACLs)", "IP sets", "Regex pattern sets" and "Rule groups".
 - **Wording:** the console calls a web ACL "protection pack (web ACL)".
 - **Left out everywhere:** the notices about prices and new features, everything about AI traffic, bots and monetization, and AWS Shield.
 
@@ -36,6 +37,9 @@ Built without a capture (from console conventions):
 | `/waf/ip-sets/<key>`                      | One IP set                                                             |
 | `/waf/ip-sets/<key>/edit`                 | Edit IP set                                                            |
 | `/waf/regex-pattern-sets`                 | List of regex pattern sets, with the same three pages below it         |
+| `/waf/rule-groups`                        | List of rule groups                                                    |
+| `/waf/rule-groups?ruleGroup=<key>&panel=` | The same list with a panel of the rule group open                      |
+| `/waf/rule-groups?panel=create`           | The same list with the panel for a new rule group open                 |
 
 `<key>` is `regional/<name>/<id>` or `global/<name>/<id>`, as the ARN ends. The API uses the same three parts.
 
@@ -126,6 +130,14 @@ Both kinds have the same four pages. They are pages of their own, not panels.
 - **Edit:** the name, scope and version can't be changed.
 - Addresses are checked before they are sent. A regular expression goes to WAF as typed, with its spaces, and WAF says when it takes no such one.
 - **Changed elsewhere:** entries that somebody else added or removed since the page was opened stay so. A save is refused when both changed the description or replaced the same entry. Then the form shows the new entries with the user's changes.
+
+## Rule groups
+
+- **List:** "Manage rule groups", "A rule group is a collection of rules that can be reused across protection packs (web ACLs)."; "Rule groups (n)" with "Actions" and "Create rule group", "Search rule groups", the filter "Region scope", and the columns Name, Rules, Description, ARN, Scope and Id.
+- **First panel:** the name; ARN and ID; "Manage details" ("Configure rule group details."), "Manage rules" ("Set up and modify rules that control web traffic."), "Manage custom response bodies" ("Configure custom response bodies for this rule group."). "Configure AI monetization" is left out.
+- **Rules and response bodies** use the same panels as those of a web ACL. A rule group can't hold other rule groups, so "Add rule" goes straight to the rule types.
+- **Create rule group:** a panel. Rule group name, Scope, CloudWatch metric name (the name of the group until it is edited, convention), "Description - optional", Capacity ("Set the capacity for your rule group. You can't modify the capacity after you create the rule group."). The console has "Manage rules" in this form and keeps the rules until "Save". Playground saves the group first and then opens its rules, so each rule is checked by WAF when it is added.
+- **Details** (convention): description, ID, ARN, scope, capacity, CloudWatch metric name, "Delete".
 
 ## Emulator behaviour
 

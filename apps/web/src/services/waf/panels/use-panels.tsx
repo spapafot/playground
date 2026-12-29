@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useSplitPanel } from '../../../shell/split-panel';
 import { ConfirmModal } from '../components/ConfirmModal';
 import {
+  isCreatePanelQuery,
   type PanelAddress,
   type PanelResourceParam,
   readPanelQuery,
@@ -68,6 +69,8 @@ function useLeavePageGuard(isActive: boolean, onLinkToOtherPage: (href: string) 
 export function usePanels(
   param: PanelResourceParam,
   render: (address: PanelAddress) => PanelDefinition,
+  /** The panel for a new resource, when the list creates it in one. */
+  createPanel?: PanelDefinition,
 ): Panels {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
@@ -83,7 +86,6 @@ export function usePanels(
     () => readPanelQuery(param, new URLSearchParams(shownSearch)),
     [param, shownSearch],
   );
-  const isOpen = address !== null;
 
   const discard = useCallback(() => {
     setHasUnsavedInput(false);
@@ -100,12 +102,18 @@ export function usePanels(
         setHasUnsavedInput(false);
         navigate(hrefOf(panel, item));
       },
+      finishCreation: (created) => {
+        setHasUnsavedInput(false);
+        navigate(`${pathname}?${toPanelQuery(param, created)}`);
+      },
       finishAndClose: discard,
       setHasUnsavedInput,
     };
   }, [address, discard, navigate, param, pathname]);
 
-  const definition = address && render(address);
+  const isCreating = isCreatePanelQuery(param, new URLSearchParams(shownSearch));
+  const definition = address ? render(address) : (isCreating && createPanel) || null;
+  const isOpen = definition !== null;
   const splitPanel = useSplitPanel(
     definition && {
       header: definition.title,

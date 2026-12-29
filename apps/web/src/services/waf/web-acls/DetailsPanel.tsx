@@ -9,7 +9,6 @@ import Input from '@cloudscape-design/components/input';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SegmentedControl from '@cloudscape-design/components/segmented-control';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Textarea from '@cloudscape-design/components/textarea';
 import { type FormEvent, useState } from 'react';
 
 import { saveFailure } from '../../../api/use-loaded-state';
@@ -18,10 +17,13 @@ import { ChangedFieldsAlert } from '../../../components/ChangedFieldsAlert';
 import { CopyableValue } from '../../../components/CopyableValue';
 import { FormActions } from '../../../components/FormActions';
 import { TagsTable } from '../../../components/TagsTable';
-import { EMPTY_VALUE } from '../../../config';
 import { useNotifications } from '../../../shell/notifications';
 import { isSameValue } from '../../../utils/changed-fields';
 import { errorsOfChanges } from '../../../utils/edited-form';
+import {
+  EditableDescription,
+  type EditableDescriptionProps,
+} from '../components/EditableDescription';
 import { FieldGroup } from '../components/FieldGroup';
 import { TextListEditor } from '../components/TextListEditor';
 import { usePanelNavigation, useUnsavedInput } from '../panels/panel-navigation';
@@ -46,45 +48,9 @@ import {
 } from './settings-draft';
 import { WebAclState } from './WebAclState';
 
-interface DescriptionProps {
-  value: string;
-  error: string | undefined;
-  onChange: (value: string) => void;
-}
-
-/** The text with a pencil, and the field once the pencil was used. */
-function Description({ value, error, onChange }: DescriptionProps) {
-  const [isEditing, setIsEditing] = useState(false);
-  if (!isEditing) {
-    return (
-      <SpaceBetween direction="horizontal" size="xxs" alignItems="center">
-        <span>{value || EMPTY_VALUE}</span>
-        <Button
-          variant="inline-icon"
-          iconName="edit"
-          ariaLabel="Edit description"
-          formAction="none"
-          onClick={() => setIsEditing(true)}
-        />
-      </SpaceBetween>
-    );
-  }
-  return (
-    <FormField constraintText="The description can have up to 256 characters." errorText={error}>
-      <Textarea
-        value={value}
-        rows={2}
-        autoFocus
-        ariaLabel="Description"
-        onChange={({ detail }) => onChange(detail.value)}
-      />
-    </FormField>
-  );
-}
-
 interface DetailsContainerProps {
   webAcl: WebAclDetail;
-  description: DescriptionProps;
+  description: EditableDescriptionProps;
 }
 
 function DetailsContainer({ webAcl, description }: DetailsContainerProps) {
@@ -93,7 +59,7 @@ function DetailsContainer({ webAcl, description }: DetailsContainerProps) {
       <SpaceBetween size="m">
         <KeyValuePairs
           items={[
-            { label: 'Description', value: <Description {...description} /> },
+            { label: 'Description', value: <EditableDescription {...description} /> },
             {
               label: 'Protection pack (web ACL) ID',
               value: <CopyableValue label="ID" value={webAcl.id} />,

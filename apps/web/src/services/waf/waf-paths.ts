@@ -44,6 +44,9 @@ export const WAF_KEY_PATTERN = ':scope/:name/:id';
 export type WebAclPanelId =
   'details' | 'resources' | 'response-bodies' | 'response-body' | RulePanelId;
 
+/** The panels of a rule group. */
+export type RuleGroupPanelId = 'details' | 'response-bodies' | 'response-body' | RulePanelId;
+
 /** The panels about rules, which web ACLs and rule groups share. */
 export type RulePanelId =
   | 'rules'
@@ -90,6 +93,13 @@ export function readPanelQuery(
   return { key, panel: query.get('panel') ?? undefined, item: query.get('item') ?? undefined };
 }
 
+const CREATE_PANEL = 'create';
+
+/** Whether the panel for a new resource is open, which has no key yet. */
+export function isCreatePanelQuery(param: PanelResourceParam, query: URLSearchParams): boolean {
+  return !query.has(param) && query.get('panel') === CREATE_PANEL;
+}
+
 export const SAMPLED_REQUESTS_PARAM = 'sampledRequests';
 
 const WEB_ACLS = `${WAF_BASE_PATH}/web-acls`;
@@ -109,7 +119,8 @@ export const wafPaths = {
     `${WEB_ACLS}/${wafKeyText(key)}/dashboard?${SAMPLED_REQUESTS_PARAM}=open`,
   logging: (key: WafKey) => `${WEB_ACLS}/${wafKeyText(key)}/logging`,
   ruleGroups: RULE_GROUPS,
-  ruleGroup: (key: WafKey, panel?: string, item?: string) =>
+  createRuleGroup: `${RULE_GROUPS}?panel=${CREATE_PANEL}`,
+  ruleGroup: (key: WafKey, panel?: RuleGroupPanelId, item?: string) =>
     `${RULE_GROUPS}?${toPanelQuery(RULE_GROUP_PARAM, { key, panel, item })}`,
   ipSets: IP_SETS,
   createIpSet: `${IP_SETS}/create`,

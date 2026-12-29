@@ -1,5 +1,7 @@
 import { createContext, useContext, useEffect } from 'react';
 
+import type { PanelAddress } from '../waf-paths';
+
 /** What the content of a panel can do with the panel. */
 export interface PanelNavigation {
   /** The address of another panel of the same web ACL or rule group. */
@@ -8,6 +10,8 @@ export interface PanelNavigation {
   open: (panel?: string, item?: string) => void;
   /** The same after a save, when what was typed is stored and there is nothing to ask. */
   finish: (panel?: string, item?: string) => void;
+  /** Opens a panel of a resource that a form has just created. */
+  finishCreation: (address: PanelAddress) => void;
   /** Closes the panel after its resource was deleted. */
   finishAndClose: () => void;
   setHasUnsavedInput: (hasUnsavedInput: boolean) => void;
