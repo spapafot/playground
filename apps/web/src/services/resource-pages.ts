@@ -10,6 +10,7 @@ import { s3Paths } from './s3/s3-paths';
 import { secretsManagerPaths } from './secretsmanager/secretsmanager-paths';
 import { snsPaths } from './sns/sns-paths';
 import { sqsPaths } from './sqs/sqs-paths';
+import { stepFunctionsPaths } from './stepfunctions/stepfunctions-paths';
 
 const SERVICE_SEGMENT = 2;
 const RESOURCE_SEGMENT = 5;
@@ -76,6 +77,15 @@ const PAGES = new Map<string, FindPage>(
       if (arn.includes(':event-bus/')) return eventbridgePaths.eventBus(name);
       if (arn.includes(':api-destination/')) return eventbridgePaths.apiDestination(name);
       return arn.includes(':connection/') ? eventbridgePaths.connection(name) : null;
+    },
+    states: (arn) => {
+      // "stateMachine:<name>", also with a version or an alias, and "execution:<name>:<execution>"
+      const [kind, machineName, executionName] = resourceOf(arn).split(':');
+      if (!machineName) return null;
+      if (kind === 'stateMachine') return stepFunctionsPaths.stateMachine(machineName);
+      return kind === 'execution' && executionName
+        ? stepFunctionsPaths.execution(machineName, executionName)
+        : null;
     },
   } satisfies Record<string, FindPage>),
 );

@@ -129,6 +129,7 @@ describe('topic help', () => {
     'secretsmanager',
     'sns',
     'sqs',
+    'stepfunctions',
     'vpc',
   ])('should have a text for every Info topic of %s', async (serviceId) => {
     const topics = await findTopics(serviceId);

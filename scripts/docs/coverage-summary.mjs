@@ -43,6 +43,7 @@ const SERVICES = [
   'amplify',
   'bedrock',
   'agentcore',
+  'stepfunctions',
 ];
 
 function splitRow(line) {

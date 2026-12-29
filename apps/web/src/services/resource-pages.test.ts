@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { resourceHref, resourceNameFromArn } from './resource-pages';
 
 const PREFIX = 'arn:aws:events:us-east-1:000000000000';
+const STATES_PREFIX = 'arn:aws:states:us-east-1:000000000000';
 
 describe('resourceNameFromArn', () => {
   it('should read the name of an API destination and a connection before their ID', () => {
@@ -32,6 +33,12 @@ describe('resourceHref', () => {
       '/ecr/private-registry/repositories/team%2Fweb',
     ],
     [`${PREFIX}:event-bus/orders`, '/eventbridge/event-buses/orders'],
+    [`${STATES_PREFIX}:stateMachine:orders`, '/stepfunctions/state-machines/orders'],
+    [`${STATES_PREFIX}:stateMachine:orders:live`, '/stepfunctions/state-machines/orders'],
+    [
+      `${STATES_PREFIX}:execution:orders:order-17`,
+      '/stepfunctions/state-machines/orders/executions/order-17',
+    ],
   ])('should lead %s to its page', (arn, href) => {
     expect(resourceHref(arn)).toBe(href);
   });
@@ -40,6 +47,9 @@ describe('resourceHref', () => {
     'arn:aws:kinesis:us-east-1:000000000000:stream/clicks',
     `${PREFIX}:rule/nightly`,
     'arn:aws:kms:us-east-1:000000000000:alias/orders',
+    `${STATES_PREFIX}:activity:approve`,
+    `${STATES_PREFIX}:express:orders:order-17:4b5a6978`,
+    `${STATES_PREFIX}:mapRun:orders/Each:4b5a6978`,
     'not an arn',
   ])('should have no page for %s', (arn) => {
     expect(resourceHref(arn)).toBeNull();
