@@ -32,6 +32,44 @@ describe('RevisionPage', () => {
     expect(screen.getByText('80/tcp')).toBeInTheDocument();
   });
 
+  it('should lead to the secrets and parameters that the container reads', async () => {
+    // Arrange
+    const secretArn = 'arn:aws:secretsmanager:us-east-1:000000000000:secret:db-a1b2c3';
+    const parameterArn = 'arn:aws:ssm:us-east-1:000000000000:parameter/shop/url';
+    mockApi({
+      [REVISION_API]: {
+        body: revisionDetail('web', 2, {
+          containerDefinitions: [
+            {
+              name: 'Main',
+              environment: [{ name: 'MODE', value: 'test' }],
+              secrets: [
+                { name: 'PASSWORD', valueFrom: `${secretArn}:password::` },
+                { name: 'URL', valueFrom: parameterArn },
+                { name: 'TOKEN', valueFrom: '/shop/token' },
+              ],
+              repositoryCredentials: { credentialsParameter: 'registry-login' },
+            },
+          ],
+        }),
+      },
+    });
+
+    // Act
+    renderApp(REVISION_PATH);
+    await userEvent.click(await screen.findByRole('button', { name: 'Main' }));
+
+    // Assert
+    const hrefOf = (name: string) => screen.getByRole('link', { name }).getAttribute('href');
+    expect(screen.getByText('MODE=test')).toBeInTheDocument();
+    expect(hrefOf(`${secretArn}:password::`)).toBe(
+      `/secretsmanager/secret/${encodeURIComponent(secretArn)}`,
+    );
+    expect(hrefOf(parameterArn)).toBe('/ssm/parameters/%2Fshop%2Furl/overview');
+    expect(hrefOf('/shop/token')).toBe('/ssm/parameters/%2Fshop%2Ftoken/overview');
+    expect(hrefOf('registry-login')).toBe('/secretsmanager/secret/registry-login');
+  });
+
   it('should open the JSON tab from the URL and offer the download', async () => {
     // Arrange
     mockApi({ [REVISION_API]: { body: revisionDetail('web', 2) } });

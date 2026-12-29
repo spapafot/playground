@@ -18,6 +18,7 @@ import { parameterNameFromArn, ssmPaths } from './ssm/ssm-paths';
 const SERVICE_SEGMENT = 2;
 const ACCOUNT_SEGMENT = 4;
 const RESOURCE_SEGMENT = 5;
+const SECRET_ARN_LENGTH = 7;
 const LOG_GROUP_PREFIX = 'log-group:';
 // "api-destination/<name>/<id>", "connection/<name>/<id>" and "loadbalancer/app/<name>/<id>" end in
 // an ID, not the name. A Classic Load Balancer is "loadbalancer/<name>"
@@ -76,7 +77,9 @@ const PAGES = new Map<string, FindPage>(
       return arn.includes(':role/') ? iamPaths.role(name) : null;
     },
     kms: (arn, name) => (arn.includes(':key/') ? kmsPaths.customerKey(name) : null),
-    secretsmanager: (arn) => secretsManagerPaths.secret(arn),
+    // ECS adds ":<key>:<version stage>:<version>" to the ARN
+    secretsmanager: (arn) =>
+      secretsManagerPaths.secret(arn.split(':').slice(0, SECRET_ARN_LENGTH).join(':')),
     ecr: (arn) => ecrPaths.repository(resourceOf(arn).replace(/^repository\//, '')),
     ecs: (arn, name) => {
       if (arn.includes(':cluster/')) return ecsPaths.cluster(name);
