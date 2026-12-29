@@ -1,0 +1,21 @@
+/* A field whose description pushes its input down holds its buttons in the same grid */
+.agentcore-source-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+
+.agentcore-source-row__input {
+  flex: 1 1 220px;
+  min-inline-size: 0;
+}
+
+.agentcore-source-actions {
+  display: flex;
+  gap: 16px;
+}
+
+/* Between "View" and the button that chooses something else */
+.agentcore-source-actions__divider {
+  border-inline-start: 1px solid var(--playground-color-border);
+}

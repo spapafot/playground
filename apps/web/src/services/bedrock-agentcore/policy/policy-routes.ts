@@ -6,9 +6,6 @@ import { policyPaths } from './policy-paths';
 import { PolicyBreadcrumbs, PolicyEngineBreadcrumbs } from './PolicyBreadcrumbs';
 
 const PolicyPage = lazy(async () => ({ default: (await import('./PolicyPage')).PolicyPage }));
-const CreatePolicyEnginePage = lazy(async () => ({
-  default: (await import('./CreatePolicyEnginePage')).CreatePolicyEnginePage,
-}));
 const PolicyEngineDetailsPage = lazy(async () => ({
   default: (await import('./PolicyEngineDetailsPage')).PolicyEngineDetailsPage,
 }));
@@ -23,7 +20,6 @@ const EditPolicyPage = lazy(async () => ({
 }));
 
 const POLICY_CRUMB: Breadcrumb = { text: 'Policy', href: policyPaths.list };
-const CREATE_ENGINE_TITLE = 'Create policy engine';
 const CREATE_POLICY_TITLE = 'Create policy';
 
 const engineIdOf = (params: RouteParams) => params.policyEngineId ?? '';
@@ -42,16 +38,6 @@ function policyCrumbs(params: RouteParams): Breadcrumb[] {
 /** Static segments ("create") come before the parameter routes. */
 export const policyRoutes: ServiceRoute[] = [
   agentCorePageRoute({ path: policyPaths.list, component: PolicyPage, title: 'Policy' }),
-  {
-    path: policyPaths.createEngine,
-    component: CreatePolicyEnginePage,
-    pageTitle: () => CREATE_ENGINE_TITLE,
-    breadcrumbs: () => [
-      POLICY_CRUMB,
-      { text: CREATE_ENGINE_TITLE, href: policyPaths.createEngine },
-    ],
-    closesNavigation: true,
-  },
   {
     path: policyPaths.enginePattern,
     component: PolicyEngineDetailsPage,

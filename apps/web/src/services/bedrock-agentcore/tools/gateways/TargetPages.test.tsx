@@ -208,7 +208,7 @@ describe('Target pages', () => {
   });
 
   describe('TargetDetailsPage', () => {
-    it('should show a Lambda target with its tool schema and no Synchronize', async () => {
+    it('should show a Lambda target with its tool schema and no Sync', async () => {
       // Arrange
       mockApi({
         [API.gateway(GATEWAY_ID)]: { body: { gateway: gateway() } },
@@ -224,7 +224,7 @@ describe('Target pages', () => {
       ).toBeVisible();
       expect(screen.getByText(LAMBDA_ARN)).toBeVisible();
       expect(screen.getByText('IAM role')).toBeVisible();
-      expect(screen.queryByRole('button', { name: 'Synchronize' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Sync' })).toBeNull();
     });
 
     it('should show why an MCP server target failed', async () => {
@@ -261,7 +261,7 @@ describe('Target pages', () => {
       expect(screen.getByText('https://mcp.example.com/mcp')).toBeVisible();
       // The role is what the service stores for an MCP server without authorization
       expect(screen.getByText('No authorization')).toBeVisible();
-      expect(screen.getByRole('button', { name: 'Synchronize' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Sync' })).toBeEnabled();
     });
   });
 });

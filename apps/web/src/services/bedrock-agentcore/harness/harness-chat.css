@@ -79,3 +79,64 @@
 .agentcore-chat-parameter + .agentcore-chat-parameter {
   border-top: 1px solid var(--playground-color-border);
 }
+
+/* The day between two lines, above its first message */
+.agentcore-chat-day {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--playground-color-text-secondary);
+}
+
+.agentcore-chat-day::before,
+.agentcore-chat-day::after {
+  flex: 1;
+  border-block-start: 1px solid var(--playground-color-border);
+  content: '';
+}
+
+.agentcore-chat-entry {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 12px;
+}
+
+.agentcore-chat-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 28px;
+  block-size: 28px;
+  color: var(--playground-color-background-surface);
+  border-radius: 50%;
+}
+
+.agentcore-chat-avatar--user {
+  background: var(--playground-color-text-interactive);
+}
+
+.agentcore-chat-avatar--harness {
+  background: var(--playground-color-accent);
+}
+
+.agentcore-chat-entry__content {
+  justify-self: start;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding: 4px 8px;
+}
+
+.agentcore-chat-entry__content--harness {
+  padding: 12px;
+  background: var(--playground-color-background-page);
+  border-radius: 8px;
+}
+
+.agentcore-chat-entry__time {
+  align-self: end;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--playground-color-text-secondary);
+}

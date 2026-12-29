@@ -20,10 +20,16 @@ const DECIMAL_PATTERN = /^[0-9]+(\.[0-9]+)?$/;
 export const MAX_DESCRIPTION_LENGTH = 200;
 const MAX_LABEL_LENGTH = 100;
 const MAX_TIMEOUT_SECONDS = 300;
+/** What the service waits when nothing is set. */
+export const DEFAULT_TIMEOUT = '60';
+// The console's limits
+export const MAX_INSTRUCTIONS_LENGTH = 5000;
+export const MAX_RATING_LEVELS = 10;
+export const EVALUATOR_NAME_PREFIX = 'evaluator_quick_start_';
 const DESCRIPTION_REMOVED = 'The service cannot remove a description. Enter another one.';
 
 export const NAME_CONSTRAINT =
-  'Start with a letter. Up to 48 letters, numbers and underscores (_).';
+  'Must start with a letter (a-z, A-Z) and contain only letters, numbers, and underscores. Maximum 48 characters.';
 
 const SESSION_PLACEHOLDERS = [
   '{context}',
@@ -44,8 +50,8 @@ export function placeholdersOf(level: EvaluatorLevel): readonly string[] {
 export type EvaluatorKind = 'JUDGE' | 'LAMBDA';
 
 export const KIND_LABELS: Record<EvaluatorKind, string> = {
-  JUDGE: 'LLM as a judge',
-  LAMBDA: 'Code-based',
+  JUDGE: 'Custom prompt',
+  LAMBDA: 'Custom code',
 };
 
 export interface RatingLevelRow {
@@ -119,8 +125,16 @@ function fractionError(text: string): string | undefined {
   return isValid ? undefined : 'Enter a number from 0 to 1.';
 }
 
-function instructionsError({ instructions, level }: EvaluatorFormValues): string | undefined {
-  if (!instructions.trim()) return 'Enter the instructions.';
+/** The service stores longer instructions than the form takes; one of those is no mistake. */
+function instructionsError(
+  { instructions, level }: EvaluatorFormValues,
+  storedInstructions: readonly string[],
+): string | undefined {
+  if (!instructions.trim()) return 'Enter the instruction.';
+  const isStored = storedInstructions.includes(instructions);
+  if (instructions.length > MAX_INSTRUCTIONS_LENGTH && !isStored) {
+    return `Use up to ${MAX_INSTRUCTIONS_LENGTH} characters.`;
+  }
   return placeholdersOf(level).some((placeholder) => instructions.includes(placeholder))
     ? undefined
     : 'Use at least one of the placeholders of this level.';
@@ -142,15 +156,20 @@ function ratingLevelErrors(row: RatingLevelRow, type: RatingScaleType): RatingLe
   return errors;
 }
 
-function judgeErrors(
-  values: EvaluatorFormValues,
-  storedLevels: readonly RatingLevelRow[],
-): EvaluatorFormErrors {
+/** What the evaluator has already. It is not checked again. */
+interface StoredSettings {
+  levels: readonly RatingLevelRow[];
+  instructions: readonly string[];
+}
+
+const NOTHING_STORED: StoredSettings = { levels: [], instructions: [] };
+
+function judgeErrors(values: EvaluatorFormValues, stored: StoredSettings): EvaluatorFormErrors {
   const { maxTokens, ratingLevels, scaleType } = values;
-  const isStored = (row: RatingLevelRow) => storedLevels.some((level) => isSameValue(level, row));
+  const isStored = (row: RatingLevelRow) => stored.levels.some((level) => isSameValue(level, row));
   const isWholeNumber = WHOLE_NUMBER_PATTERN.test(maxTokens.trim());
   return {
-    instructions: instructionsError(values),
+    instructions: instructionsError(values, stored.instructions),
     modelId: values.modelId.trim() ? undefined : 'Choose or enter a model.',
     maxTokens: maxTokens.trim() && !isWholeNumber ? 'Enter a whole number from 1.' : undefined,
     temperature: fractionError(values.temperature),
@@ -171,10 +190,9 @@ function lambdaErrors({ functionArn, timeout }: EvaluatorFormValues): EvaluatorF
   };
 }
 
-/** A level that is one of the `storedLevels` is not checked. */
 export function validateEvaluatorForm(
   values: EvaluatorFormValues,
-  storedLevels: readonly RatingLevelRow[] = [],
+  stored: StoredSettings = NOTHING_STORED,
 ): EvaluatorFormErrors {
   let name: string | undefined;
   if (!values.name) name = 'Enter a name.';
@@ -183,7 +201,7 @@ export function validateEvaluatorForm(
     name,
     description:
       values.description.length > MAX_DESCRIPTION_LENGTH ? 'Use up to 200 characters.' : undefined,
-    ...(values.kind === 'JUDGE' ? judgeErrors(values, storedLevels) : lambdaErrors(values)),
+    ...(values.kind === 'JUDGE' ? judgeErrors(values, stored) : lambdaErrors(values)),
   };
 }
 
@@ -295,10 +313,11 @@ export function validateEvaluatorChanges(
 ): EvaluatorFormErrors {
   const stored = storedStates(firstOpened, opened);
   const ofSameKind = stored.filter(({ kind }) => kind === values.kind);
-  const storedLevels = ofSameKind
+  const levels = ofSameKind
     .filter(({ scaleType }) => scaleType === values.scaleType)
     .flatMap(({ ratingLevels }) => ratingLevels);
-  const { description, ...settings } = validateEvaluatorForm(values, storedLevels);
+  const instructions = ofSameKind.map((state) => state.instructions);
+  const { description, ...settings } = validateEvaluatorForm(values, { levels, instructions });
   return {
     ...errorsOfEdits(
       { description: values.description ? description : DESCRIPTION_REMOVED },
@@ -357,14 +376,14 @@ export function describeEvaluator(values: EvaluatorFormValues): FieldTexts {
   return {
     Description: values.description,
     'Evaluation level': formatLevel(values.level),
-    'Evaluator type': KIND_LABELS[values.kind],
-    Instructions: ofJudge(values.instructions),
+    'Custom evaluator definition': KIND_LABELS[values.kind],
+    Instruction: ofJudge(values.instructions),
     Model: ofJudge(values.modelId),
-    'Maximum tokens': ofJudge(values.maxTokens),
+    'Max. output tokens': ofJudge(values.maxTokens),
     Temperature: ofJudge(values.temperature),
     'Top P': ofJudge(values.topP),
-    'Rating levels': ofJudge(values.ratingLevels.map(ratingLevelText).join(', ')),
-    'Lambda function': ofLambda(values.functionArn),
-    Timeout: ofLambda(values.timeout),
+    'Scale definitions': ofJudge(values.ratingLevels.map(ratingLevelText).join(', ')),
+    'Lambda ARN': ofLambda(values.functionArn),
+    'Lambda runtime timeout': ofLambda(values.timeout),
   };
 }

@@ -53,12 +53,13 @@ describe('UpdateAgentPage', () => {
       screen.getByText('Saving creates version 3. The DEFAULT endpoint moves to the new version.'),
     ).toBeVisible();
     expect(screen.queryByPlaceholderText('Enter agent name')).toBeNull();
-    const image = screen.getByPlaceholderText('Enter or choose an image URI');
+    const image = screen.getByPlaceholderText('Enter image URI');
     expect(image).toHaveValue(IMAGE_URI_V2);
 
     // Act
     await user.clear(image);
-    await user.type(image, IMAGE_URI);
+    await user.click(image);
+    await user.paste(IMAGE_URI);
     await user.click(screen.getByRole('button', { name: 'Update agent' }));
 
     // Assert
@@ -83,9 +84,9 @@ describe('UpdateAgentPage', () => {
     });
     renderApp(PAGE);
     await user.click(await screen.findByRole('radio', { name: 'Upload to S3' }));
-    await user.upload(screen.getByLabelText(/Agent zip file/), new File(['zip'], 'new.zip'));
-    await user.click(screen.getByRole('button', { name: /^S3 bucket/ }));
-    await user.click(await screen.findByRole('option', { name: 'lc-data' }));
+    await user.upload(screen.getByLabelText(/Upload agent file/), new File(['zip'], 'new.zip'));
+    await user.click(screen.getByRole('searchbox', { name: 'Destination folder' }));
+    await user.paste('s3://lc-data');
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Update agent' }));
@@ -136,8 +137,8 @@ describe('UpdateAgentPage', () => {
     expect(await screen.findByText('vpc-a (main)')).toBeVisible();
     expect(screen.getByText(`${SECURITY_GROUP_ID} (web)`)).toBeVisible();
     expect(screen.getByRole('checkbox', { name: 'Custom claims' })).toBeChecked();
-    expect(screen.getByRole('textbox', { name: 'Claim name' })).toHaveValue('team');
-    expect(screen.getByRole('textbox', { name: 'Match value' })).toHaveValue('support');
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('team');
+    expect(screen.getByRole('textbox', { name: 'Value' })).toHaveValue('support');
 
     // Act
     await user.click(screen.getByRole('radio', { name: 'HTTP' }));
@@ -171,16 +172,17 @@ describe('UpdateAgentPage', () => {
       }),
     );
     renderApp(PAGE);
-    const image = await screen.findByPlaceholderText('Enter or choose an image URI');
+    const image = await screen.findByPlaceholderText('Enter image URI');
     await user.clear(image);
-    await user.type(image, IMAGE_URI);
+    await user.click(image);
+    await user.paste(IMAGE_URI);
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Update agent' }));
     expect(await screen.findByText('The agent changed since you opened this page')).toBeVisible();
     expect(screen.getByText('Source type: S3 Source')).toBeVisible();
     expect(screen.getByText('S3 URI: s3://lc-code/agents/agent.zip')).toBeVisible();
-    expect(screen.getByPlaceholderText('Enter or choose an image URI')).toHaveValue(IMAGE_URI);
+    expect(screen.getByPlaceholderText('Enter image URI')).toHaveValue(IMAGE_URI);
     expect(screen.getByDisplayValue('ELSEWHERE')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Update agent' }));
 
@@ -270,7 +272,7 @@ describe('UpdateAgentPage', () => {
       },
     });
     renderApp(PAGE);
-    const image = await screen.findByPlaceholderText('Enter or choose an image URI');
+    const image = await screen.findByPlaceholderText('Enter image URI');
 
     // Act
     await user.type(image, '-2');

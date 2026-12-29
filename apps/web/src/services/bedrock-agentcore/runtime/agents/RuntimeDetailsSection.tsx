@@ -1,4 +1,5 @@
 import Container from '@cloudscape-design/components/container';
+import Divider from '@cloudscape-design/components/divider';
 import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
@@ -100,6 +101,7 @@ export function RuntimeDetailsSection({
             onChange={(capacityProviderArn) => onChange({ capacityProviderArn })}
           />
         )}
+        <Divider />
         <ExpandableSection headerText="Additional details" defaultExpanded>
           <FormField
             label={<OptionalLabel>Description</OptionalLabel>}

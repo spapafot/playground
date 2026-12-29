@@ -6,18 +6,15 @@ import Textarea from '@cloudscape-design/components/textarea';
 import type { LogGroupChoice, LogGroupValues } from './log-groups';
 
 const LOG_GROUP_ROWS = 3;
-const ONE_PER_LINE = 'Enter one per line.';
 
 interface LogGroupsFieldsProps {
   values: LogGroupValues;
   onChange: (changes: Partial<LogGroupValues>) => void;
   errorText: string | null | undefined;
-  /** The service refuses the name of a log group that does not exist. */
-  mustExist?: boolean;
 }
 
 /** The log groups that hold the traces of an agent, by their names or by prefixes. */
-export function LogGroupsFields({ values, onChange, errorText, mustExist }: LogGroupsFieldsProps) {
+export function LogGroupsFields({ values, onChange, errorText }: LogGroupsFieldsProps) {
   const { logGroupChoice, logGroups } = values;
   const hasNames = logGroupChoice === 'NAMES';
   return (
@@ -39,9 +36,7 @@ export function LogGroupsFields({ values, onChange, errorText, mustExist }: LogG
       </FormField>
       <FormField
         label={hasNames ? 'Log group names' : 'Log group name prefixes'}
-        constraintText={
-          hasNames && mustExist ? `${ONE_PER_LINE} Each log group must exist.` : ONE_PER_LINE
-        }
+        constraintText="Enter one per line."
         errorText={errorText}
       >
         <Textarea

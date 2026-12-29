@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { errorBody, mockApi } from '../test/test-utils';
 import { type ServiceRoleOption, serviceRolesQueryKey } from './service-role';
-import { ServiceRoleField } from './ServiceRoleField';
+import { ServiceRoleField, ServiceRoleSelect } from './ServiceRoleField';
 
 const SERVICE_ID = 'bedrock';
 const ROLES_ROUTE = `/api/${SERVICE_ID}/service-roles`;
@@ -129,4 +129,26 @@ describe('ServiceRoleField', () => {
       expect(chosenRole()).toHaveTextContent(/^lc-shared$/);
     },
   );
+});
+
+describe('ServiceRoleSelect', () => {
+  it('should keep its name for assistive technology when the form shows no label', async () => {
+    mockApi({ [ROLES_ROUTE]: { body: { roles: [role(OTHER_ARN)] } } });
+    const queryClient = createQueryClient();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ServiceRoleSelect
+          roleArn={null}
+          onChange={vi.fn()}
+          serviceId={SERVICE_ID}
+          servicePrincipal={PRINCIPAL}
+          isLabelHidden
+          placeholder="Choose an existing role"
+        />
+      </QueryClientProvider>,
+    );
+    await settle(queryClient);
+    expect(chosenRole()).toHaveTextContent('Choose an existing role');
+    expect(screen.getByText('Service role')).not.toBeVisible();
+  });
 });

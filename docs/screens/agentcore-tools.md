@@ -4,7 +4,7 @@ Browser and browser profiles, Code Interpreter, Gateways (with targets) and conf
 
 ## Captures
 
-All are saved console pages of 2026-11-20; see `agentcore.md` "Captures" for how to read them. Values seen in them are written here as `<account>`, `<name>` and `<id>`.
+The files below are saved console pages of 2026-11-20; see `agentcore.md` "Captures" for how to read them. Values seen in them are written here as `<account>`, `<name>` and `<id>`.
 
 | File                            | Screen                                                  |
 | ------------------------------- | ------------------------------------------------------- |
@@ -14,7 +14,9 @@ All are saved console pages of 2026-11-20; see `agentcore.md` "Captures" for how
 | `12-gateways.html`              | Gateways page (`toolsAndGateways`), Gateways tab, empty |
 | `13-configuration-bundles.html` | Gateways page, Configuration bundles tab, empty         |
 
-No create form, detail page or target page was opened in the console: those are built without a capture.
+Saved console pages of 2026-12-28: the details of a gateway with a target that failed, "Delete gateway" with the refusal of the service, the details of a configuration bundle with two branches, "Delete configuration bundle", and the page "Create branch" of a bundle with the dialog "Create new version in a branch".
+
+The other create forms, detail pages and target pages were not opened in the console: they are built without a capture.
 
 ## Playground routes
 
@@ -33,10 +35,10 @@ Static segments (`create`, `profiles`, `configuration-bundles`) are registered b
 | `/bedrock-agentcore/gateways`                                                     | Gateways; `?tab=gateways` (default) or `configuration-bundles` | Gateways                    |
 | `/bedrock-agentcore/gateways/create`                                              | Create gateway (built without a capture)                       | Create gateway              |
 | `/bedrock-agentcore/gateways/configuration-bundles/create`                        | Create configuration bundle (built without a capture)          | Create configuration bundle |
-| `/bedrock-agentcore/gateways/configuration-bundles/:bundleId`                     | Configuration bundle details (built without a capture)         | `<bundle id>`               |
+| `/bedrock-agentcore/gateways/configuration-bundles/:bundleId`                     | Configuration bundle details                                   | `<bundle id>`               |
 | `/bedrock-agentcore/gateways/configuration-bundles/:bundleId/edit`                | Edit configuration bundle (built without a capture)            | Edit configuration bundle   |
 | `/bedrock-agentcore/gateways/configuration-bundles/:bundleId/versions/:versionId` | Version of a configuration bundle (built without a capture)    | `<version id>`              |
-| `/bedrock-agentcore/gateways/:gatewayId`                                          | Gateway details with its targets (built without a capture)     | `<gateway id>`              |
+| `/bedrock-agentcore/gateways/:gatewayId`                                          | Gateway details with its targets                               | `<gateway id>`              |
 | `/bedrock-agentcore/gateways/:gatewayId/edit`                                     | Edit gateway (built without a capture)                         | Edit gateway                |
 | `/bedrock-agentcore/gateways/:gatewayId/targets/create`                           | Add target (built without a capture)                           | Add target                  |
 | `/bedrock-agentcore/gateways/:gatewayId/targets/:targetId`                        | Target details (built without a capture)                       | `<target id>`               |
@@ -121,13 +123,13 @@ Console URL `/bedrock-agentcore/browser`; breadcrumbs "Amazon Bedrock AgentCore"
 - Header: the name ("AgentCore Browser Tool" for the built-in browser); "Delete" for custom browsers only.
 - **Browser details:** "Name", "Browser ID", "Browser ARN" (copy), "Status", "Type" ("Built-in" or "Custom"), "Description", "Network mode", "Execution role", "Created", "Last updated".
 - **Session recording:** "Recording" ("Enabled" or "Disabled"), "S3 location".
-- **Tags (n)** table with "Manage tags", for custom browsers only: the service has no tags for the built-in one.
+- **Tags (n)**, a closed section with "Manage tags", for custom browsers only: the service has no tags for the built-in one.
 
 ### Profile details (built without a capture)
 
 - Header: the name; "Delete". The page exists for the tags: a profile has no other settings, and the service cannot change them.
 - **Profile details:** "Name", "Profile ID", "Profile ARN" (copy), "Status", "Description", "Created", "Last updated".
-- **Tags (n)** table with "Manage tags".
+- **Tags (n)**, a closed section with "Manage tags".
 
 ### Delete (browsers and profiles)
 
@@ -203,13 +205,16 @@ Console URL `/bedrock-agentcore/toolsAndGateways`; breadcrumbs "Amazon Bedrock A
 - Create only: container "Tags - optional", the shared tag editor.
 - Footer "Cancel", "Create gateway" / "Save changes". Success: "Gateway <name> created." / "Gateway <name> updated." and the gateway's details page.
 
-### Gateway details (built without a capture)
+### Gateway details
 
-- Header: the gateway name; actions "Delete", "Edit" (primary). Both are disabled while the gateway is `CREATING`, `UPDATING` or `DELETING`; the page refreshes every 2 seconds until it settles.
-- **Gateway details:** "Name", "Gateway ID", "Gateway ARN" (copy), "Status", "Gateway URL" (copy), "Description", "Protocol type", "Inbound Auth" ("IAM permissions" or "JSON Web Tokens (JWT)"), "Service role", "Created", "Last updated"; for JWT also "Discovery URL", "Allowed audiences", "Allowed clients", "Allowed scopes", "Required claims" and "Advertised scopes"; "Status reasons" when the emulator gives any.
-- **Targets (n)** table: actions "Synchronize" (enabled for an MCP server target only), "Edit", "Delete", "Add target" (primary); single selection. Columns "Target name" (link), "Status", "Target type", "Description", "Last synchronized", "Creation time". Empty: "No targets" / "Add a target to give the gateway tools.".
-- **Tags (n)** table: "Key", "Value", with "Manage tags" (the dialog of the agent details, `agentcore-runtime.md`).
-- **Delete gateway:** the modal loads the targets first; while any exist it says "Delete the targets of this gateway first. A gateway with targets can't be deleted." and offers only "Cancel" (convention).
+- Header: the gateway name; actions "Create consent portal" and "Delete". The first one opens the form of Outbound Auth with this gateway chosen. The console offers it for every gateway; the service takes only one with JSON Web Tokens, so it is off for the others and says why. The console's "View code" is left out. "Create consent portal", "Delete" and both "Edit" buttons are off while the gateway is `CREATING`, `UPDATING` or `DELETING`; the page refreshes every 2 seconds until it settles.
+- The console has the tabs "Configuration" and "Observability". Playground shows the first one, without tabs.
+- **Policy engine** (added): an info alert when the gateway has one, with the note that nothing is enforced and the button "Disassociate policy engine" (`agentcore-policy.md`).
+- **Gateway details**, action "Edit", 4 columns: "Name", "Gateway ID" (copy), "Description"; "Gateway resource ARN" (copy), "Gateway resource URL" (copy), "Created" (added); "Policy engine enforcement mode", "Associated policy engine" (link), "Last updated" (added); "IAM role" (its ARN, a link), "Protocol type" (added), "Status". "Status reasons" shows above when the emulator gives any.
+- **Inbound Auth**, action "Edit" (the same form): "Inbound Auth type" ("IAM permissions" or "JSON Web Tokens (JWT)"); for JWT also "Discovery URL", "Allowed audiences", "Allowed clients", "Allowed scopes", "Required claims" and "Advertised scopes" (built without a capture).
+- **Targets (n)** with Info, "Targets contain multiple tools that are defined as part of this Gateway various protocols. You can define multiple targets for this Gateway. Some target types require sync and others do not.": actions "Sync" (on for an MCP server target only), "Edit", "Delete", "Add" (primary); single selection. Columns "Target name" (link), "Target status", "Target type", "Description", "Last modified", "Last synced". The console's columns "Path", "Protocol type", "MCP listing mode", "MCP resource priority" and "Authorization status" are left out. Empty: "No targets" / "Add a target to give the gateway tools.".
+- **Tags (n)**: a closed section with "Manage tags" (the dialog of the agent details, `agentcore-runtime.md`) and the columns "Key" and "Value".
+- **Delete gateway:** "Delete <name>?", "Are you sure you want to delete <name>? Once you delete, you cannot restore this gateway.", field "Type 'delete' and click Delete to delete this resource.", "Cancel", "Delete". A gateway with targets is refused by the service; the dialog stays open and shows its message.
 
 ### Add target (built without a capture)
 
@@ -235,43 +240,52 @@ Console URL `/bedrock-agentcore/toolsAndGateways`; breadcrumbs "Amazon Bedrock A
 
 ### Target details (built without a capture)
 
-- Header: the target name; actions "Edit", "Delete", "Synchronize" (primary, MCP server targets only).
-- **Target details:** "Name", "Target ID", "Status", "Target type", "Description", "Created", "Last updated", "Last synchronized", "Status reasons".
+- Header: the target name; actions "Edit", "Delete", "Sync" (primary, MCP server targets only).
+- **Target details:** "Name", "Target ID", "Status", "Target type", "Description", "Created", "Last updated", "Last synced", "Status reasons".
 - **Target configuration:** "Lambda ARN" and "Tool schema" (JSON), "OpenAPI schema" (JSON), or "MCP endpoint".
 - **Outbound Auth:** "Type" ("IAM role", "OAuth client", "API key"), "Credential provider ARN", "Scopes", "Location", "Parameter name", "Prefix".
-- Synchronize: "Synchronizing target <name>." (info flash). Delete: typed "delete", "Target <name> deleted.", back to the gateway.
+- Sync: "Synchronizing target <name>." (info flash). Delete: typed "delete", "Target <name> deleted.", back to the gateway.
 
 ### Create configuration bundle (built without a capture)
 
-- Header "Create configuration bundle"; breadcrumbs "Configuration bundles" > "Create configuration bundle".
+- Header "Create configuration bundle"; breadcrumbs "Gateways" > "Configuration bundles" > "Create configuration bundle".
 - **Configuration bundle details:** "Name" (constraint "Start with a letter. Use up to 100 letters, numbers and underscores (_)."), "Description - optional", "Commit message - optional".
-- **Components** ("Each component maps a component identifier ARN to its configuration. The component type is inferred from the ARN."): one or more rows of "Component identifier" (placeholder `arn:aws:bedrock-agentcore:us-east-1:<account>:gateway/<id>`) and "Configuration" (JSON editor, an object); "Add component", "Remove". A number that the service would round is refused: "The service cannot keep every digit of <number>. Use fewer digits, or put it in quotes."
+- One section "Component configuration <n>: <name>" for each component, open, with a bin button. The section is the one of the console's "Create branch" page: "Components in a configuration bundle specify definitions of targets inside of the gateway. You can define multiple components for this configuration bundle."
+  - "Component type", three tiles: "Runtime" ("Specify component configurations for agents or tools hosted on AgentCore Runtime.", default), "Gateway" ("Specify component configurations for MCP tools hosted in AgentCore Gateway.") and "Custom" ("Specify component configurations for agents or tools not hosted on AgentCore Runtime."). Another type empties the next field.
+  - Runtime and Gateway (built without a capture): "Agent" or "Gateway", a list of the ARNs that takes a typed one too. An ARN of the other kind is refused: the service stores no type, so the component would come back as the other one.
+  - Custom: "Custom configuration name", "Valid characters are a-z, A-Z, 0-9, _ (underscore) and - (hyphen). The name must be between 1 and 2048 characters." The service checks no name, so one that is stored already is never refused.
+  - "Definition": a JSON object. "Define key-value pairs for your custom component configuration. This JSON is free-form - use any structure your application expects." "Reset" puts back the stored definition, or an empty object. A number that the service would round is refused: "The service cannot keep every digit of <number>. Use fewer digits, or put it in quotes."
+- "Add another component", up to 10.
 - **Tags - optional** container: the shared tag editor.
 - Footer "Cancel", "Create configuration bundle". Success: "Configuration bundle <name> created." and its details page.
 
 ### Edit configuration bundle (built without a capture)
 
-- Header "Edit configuration bundle" with "A save makes a new version of the bundle."; the fields of the create form with the stored values. "Commit message" is empty and required ("Describes what this version changes.").
+The console has no edit form in the captures. A change makes a version, so the form follows its page "Create branch".
+
+- Header "Edit configuration bundle" with "A save makes a new version of the bundle."; the fields of the create form with the stored values, without the commit message.
+- "Create as new version" checks the fields and opens the dialog "Create new version in a branch": "Current branch", "Commit message" (required, "The commit message can have up to 500 characters."), "Cancel", "Create". The console's choice "Use existing branch" or "Create and use a new branch" is left out: a version goes to the branch that it comes from. When the save fails, the dialog closes and the form says why.
 - Only the changed name, description and components are sent, with the ID of the version that the page was opened with. A save without a change sends nothing. A stored description cannot be removed: "The service cannot remove a description. Enter another one."
 - When there is a newer version, the API answers 409. The form then shows the components of the newest version, but those that the user added, changed or removed stay as they are; the alert shows the stored configuration of each component that the next save replaces ("none" for one that was removed elsewhere).
-- Footer "Cancel", "Save changes". Success: "Configuration bundle <name> updated." and its details page.
+- Success: "Configuration bundle <name> updated." and its details page.
 
-### Configuration bundle details (built without a capture)
+### Configuration bundle details
 
-- Header: the bundle name; actions "Delete", "Edit" (primary).
-- **Configuration bundle details:** "Name", "Bundle ID", "Bundle ARN" (copy), "Description", "Current version", "Branch", "Created", "Last updated".
-- **Components (n):** one expandable section per component identifier with its configuration (JSON).
-- **Versions (n):** "Version ID" (link), "Branch", "Commit message", "Created by", "Version created"; the newest first, of every branch. Search "Find versions".
-- **Tags (n)** table with "Manage tags".
+- Header: the bundle name; breadcrumbs "Gateways" > "Configuration bundles" > `<bundle>`; actions "Delete", "Edit" (primary, added). The console's "Clone" and "Create branch" are left out.
+- **Configuration bundle details**, 2 columns: "Name", "Configuration bundle ID" (copy), "Configuration bundle ARN" (copy), "Created"; "Description", "Component configurations" (how many), "Current version" (added), "Last updated".
+- **Branches (n)** with Info, "A snapshot of the configuration bundle created automatically with each update, allowing you to track changes, manage rollbacks, and reference specific states.": a tree of the branches, each with its versions, the newest first. The branches start open, and one that the user closes stays closed, also after a search. A branch is written with a capital first letter ("Mainline"). Search "Find branch or version". Columns "Branch/Version" (a version is a link), "Commit message" (the console says "Description"), "Creation time (UTC+02:00)" and "Created by" (added); the time of a branch is that of its first version. A version without a branch is under "No branch".
+- **Component configurations (n)** (added; the console shows them on the page of a version): one expandable section per component with its configuration (JSON).
+- **Tags (n)**, a closed section with "Manage tags".
+- **Delete configuration bundle:** "Delete <name>", "Permanently delete <name>?", the warning "This action deletes the configuration bundle and all associated configuration versions. The underlying resources (runtimes, gateways) will not be affected.", field "To confirm deletion, type 'delete' below.", "Cancel", "Delete".
 
 ### Version of a configuration bundle (built without a capture)
 
-- Header: the version ID; breadcrumbs "Configuration bundles" > `<bundle>` > `<version id>`.
-- **Version details:** "Version ID", "Branch", "Commit message", "Previous version" (link), "Created by", "Version created". **Components (n)** as on the bundle's page.
+- Header: the version ID; breadcrumbs "Gateways" > "Configuration bundles" > `<bundle>` > `<version id>`.
+- **Version details:** "Version ID", "Branch", "Commit message", "Previous version" (link), "Created by", "Version created". **Component configurations (n)** as on the bundle's page.
 
 ## Built without a capture
 
-No create form, detail page or target page was opened in the console. These follow console conventions (DESIGN.md "Page patterns") and the SDK's inputs: Create browser, Create profile, Browser details, Profile details, Code interpreter details, Create gateway, Edit gateway, Gateway details with its Targets table, Add target, Target details, Create configuration bundle and Configuration bundle details. Delete everywhere uses the console's typed confirmation "delete". Status values read as the console writes them elsewhere ("Ready", "Creating", "Failed"). The gateway pages refresh every 2 seconds while a gateway or target is `CREATING`, `UPDATING`, `SYNCHRONIZING` or `DELETING`.
+These pages were not opened in the console. They follow console conventions (DESIGN.md "Page patterns") and the SDK's inputs: Create browser, Create profile, Browser details, Profile details, Code interpreter details, Create gateway, Edit gateway, Add target, Target details, and the first part of Create configuration bundle. Delete everywhere uses the console's typed confirmation "delete". Status values read as the console writes them elsewhere ("Ready", "Creating", "Failed"). The gateway pages refresh every 2 seconds while a gateway or target is `CREATING`, `UPDATING`, `SYNCHRONIZING` or `DELETING`.
 
 ## Left out
 
@@ -283,7 +297,7 @@ No create form, detail page or target page was opened in the console. These foll
 | Browser network mode VPC, browser signing, enterprise policies, certificates, file systems                     | Not built: the emulator opens no web pages, so none of them has an effect.                                                                                                                                                                      |
 | Browser and profile edit                                                                                       | There is no UpdateBrowser or UpdateBrowserProfile.                                                                                                                                                                                              |
 | Gateway target types Smithy model, API Gateway, connector, HTTP and inference; tool schema from S3             | Not probed; the three built (Lambda, OpenAPI inline, MCP server) cover the console's main choices.                                                                                                                                              |
-| Gateway interceptors, KMS key, semantic search, exception level                                                | Not probed.                                                                                                                                                                                                                                     |
+| Gateway interceptors, KMS key, semantic search, sessions, streaming, exception level, WAF                      | Not built. The emulator stores them, and a save in Playground keeps them.                                                                                                                                                                       |
 | The " - new" and "New" tab badges                                                                              | Console decoration.                                                                                                                                                                                                                             |
 
 ## Emulator behaviour
@@ -294,6 +308,6 @@ Release 1.0.533, probed through the JS SDK on 2026-11-20 (resources `lc_agentcor
 - **Names:** browsers and profiles `[a-zA-Z][a-zA-Z0-9_]{0,47}`; gateways `([0-9a-zA-Z][-]?){1,48}`; targets `([0-9a-zA-Z][-]?){1,100}`; bundles `[a-zA-Z][a-zA-Z0-9_]{0,99}`. Ids are `<name>-<10 characters>`. Browser descriptions up to 4,096 characters, gateway and target descriptions up to 200. Duplicate browser, profile, gateway and bundle names answer 409; duplicate target names are accepted.
 - **Browser:** create answers `READY` at once. A recording needs a valid bucket name and a non-empty prefix (400 otherwise). The bucket must exist ("S3 location 's3://<bucket>/<prefix>' does not exist or is in a different region"), and the execution role must allow `s3:PutObject` under the prefix ("The execution role '<role arn>' does not have permission to write to S3 location ..."). On create the emulator writes a check object under the prefix, so the bucket has to be emptied before it can be deleted. A new role created on a failed submit is reused on the retry with the policy for the first location, so changing the location after a failure needs another new role. Delete answers `DELETED` and the browser is gone. Profiles answer `READY`; delete answers `DELETING` and the profile is gone from the next list.
 - **Sessions:** start answers `READY` at once for browsers and code interpreters. Names are free text and not unique. A timeout under 60 seconds is accepted, one above 28800 answers 400. A session becomes `TERMINATED` at its timeout or by a stop and stays in the list; a second stop answers 409, a call into it 400 "is not active". The live view and automation endpoints of a browser session answer 404, and its screenshot stays an empty page after typing an address. `executeCode` runs Python (RustPython, its variables stay between runs) and JavaScript (without `process`); TypeScript answers a text that no engine runs it. `executeCommand` has a small shell (`ls`, `cat`, `echo`; no `pip`). There is no network. An endless loop is stopped after about half a second, "after spending its step budget". The whole output comes in one event at the end.
-- **Gateways:** `CREATING` > `READY` in under a second; protocol defaults to MCP. `CUSTOM_JWT` without `authorizerConfiguration` answers 400; the discovery URL must match `.+/\.well-known/openid-configuration` (http is accepted); allowed audiences and clients are optional in the emulator. `NONE` and `AUTHENTICATE_ONLY` are accepted too. The gateway URL is `https://127.0.0.1:9297/_aws/bedrock-agentcore-gateway/<id>/mcp`. Update replaces the whole gateway: what it is not sent is cleared, also the policy engine, the interceptors, the KMS key and the protocol configuration, so the API sends back what it read. It refuses a new name (400 "must be the name the gateway was created with"); an empty description answers 400 and leaving it out clears it; `UPDATING` > `READY`. Delete of a gateway with targets answers 400 "... has targets associated with it. Delete all targets before deleting the gateway."
-- **Targets:** a Lambda target needs an existing function (400 "Lambda function not found") and ends `READY` with or without `GATEWAY_IAM_ROLE`. OpenAPI inline payloads are not parsed (`not json` becomes `READY`); OpenAPI targets end `READY`. MCP server endpoints must be https; the emulator calls the endpoint and the target ends `FAILED` with a status reason when it does not answer MCP. Without credential configurations the emulator stores `GATEWAY_IAM_ROLE`. OAuth and API key provider ARNs are not checked, so the ARN of an API key is taken for an OAuth client; Playground refuses it; OAuth gets `grantType: CLIENT_CREDENTIALS`. `ListGatewayTargets` reports `targetType` (`LAMBDA`, `OPEN_API_SCHEMA`, `MCP_SERVER`). `SynchronizeGatewayTargets` takes exactly one target id (400 for more) and only MCP server targets (400 "Target type LAMBDA is not supported for synchronization", the same for `OPEN_API_SCHEMA`); it answers `SYNCHRONIZING` and the target returns to its status with `lastSynchronizedAt` set. Playground offers Synchronize on MCP server targets only. Delete answers `DELETING`; the target is gone about a second later. `UpdateGatewayTarget` replaces the whole target: what it is not sent is cleared, and the credential configurations are required (400 without them, also for an empty list), so a target without authorization names `GATEWAY_IAM_ROLE`. It takes another name and another type. An update answers `UPDATING` and settles in about a second.
-- **Configuration bundles:** create needs a name and components (an empty map is accepted); the component keys are not checked. `createdAt`, `updatedAt` and `versionCreatedAt` are epoch seconds with nine decimals, as the SDK model says. Create, list and delete parse; Get and Get version fail in the SDK ("Epoch timestamps must be expressed as floating point numbers or their string representation"): their responses hold a document (the components), so the SDK parses the JSON with a reviver that keeps a nine-decimal number as a `NumericValue`, which its epoch parser refuses. Playground adds a command-level middleware to those two calls that quotes the three values; the parser accepts the quoted number. Descriptions and commit messages take up to 500 characters. An update needs a commit message, all components (what is not sent is gone) and the newest version of the branch as the parent (409 for an older one); it makes a new version. Leaving the description out keeps it, and an empty one answers 400, so it cannot be removed. Get answers the newest version of the `mainline` branch. The service keeps whole numbers of 64 bits exactly and every other number as a double (`0.12345678901234567890` comes back as `0.12345678901234568`, `1e400` as the string "Infinity"); the keys come back in another order each time. The API passes the configuration on as JSON text in both directions, so a page and a save keep every digit. Delete answers `DELETING` and the bundle is gone at once.
+- **Gateways:** `CREATING` > `READY` in under a second; protocol defaults to MCP. `CUSTOM_JWT` without `authorizerConfiguration` answers 400; the discovery URL must match `.+/\.well-known/openid-configuration` (http is accepted); allowed audiences and clients are optional in the emulator. `NONE` and `AUTHENTICATE_ONLY` are accepted too. The gateway URL is `https://127.0.0.1:9297/_aws/bedrock-agentcore-gateway/<id>/mcp`. Update replaces the whole gateway: what it is not sent is cleared, also the policy engine, the interceptors, the KMS key and the protocol configuration, so the API sends back what it read. The same goes for the exception level and the WAF configuration (release 1.0.1407). While a gateway is `UPDATING`, updates, rules and deletes are refused. Gateway rules, rate limits and the resource-based policy are stored and listed; whether they are enforced was not tested. Semantic search, debugging, sessions, streaming, the KMS key, interceptors and WAF are stored. Update refuses a new name (400 "must be the name the gateway was created with"); an empty description answers 400 and leaving it out clears it; `UPDATING` > `READY`. Delete of a gateway with targets answers 400 "... has targets associated with it. Delete all targets before deleting the gateway."
+- **Targets:** a Lambda target needs an existing function (400 "Lambda function not found") and ends `READY` with or without `GATEWAY_IAM_ROLE`. OpenAPI inline payloads are not parsed (`not json` becomes `READY`); OpenAPI targets end `READY`. MCP server endpoints must be https; the emulator calls the endpoint and the target ends `FAILED` with a status reason when it does not answer MCP. Without credential configurations the emulator stores `GATEWAY_IAM_ROLE`. OAuth and API key provider ARNs are not checked, so the ARN of an API key is taken for an OAuth client; Playground refuses it; OAuth gets `grantType: CLIENT_CREDENTIALS`. `ListGatewayTargets` reports `targetType` (`LAMBDA`, `OPEN_API_SCHEMA`, `MCP_SERVER`). `SynchronizeGatewayTargets` takes exactly one target id (400 for more) and only MCP server targets (400 "Target type LAMBDA is not supported for synchronization", the same for `OPEN_API_SCHEMA`); it answers `SYNCHRONIZING` and the target returns to its status with `lastSynchronizedAt` set. Playground offers Sync on MCP server targets only. Delete answers `DELETING`; the target is gone about a second later. `UpdateGatewayTarget` replaces the whole target: what it is not sent is cleared, and the credential configurations are required (400 without them, also for an empty list), so a target without authorization names `GATEWAY_IAM_ROLE`. It takes another name and another type. An update answers `UPDATING` and settles in about a second.
+- **Configuration bundles:** create needs a name and components (an empty map is accepted); the component keys are not checked. `createdAt`, `updatedAt` and `versionCreatedAt` are epoch seconds with nine decimals, as the SDK model says. Create, list and delete parse; Get and Get version fail in the SDK ("Epoch timestamps must be expressed as floating point numbers or their string representation"): their responses hold a document (the components), so the SDK parses the JSON with a reviver that keeps a nine-decimal number as a `NumericValue`, which its epoch parser refuses. Playground adds a command-level middleware to those two calls that quotes the three values; the parser accepts the quoted number. Descriptions and commit messages take up to 500 characters. An update needs a commit message, all components (what is not sent is gone) and the newest version of the branch as the parent (409 for an older one); it makes a new version. An update with a new `branchName` creates that branch, and a bundle takes a KMS key (release 1.0.1407). Leaving the description out keeps it, and an empty one answers 400, so it cannot be removed. Get answers the newest version of the `mainline` branch. The service keeps whole numbers of 64 bits exactly and every other number as a double (`0.12345678901234567890` comes back as `0.12345678901234568`, `1e400` as the string "Infinity"); the keys come back in another order each time. The API passes the configuration on as JSON text in both directions, so a page and a save keep every digit. Delete answers `DELETING` and the bundle is gone at once.

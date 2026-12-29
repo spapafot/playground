@@ -30,7 +30,7 @@ A wizard with the steps "Define A/B test details", "Define control and variant" 
   - The gateway and the evaluation configurations have a refresh button (added), "View" and "Create new"; these and the links in the descriptions open in a new tab.
   - Below a chosen evaluation configuration, "Evaluators" lists their names, without the prefix of the ones that AWS provides ("Correctness"). A disabled one can't be chosen: "Evaluation configuration is disabled". Without a choice: "Please select an evaluation configuration."
 - **Step 3**, without "Edit" buttons: "Previous" leads back.
-  - "Step 1: A/B test details", 2 columns: "A/B test name", "Description" ("-" without one), "Run A/B test upon creation" ("Enable" or "Disable"), "Permissions" (the name of the role).
+  - "Step 1: A/B test details", 2 columns: "A/B test name", "Description" ("-" without one), "Run A/B test upon creation" ("Enable" or "Disable"), "Permissions" (the name of the role; for an existing role a link that opens it in IAM, in a new tab).
   - "Step 2: Define control and variant", 3 columns: "Gateway", "Control configuration bundle" and "Variant configuration bundle" ("`<name>` (`<branch>` - Version `<version ID>`)"), "Traffic weight" ("80% control, 20% variant"), "Evaluation configuration". The resources are links that open in a new tab.
   - Two gateway targets (built without a capture): "Control gateway target" and "Variant gateway target", also "Target path" ("Every path" without one) and an evaluation configuration for each variant.
 

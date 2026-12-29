@@ -37,6 +37,14 @@ export const help: ServiceHelp = {
       A gateway turns APIs, Lambda functions and other services into tools that an agent can call
       with the Model Context Protocol (MCP), behind one address.
     `,
+    Targets: `
+      What the tools of a gateway call: a Lambda function, an API with an OpenAPI schema, or an MCP
+      server. Each target has its own authorization, by which the gateway signs in to it.
+    `,
+    Branches: `
+      Lines of versions of a configuration bundle. An edit adds a version to the branch of the current
+      version and leaves the others as they are. New branches are made with the AWS CLI or an SDK.
+    `,
     'Outbound Auth': `
       Stores the API keys and OAuth clients that agents use to call other services, so that no
       secret is in the code of an agent.

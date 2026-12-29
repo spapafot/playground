@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { changedElsewhere } from '../../../../test/changed-elsewhere';
@@ -36,28 +36,38 @@ function mockBundle(stored: ConfigurationBundle) {
   });
 }
 
-async function openForm(): Promise<HTMLElement> {
+async function openForm(): Promise<void> {
   renderApp(`${DETAILS_PAGE}/edit`);
-  return screen.findByRole('textbox', { name: 'Commit message' });
+  await screen.findByRole('textbox', { name: 'Name' });
 }
 
-const save = () => screen.getByRole('button', { name: 'Save changes' });
+const save = () => screen.getByRole('button', { name: 'Create as new version' });
+
+/** The dialog that asks for the commit message. */
+async function commit(user: UserEvent, message: string): Promise<void> {
+  const dialog = within(
+    await screen.findByRole('dialog', { name: 'Create new version in a branch' }),
+  );
+  if (message) await user.type(dialog.getByRole('textbox', { name: 'Commit message' }), message);
+  await user.click(dialog.getByRole('button', { name: 'Create' }));
+}
 
 describe('Edit configuration bundle', () => {
   it('should ask for a commit message and send only the changed component', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockBundle(TWO_COMPONENTS);
-    const commitMessage = await openForm();
-    fireEvent.change(screen.getByLabelText('Configuration of component 2'), {
+    await openForm();
+    fireEvent.change(screen.getByLabelText('Definition of component 2'), {
       target: { value: '{"limit": 9}' },
     });
 
     // Act and assert
     await user.click(save());
+    await commit(user, '');
     expect(screen.getByText('Enter a commit message.')).toBeVisible();
-    await user.type(commitMessage, 'Raise the limit');
-    await user.click(save());
+    expect(screen.getByText('Mainline')).toBeVisible();
+    await commit(user, 'Raise the limit');
     await screen.findByText('Configuration bundle lc_agentcore_tools_bundle updated.');
     expect(getRequestBodies(fetchMock, 'PATCH', BUNDLE)).toEqual([
       {
@@ -72,17 +82,42 @@ describe('Edit configuration bundle', () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockBundle(TWO_COMPONENTS);
-    const commitMessage = await openForm();
+    await openForm();
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Remove component 1' }));
-    await user.type(commitMessage, 'Remove');
     await user.click(save());
+    await commit(user, 'Remove');
 
     // Assert
     await screen.findByText('Configuration bundle lc_agentcore_tools_bundle updated.');
     expect(getRequestBodies(fetchMock, 'PATCH', BUNDLE)).toEqual([
       { components: { set: [], remove: [COMPONENT_ID] }, commitMessage: 'Remove', loaded },
+    ]);
+  });
+
+  it('should put the stored definition back, and keep a name that the form would refuse', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockBundle(
+      bundle({ components: [{ id: 'my prompts', configuration: '{"tone":"short"}' }] }),
+    );
+    await openForm();
+    const definition = screen.getByLabelText('Definition of component 1');
+    fireEvent.change(definition, { target: { value: '{"tone": "long"}' } });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Reset the definition of component 1' }));
+    expect(definition).toHaveValue('{\n  "tone": "short"\n}');
+    await user.clear(screen.getByRole('textbox', { name: 'Name' }));
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'prompts');
+    await user.click(save());
+    await commit(user, 'Rename');
+
+    // Assert
+    await screen.findByText(/^Configuration bundle .* updated\.$/);
+    expect(getRequestBodies(fetchMock, 'PATCH', BUNDLE)).toEqual([
+      { name: 'prompts', commitMessage: 'Rename', loaded },
     ]);
   });
 
@@ -93,13 +128,15 @@ describe('Edit configuration bundle', () => {
     await openForm();
 
     // Act
-    fireEvent.change(screen.getByLabelText('Configuration of component 1'), {
+    fireEvent.change(screen.getByLabelText('Definition of component 1'), {
       target: { value: '{"model":"fast"}' },
     });
     await user.click(save());
 
     // Assert
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Create as new version' })).toBeNull(),
+    );
     expect(getRequestBodies(fetchMock, 'PATCH', BUNDLE)).toEqual([]);
   });
 
@@ -118,16 +155,17 @@ describe('Edit configuration bundle', () => {
         saved: { status: 200, body: { configurationBundle: newer } },
       }),
     });
-    const commitMessage = await openForm();
-    fireEvent.change(screen.getByLabelText('Configuration of component 2'), {
+    await openForm();
+    fireEvent.change(screen.getByLabelText('Definition of component 2'), {
       target: { value: '{"limit": 9}' },
     });
-    await user.type(commitMessage, 'Raise the limit');
 
     // Act
     await user.click(save());
+    await commit(user, 'Raise the limit');
     expect(await screen.findByText(`Component ${OTHER_ID}: none`)).toBeVisible();
     await user.click(save());
+    await commit(user, '');
 
     // Assert
     await screen.findByText('Configuration bundle lc_agentcore_tools_bundle updated.');
@@ -140,11 +178,10 @@ describe('Edit configuration bundle', () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockBundle(TWO_COMPONENTS);
-    const commitMessage = await openForm();
-    const configuration = screen.getByLabelText('Configuration of component 2');
+    await openForm();
+    const configuration = screen.getByLabelText('Definition of component 2');
     expect(configuration).toHaveValue('{\n  "id": 12345678901234567890,\n  "limit": 5\n}');
     const change = (value: string) => fireEvent.change(configuration, { target: { value } });
-    await user.type(commitMessage, 'Another ID');
 
     // Act
     change('{"id":123456789012345678901}');
@@ -154,6 +191,7 @@ describe('Edit configuration bundle', () => {
     ).toBeVisible();
     change('{"id":12345678901234567891,"limit":5}');
     await user.click(save());
+    await commit(user, 'Another ID');
 
     // Assert
     await screen.findByText('Configuration bundle lc_agentcore_tools_bundle updated.');
@@ -198,23 +236,24 @@ describe('Edit configuration bundle', () => {
         saved: { status: 200, body: { configurationBundle: newer } },
       }),
     });
-    const commitMessage = await openForm();
-    fireEvent.change(screen.getByLabelText('Configuration of component 2'), {
+    await openForm();
+    fireEvent.change(screen.getByLabelText('Definition of component 2'), {
       target: { value: '{"limit": 9}' },
     });
-    await user.type(commitMessage, 'Raise the limit');
 
     // Act
     await user.click(save());
+    await commit(user, 'Raise the limit');
     await screen.findByText(`Component ${OTHER_ID}: {"id":12345678901234567890,"limit":7}`);
 
     // Assert
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('renamed_elsewhere');
-    expect(screen.getByLabelText('Configuration of component 1')).toHaveValue('{"limit": 9}');
-    expect(screen.getByLabelText('Configuration of component 2')).toHaveValue(
+    expect(screen.getByLabelText('Definition of component 1')).toHaveValue('{"limit": 9}');
+    expect(screen.getByLabelText('Definition of component 2')).toHaveValue(
       '{\n  "model": "slow"\n}',
     );
     await user.click(save());
+    await commit(user, '');
     await screen.findByText('Configuration bundle renamed_elsewhere updated.');
     const components = { set: [{ id: OTHER_ID, configuration: '{"limit": 9}' }], remove: [] };
     expect(getRequestBodies(fetchMock, 'PATCH', BUNDLE)).toEqual([
@@ -225,7 +264,7 @@ describe('Edit configuration bundle', () => {
 });
 
 describe('Versions of a configuration bundle', () => {
-  it('should list the versions, the newest first, and open one', async () => {
+  it('should list the versions of each branch, the newest first, and open one', async () => {
     // Arrange
     const user = userEvent.setup();
     const newer = {
@@ -252,6 +291,9 @@ describe('Versions of a configuration bundle', () => {
       VERSION_ID,
     ]);
 
+    expect(screen.getByRole('heading', { name: /^Branches ?\(1\)/ })).toBeVisible();
+    expect(screen.getByRole('row', { name: /Mainline/ })).toBeVisible();
+
     // Act
     await user.click(link);
 
@@ -259,5 +301,42 @@ describe('Versions of a configuration bundle', () => {
     expect(await screen.findByRole('heading', { level: 1, name: NEXT_VERSION_ID })).toBeVisible();
     expect(await screen.findByLabelText(`Configuration of ${OTHER_ID}`)).toHaveTextContent('9');
     expect(screen.getByRole('link', { name: VERSION_ID })).toBeVisible();
+    const breadcrumbs = within(screen.getByRole('navigation', { name: 'Breadcrumbs' }));
+    expect(breadcrumbs.getByRole('link', { name: 'Gateways' })).toHaveAttribute(
+      'href',
+      '/bedrock-agentcore/gateways',
+    );
+    expect(breadcrumbs.getByRole('link', { name: 'Configuration bundles' })).toBeVisible();
+    expect(breadcrumbs.getByRole('link', { name: bundle().name })).toBeVisible();
+  });
+
+  it('should keep the branches open or closed as the user left them during a search', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      [BUNDLE]: { body: { configurationBundle: bundle() } },
+      [API.bundleVersions(BUNDLE_ID)]: { body: { versions: [bundleVersion()] } },
+    });
+    renderApp(DETAILS_PAGE);
+    const search = await screen.findByRole('searchbox', { name: 'Find branch or version' });
+    const version = () => screen.queryByRole('link', { name: VERSION_ID });
+    const setSearch = (value: string) => fireEvent.change(search, { target: { value } });
+    expect(version()).toBeVisible();
+
+    // Act and assert: a branch that the search left out comes back open
+    setSearch('nothing');
+    await waitFor(() => expect(version()).toBeNull());
+    setSearch('');
+    await waitFor(() => expect(version()).toBeVisible());
+    // A closed one stays closed
+    await user.click(screen.getByRole('button', { name: /^Hide the versions of/ }));
+    expect(version()).toBeNull();
+    setSearch('nothing');
+    await waitFor(() => expect(screen.queryByRole('row', { name: /Mainline/ })).toBeNull());
+    setSearch('');
+    expect(await screen.findByRole('row', { name: /Mainline/ })).toBeVisible();
+    expect(version()).toBeNull();
+    await user.click(screen.getByRole('button', { name: /^Show the versions of/ }));
+    expect(version()).toBeVisible();
   });
 });

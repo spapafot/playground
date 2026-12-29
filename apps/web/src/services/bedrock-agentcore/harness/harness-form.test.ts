@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import type { DurationValue } from '../../../utils/duration';
 import { replacedValues } from '../../../utils/edited-form';
 import {
   describeHarness,
@@ -37,9 +38,8 @@ function afterRefusal(opened: Harness, edited: HarnessFormValues, stored: Harnes
 describe('harness form', () => {
   it('should build the request of a new harness', () => {
     const values = {
-      ...newHarnessValues('role'),
-      name: 'support',
-      modelId: ` ${MODEL_ID} `,
+      ...newHarnessValues('support', 'role'),
+      modelId: MODEL_ID,
       toolKeys: ['agentcore_browser:', 'agentcore_gateway:orders-a1b2c3d4e5'],
       memoryType: 'EXISTING' as const,
       memoryArn: MEMORY_ARN,
@@ -73,7 +73,7 @@ describe('harness form', () => {
 
   it('should name what is wrong in the skills, hooks and network', () => {
     const errors = validateHarness({
-      ...newHarnessValues(''),
+      ...newHarnessValues('', ''),
       skills: [
         NEW_SKILL,
         { ...NEW_SKILL, uri: 's3://Not_a_bucket/' },
@@ -222,11 +222,11 @@ describe('harness form', () => {
     expect(replaced).toEqual([
       {
         label: 'Skills',
-        text: 'Amazon S3: s3://lc-skills/sum/; Git repository: https://git.example.com/skills.git, path sum, API key lc-git, user name lc',
+        text: 'S3: s3://lc-skills/sum/; Git: https://git.example.com/skills.git, path sum, API key lc-git, user name lc',
       },
       {
-        label: 'Hooks',
-        text: `guard: Before an invocation, Lambda function ${FUNCTION_ARN}, 5 seconds, Allow the step`,
+        label: 'Lifecycle hooks',
+        text: `guard: Before an invocation, Lambda ${FUNCTION_ARN}, 5 seconds, Allow the step`,
       },
       { label: 'Subnets', text: 'subnet-2' },
       { label: 'Security groups', text: 'sg-2' },
@@ -235,7 +235,7 @@ describe('harness form', () => {
 
   it('should name what is missing or wrong in a new harness', () => {
     const errors = validateHarness({
-      ...newHarnessValues(''),
+      ...newHarnessValues('', ''),
       name: 'my-harness',
       memoryType: 'EXISTING',
       maxIterations: '0',
@@ -243,12 +243,30 @@ describe('harness form', () => {
     });
     expect(errors).toMatchObject({
       name: expect.stringContaining('Start with a letter'),
-      modelId: 'Choose or enter a model.',
+      modelId: 'Choose a model.',
       memoryArn: 'Choose a memory.',
       maxIterations: 'Enter a whole number of 1 or more.',
       maxTokens: 'Enter a whole number of 1 or more.',
       timeout: undefined,
     });
+  });
+
+  it.each([
+    ['480', 'minutes', undefined],
+    ['481', 'minutes', 'Enter at most 480 minutes (8 hours).'],
+    ['0', 'hours', 'Enter a whole number of 1 or more.'],
+    ['', 'seconds', 'Enter a whole number of 1 or more.'],
+  ] as const)('should check a timeout of "%s" %s', (amount, unit, message) => {
+    const values = { ...newHarnessValues('support', 'role'), timeout: { amount, unit } };
+    expect(validateHarness(values).timeout).toBe(message);
+  });
+
+  it('should send a changed timeout in seconds, but not the same time in another unit', () => {
+    const harness = createHarness({ timeoutSeconds: 3600 });
+    const values = harnessValuesFrom(harness);
+    const changesFor = (timeout: DurationValue) => harnessChanges(harness, { ...values, timeout });
+    expect(changesFor({ amount: '60', unit: 'minutes' })).toEqual({});
+    expect(changesFor({ amount: '90', unit: 'minutes' })).toEqual({ timeoutSeconds: 5400 });
   });
 
   it('should send nothing for a harness that was only opened', () => {
@@ -326,7 +344,7 @@ describe('harness form', () => {
     const stored = createHarness({ memory: { type: 'EXISTING', arn: MEMORY_ARN } });
     const { values: reapplied, replaced } = afterRefusal(opened, values, stored);
     expect(replaced).toEqual([
-      { label: 'Memory', text: 'Existing memory' },
+      { label: 'Memory', text: 'Existing Memory resource' },
       { label: 'Memory resource', text: 'notes-abcdefghij' },
     ]);
     expect(harnessChanges(stored, reapplied)).toEqual({

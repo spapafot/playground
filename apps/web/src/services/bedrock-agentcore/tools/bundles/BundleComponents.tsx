@@ -11,9 +11,11 @@ import type { BundleComponent } from '../tools-types';
 /** The components of a bundle or of one of its versions. */
 export function BundleComponents({ components }: { components: readonly BundleComponent[] }) {
   return (
-    <Container header={<Header counter={`(${components.length})`}>Components</Header>}>
+    <Container
+      header={<Header counter={`(${components.length})`}>Component configurations</Header>}
+    >
       {components.length === 0 ? (
-        <Box color="text-body-secondary">This bundle has no components.</Box>
+        <Box color="text-body-secondary">This version has no components.</Box>
       ) : (
         <SpaceBetween size="s">
           {components.map((component) => (

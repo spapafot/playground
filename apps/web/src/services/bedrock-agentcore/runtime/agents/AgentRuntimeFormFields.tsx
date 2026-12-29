@@ -3,7 +3,7 @@ import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { AdvancedSection } from './AdvancedSection';
-import type { AgentFormErrors, AgentFormValues } from './agent-form';
+import { type AgentFormErrors, type AgentFormValues, runsOnInstances } from './agent-form';
 import { AgentSourceFields } from './AgentSourceFields';
 import { FileSystemsSection } from './FileSystemsSection';
 import { InboundAuthSection } from './InboundAuthSection';
@@ -28,6 +28,7 @@ export function AgentRuntimeFormFields({
   isUpdate = false,
   defaultRoleName,
 }: AgentRuntimeFormFieldsProps) {
+  const isOnInstances = runsOnInstances(values);
   return (
     <SpaceBetween size="l">
       <RuntimeDetailsSection
@@ -55,10 +56,14 @@ export function AgentRuntimeFormFields({
         onChange={onChange}
         offersQuickCreate={!isUpdate}
       />
-      <FileSystemsSection
-        fileSystems={values.fileSystems}
-        onChange={(fileSystems) => onChange({ fileSystems })}
-      />
+      {(!isOnInstances || values.fileSystems.length > 0) && (
+        <FileSystemsSection
+          fileSystems={values.fileSystems}
+          offersBuckets={values.platformVersion !== 'V1'}
+          canAdd={!isOnInstances}
+          onChange={(fileSystems) => onChange({ fileSystems })}
+        />
+      )}
       <AdvancedSection values={values} errors={errors} onChange={onChange} />
     </SpaceBetween>
   );

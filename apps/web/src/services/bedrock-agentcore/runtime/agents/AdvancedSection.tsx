@@ -5,7 +5,10 @@ import Input from '@cloudscape-design/components/input';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
+import { CollapsibleSection } from '../../components/CollapsibleSection';
+import { DurationField } from '../../components/DurationField';
 import type { NetworkMode } from '../../components/network-values';
+import { OptionalLabel } from '../../components/OptionalLabel';
 import { VpcFields } from '../../components/VpcFields';
 import {
   type AgentFormErrors,
@@ -13,9 +16,9 @@ import {
   type EnvironmentVariableDraft,
   hasErrors,
   MAX_ENVIRONMENT_VARIABLES,
+  MAX_LIFECYCLE_SECONDS,
+  runsOnInstances,
 } from './agent-form';
-import { FormSection } from './FormSection';
-import { SessionTimeField } from './SessionTimeField';
 
 interface AdvancedSectionProps {
   values: AgentFormValues;
@@ -23,6 +26,8 @@ interface AdvancedSectionProps {
   errors: AgentFormErrors | null;
   onChange: (changes: Partial<AgentFormValues>) => void;
 }
+
+const lifecycleConstraint = (maximum: string) => `Enter a valid duration up to ${maximum}.`;
 
 function NetworkSecurity({ values, errors, onChange }: AdvancedSectionProps) {
   const { network } = values;
@@ -101,7 +106,7 @@ function EnvironmentVariables({ values, errors, onChange }: AdvancedSectionProps
             control: (variable, index) => (
               <Input
                 value={variable.key}
-                placeholder="Enter key"
+                placeholder="Enter value"
                 invalid={Boolean(errors?.variableKeys[index])}
                 onChange={({ detail }) => update(index, { key: detail.value })}
               />
@@ -109,7 +114,7 @@ function EnvironmentVariables({ values, errors, onChange }: AdvancedSectionProps
             errorText: (_variable, index) => errors?.variableKeys[index],
           },
           {
-            label: 'Value',
+            label: <OptionalLabel>Value</OptionalLabel>,
             control: (variable, index) => (
               <Input
                 value={variable.value}
@@ -145,17 +150,21 @@ function SessionTimes({ values, errors, onChange }: AdvancedSectionProps) {
       >
         Lifecycle configurations
       </Header>
-      <SessionTimeField
+      <DurationField
         label="Session idle timeout"
         description="Specify the duration of inactivity after which a running session is automatically stopped."
         value={values.idleSessionTimeout}
+        maxSeconds={MAX_LIFECYCLE_SECONDS}
+        constraintText={lifecycleConstraint}
         errorText={errors?.idleSessionTimeout}
         onChange={(idleSessionTimeout) => onChange({ idleSessionTimeout })}
       />
-      <SessionTimeField
+      <DurationField
         label="Runtime lifecycle"
         description="Specify the maximum duration for this runtime before it is permanently terminated."
         value={values.maxLifetime}
+        maxSeconds={MAX_LIFECYCLE_SECONDS}
+        constraintText={lifecycleConstraint}
         errorText={errors?.maxLifetime}
         onChange={(maxLifetime) => onChange({ maxLifetime })}
       />
@@ -174,16 +183,16 @@ export function AdvancedSection(props: AdvancedSectionProps) {
     errors?.maxLifetime,
   ];
   return (
-    <FormSection
+    <CollapsibleSection
       header="Advanced configurations"
       description="Configure security, environment variables and virtual machine lifecycle."
       hasError={hasErrors(ownErrors)}
     >
       <SpaceBetween size="xl">
-        <NetworkSecurity {...props} />
+        {!runsOnInstances(props.values) && <NetworkSecurity {...props} />}
         <EnvironmentVariables {...props} />
         <SessionTimes {...props} />
       </SpaceBetween>
-    </FormSection>
+    </CollapsibleSection>
   );
 }
