@@ -287,7 +287,7 @@ async function distributionFlow(page) {
   await page.getByRole('textbox', { name: 'Web address name' }).fill(webAddressName);
   await page.getByRole('textbox', { name: 'Distribution name' }).fill(distributionName);
   await screenshot(page, 'create-distribution');
-  await page.getByRole('button', { name: 'Create distribution' }).click();
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
   await expectFlash(page, `Created the distribution ${distributionName}.`);
   await page.getByRole('heading', { level: 1, name: distributionName }).waitFor();
   await page.getByText('Deployed', { exact: true }).first().waitFor();

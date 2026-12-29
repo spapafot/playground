@@ -13,15 +13,15 @@ import { InfoLink } from '../../../../components/InfoLink';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../components/TablePreferences';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { EMPTY_VALUE } from '../../../../config';
 import { useUserPool } from '../../cognito-queries';
 import { applicationsPaths } from '../applications-paths';
-import { useDeleteStyle, useStyles } from '../applications-queries';
+import { useStyles } from '../applications-queries';
 import type { ManagedLoginStyle } from '../applications-types';
-import { DeleteConfirmationModal } from '../../components/DeleteConfirmationModal';
 import { ESSENTIALS_PLAN_TEXT } from '../../plan-options';
 import { findSelectedRow } from '../../selected-row';
 import { matchCountText } from '../../../../utils/match-count';
+import { DeleteStyleModal } from './DeleteStyleModal';
 
 const RESOURCE_LABEL = 'styles';
 const DESCRIPTION =
@@ -30,51 +30,12 @@ const DESCRIPTION =
 
 function matchesStyle(style: ManagedLoginStyle, filteringText: string): boolean {
   const text = filteringText.trim().toLowerCase();
-  return [style.managedLoginBrandingId, style.clientName, style.clientId].some((value) =>
-    value.toLowerCase().includes(text),
-  );
+  return [
+    style.managedLoginBrandingId,
+    ...style.appClients.flatMap(({ clientId, clientName }) => [clientId, clientName ?? '']),
+  ].some((value) => value.toLowerCase().includes(text));
 }
 
-function DeleteStyleModal({
-  poolId,
-  style,
-  onDismiss,
-  onDeleted,
-}: {
-  poolId: string;
-  style: ManagedLoginStyle;
-  onDismiss: () => void;
-  onDeleted: () => void;
-}) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
-  const deleteStyle = useDeleteStyle(poolId);
-
-  function confirmDelete(): void {
-    deleteStyle.mutate(style.managedLoginBrandingId, {
-      onSuccess: () => {
-        notify({ type: 'success', content: `Style ${style.managedLoginBrandingId} deleted.` });
-        onDeleted();
-      },
-      onError: (error) => reportError(error, 'Failed to delete style'),
-      onSettled: onDismiss,
-    });
-  }
-
-  return (
-    <DeleteConfirmationModal
-      title="Delete style?"
-      loading={deleteStyle.isPending}
-      onConfirm={confirmDelete}
-      onDismiss={onDismiss}
-    >
-      Delete the style <b>{style.managedLoginBrandingId}</b>? The managed login pages of{' '}
-      {style.clientName} lose their custom branding.
-    </DeleteConfirmationModal>
-  );
-}
-
-/** Cognito has no style list; the API asks each app client for its style. */
 export function StylesTable({ poolId }: { poolId: string }) {
   const navigate = useNavigate();
   const { data: styles, error, isPending, isFetching, refetch } = useStyles(poolId);
@@ -103,11 +64,18 @@ export function StylesTable({ poolId }: { poolId: string }) {
     {
       id: 'clientName',
       header: 'Assigned app client',
-      cell: (style) => (
-        <RouterLink href={applicationsPaths.appClient(poolId, style.clientId)}>
-          {style.clientName}
-        </RouterLink>
-      ),
+      cell: ({ appClients }) =>
+        appClients.length > 0 ? (
+          <SpaceBetween direction="horizontal" size="xs">
+            {appClients.map(({ clientId, clientName }) => (
+              <RouterLink key={clientId} href={applicationsPaths.appClient(poolId, clientId)}>
+                {clientName ?? clientId}
+              </RouterLink>
+            ))}
+          </SpaceBetween>
+        ) : (
+          EMPTY_VALUE
+        ),
     },
   ];
 

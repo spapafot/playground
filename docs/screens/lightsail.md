@@ -28,9 +28,9 @@ All are saved console pages of 2026-11-20. The first set (`lightsail/`) was refu
 | `admin/lightsail/09-create-bucket.html`            | Create a new bucket                  | `create/bucket`                          |
 | `admin/lightsail/10-create-disk.html`              | Create an additional storage disk    | `create/disk`                            |
 
-Not captured, because every list was empty: every list with rows, every resource page, every dialog. Not opened: Create web address, Create DNS zone, Register a domain, Create certificate, Create static IP, Create distribution, Create load balancer, the SSH keys page, the option lists of the "Sort by", "SSH key" and database version selects, the High Availability database plans, the Memory-optimized and Compute-optimized instance sizes, the Region picker and the help panels.
+Not captured, because every list was empty: every list with rows, every resource page, every dialog except Create web address. Not opened: Create DNS zone, Register a domain, Create certificate, Create static IP, Create load balancer, the SSH keys page, the option lists of the "Sort by", "SSH key" and database version selects, the High Availability database plans, the Memory-optimized and Compute-optimized instance sizes, the Region picker and the help panels.
 
-Built without a capture (from console conventions): every list with resources, every resource page and tab, every dialog, the SSH keys page, and the create forms for DNS zones, certificates, static IPs, load balancers and distributions. The area specs list each one.
+Built without a capture (from console conventions): every list with resources, every resource page and tab, every dialog except Create web address, the SSH keys page, and the create forms for DNS zones, certificates, static IPs, load balancers and the open sections of Create a distribution. Create web address and the start of Create a distribution come from pictures of the console. The area specs list each one.
 
 ## Component libraries
 

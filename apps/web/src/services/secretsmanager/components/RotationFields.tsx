@@ -124,7 +124,7 @@ export function RotationFields({
             constraintText="Enter the time in hours."
             errorText={errors.windowHours}
           >
-            <div className="rotation-window-input">
+            <div className="rotation-short-input">
               <Input
                 value={draft.windowHours}
                 placeholder="4h"

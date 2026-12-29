@@ -1,84 +1,15 @@
-import type { CSSProperties } from 'react';
-
 import {
   alignment,
   background,
   buttonStyle,
   inputStyle,
   type PreviewValues,
+  verticalAlignment,
 } from './preview-styles';
-import { OptionControl } from './preview-parts';
+import { FormBox, OptionControl, PageBar } from './preview-parts';
 
 const REGULAR_GAP_PX = 20;
 const COMPACT_GAP_PX = 12;
-const FORM_PADDING_PX = 4;
-const FORM_WIDTH_PX = 400;
-const LOGO_STYLE: CSSProperties = { maxHeight: 48, maxWidth: '60%' };
-
-/** The place of a logo that Cognito provides, whose image is not part of the style. */
-function LogoPlaceholder({ color }: { color: string | undefined }) {
-  return (
-    <span style={{ border: '1px dashed', borderColor: color, color, padding: '6px 16px' }}>
-      Logo
-    </span>
-  );
-}
-
-function Logo({ image, color }: { image: string | null; color: string | undefined }) {
-  return image ? <img src={image} alt="" style={LOGO_STYLE} /> : <LogoPlaceholder color={color} />;
-}
-
-function PageBar({
-  values,
-  path,
-  images,
-  border,
-}: {
-  values: PreviewValues;
-  path: 'components.pageHeader' | 'components.pageFooter';
-  images: { logo: string; background: string };
-  border: 'borderTop' | 'borderBottom';
-}) {
-  const textColor = values.color('components.pageText.$mode.bodyColor');
-  return (
-    <div
-      style={{
-        display: 'flex',
-        justifyContent: alignment(values.choice(`${path}.logo.location`)),
-        minHeight: 48,
-        padding: '8px 20px',
-        alignItems: 'center',
-        [border]: `1px solid ${values.color(`${path}.$mode.borderColor`) ?? 'transparent'}`,
-        ...background(
-          values.color(`${path}.$mode.background.color`),
-          values.image(images.background),
-          values.isOn(`${path}.backgroundImage.enabled`),
-        ),
-      }}
-    >
-      {values.isOn(`${path}.logo.enabled`) && (
-        <Logo image={values.image(images.logo)} color={textColor} />
-      )}
-    </div>
-  );
-}
-
-/** The logo of the form, inside of it or above it. */
-function FormLogo({ values }: { values: PreviewValues }) {
-  return (
-    <div
-      style={{
-        display: 'flex',
-        justifyContent: alignment(values.choice('components.form.logo.location')),
-      }}
-    >
-      <Logo
-        image={values.image('FORM_LOGO')}
-        color={values.color('components.pageText.$mode.headingColor')}
-      />
-    </div>
-  );
-}
 
 function Field({
   values,
@@ -102,25 +33,7 @@ function SignInForm({ values, gap }: { values: PreviewValues; gap: number }) {
   const bodyColor = values.color('components.pageText.$mode.bodyColor');
   const linkColor = values.color('componentClasses.link.$mode.defaults.textColor');
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap,
-        boxSizing: 'border-box',
-        padding: gap + FORM_PADDING_PX,
-        borderStyle: 'solid',
-        borderWidth: values.size('components.form.borderWidth'),
-        borderColor: values.color('components.form.$mode.borderColor'),
-        borderRadius: values.size('components.form.borderRadius'),
-        ...background(
-          values.color('components.form.$mode.backgroundColor'),
-          values.image('FORM_BACKGROUND'),
-          values.isOn('components.form.backgroundImage.enabled'),
-        ),
-      }}
-    >
-      {isLogoShown(values) && !isLogoOutside(values) && <FormLogo values={values} />}
+    <FormBox values={values} gap={gap}>
       <div>
         <div
           style={{
@@ -149,16 +62,8 @@ function SignInForm({ values, gap }: { values: PreviewValues; gap: number }) {
       <div style={{ color: bodyColor, textAlign: 'center' }}>
         New user? <span style={{ color: linkColor }}>Create an account</span>
       </div>
-    </div>
+    </FormBox>
   );
-}
-
-function isLogoShown(values: PreviewValues): boolean {
-  return values.isOn('components.form.logo.enabled');
-}
-
-function isLogoOutside(values: PreviewValues): boolean {
-  return values.choice('components.form.logo.formInclusion') === 'OUT';
 }
 
 /** A picture of the sign-in page with the settings of the style. */
@@ -180,42 +85,21 @@ export function SignInPreview({ values }: { values: PreviewValues }) {
       }}
     >
       {values.isOn('categories.global.pageHeader.enabled') && (
-        <PageBar
-          values={values}
-          path="components.pageHeader"
-          images={{ logo: 'PAGE_HEADER_LOGO', background: 'PAGE_HEADER_BACKGROUND' }}
-          border="borderBottom"
-        />
+        <PageBar values={values} name="header" />
       )}
       <div
         style={{
           display: 'flex',
           flex: 1,
-          alignItems: 'center',
+          alignItems: verticalAlignment(values.choice('categories.form.location.vertical')),
           justifyContent: alignment(values.choice('categories.form.location.horizontal')),
           padding: '24px 24px 88px',
         }}
       >
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap,
-            width: FORM_WIDTH_PX,
-            maxWidth: '100%',
-          }}
-        >
-          {isLogoShown(values) && isLogoOutside(values) && <FormLogo values={values} />}
-          <SignInForm values={values} gap={gap} />
-        </div>
+        <SignInForm values={values} gap={gap} />
       </div>
       {values.isOn('categories.global.pageFooter.enabled') && (
-        <PageBar
-          values={values}
-          path="components.pageFooter"
-          images={{ logo: 'PAGE_FOOTER_LOGO', background: 'PAGE_FOOTER_BACKGROUND' }}
-          border="borderTop"
-        />
+        <PageBar values={values} name="footer" />
       )}
     </div>
   );

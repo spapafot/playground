@@ -6,13 +6,11 @@ import {
   DeleteManagedLoginBrandingCommand,
   DeleteTermsCommand,
   DeleteUserPoolDomainCommand,
-  DescribeManagedLoginBrandingByClientCommand,
   DescribeTermsCommand,
   DescribeUserPoolCommand,
   DescribeUserPoolDomainCommand,
   GetUICustomizationCommand,
   ListTermsCommand,
-  type ManagedLoginBrandingType,
   ResourceNotFoundException,
   SetUICustomizationCommand,
   type TermsDescriptionType,
@@ -23,6 +21,7 @@ import {
 import { assertLoadedState } from '../../shared/loaded-state.js';
 import { updateUserPool } from '../user-pool-update.js';
 import { listAppClients } from './app-clients-service.js';
+import { type StyleSummary, toStyleSummary } from './style-assignments-service.js';
 
 /** 1 is the classic hosted UI, 2 is managed login. */
 export type ManagedLoginVersion = 1 | 2;
@@ -34,18 +33,6 @@ export interface PoolDomain {
   prefix: string;
   managedLoginVersion: ManagedLoginVersion;
   status: string | null;
-}
-
-export interface ManagedLoginStyle {
-  managedLoginBrandingId: string;
-  clientId: string;
-  useCognitoProvidedValues: boolean;
-  creationDate: string | null;
-  lastModifiedDate: string | null;
-}
-
-export interface ManagedLoginStyleListItem extends ManagedLoginStyle {
-  clientName: string;
 }
 
 export interface TermsDocument {
@@ -196,61 +183,11 @@ export async function updateIssuer(
   await updateUserPool(client, userPoolId, { IssuerConfiguration: { Type: issuerType } });
 }
 
-function toStyle(branding: ManagedLoginBrandingType, clientId: string): ManagedLoginStyle {
-  return {
-    managedLoginBrandingId: branding.ManagedLoginBrandingId ?? '',
-    clientId,
-    useCognitoProvidedValues: branding.UseCognitoProvidedValues ?? false,
-    creationDate: isoDate(branding.CreationDate),
-    lastModifiedDate: isoDate(branding.LastModifiedDate),
-  };
-}
-
-async function findStyle(
-  client: CognitoIdentityProviderClient,
-  userPoolId: string,
-  clientId: string,
-): Promise<ManagedLoginBrandingType | null> {
-  try {
-    const { ManagedLoginBranding } = await client.send(
-      new DescribeManagedLoginBrandingByClientCommand({
-        UserPoolId: userPoolId,
-        ClientId: clientId,
-      }),
-    );
-    return ManagedLoginBranding ?? null;
-  } catch (error) {
-    // The answer for a client without a style (or one deleted since it was listed)
-    if (error instanceof ResourceNotFoundException) return null;
-    throw error;
-  }
-}
-
-/**
- * Cognito has no operation that lists styles, so each app client is asked for its own; a
- * client has at most one.
- */
-export async function listStyles(
-  client: CognitoIdentityProviderClient,
-  userPoolId: string,
-): Promise<ManagedLoginStyleListItem[]> {
-  const appClients = await listAppClients(client, userPoolId);
-  const styles = await Promise.all(
-    appClients.map(async (appClient) => {
-      const branding = await findStyle(client, userPoolId, appClient.clientId);
-      return branding
-        ? { ...toStyle(branding, appClient.clientId), clientName: appClient.clientName }
-        : null;
-    }),
-  );
-  return styles.filter((style): style is ManagedLoginStyleListItem => style !== null);
-}
-
 export async function createStyle(
   client: CognitoIdentityProviderClient,
   userPoolId: string,
   clientId: string,
-): Promise<ManagedLoginStyle> {
+): Promise<StyleSummary> {
   const { ManagedLoginBranding } = await client.send(
     new CreateManagedLoginBrandingCommand({
       UserPoolId: userPoolId,
@@ -259,7 +196,7 @@ export async function createStyle(
     }),
   );
   if (!ManagedLoginBranding) throw new Error('CreateManagedLoginBranding returned no style.');
-  return toStyle(ManagedLoginBranding, clientId);
+  return toStyleSummary(ManagedLoginBranding);
 }
 
 export async function deleteStyle(

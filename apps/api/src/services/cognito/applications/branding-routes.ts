@@ -12,12 +12,12 @@ import {
   deleteTerms,
   getPoolDomain,
   getUiCustomization,
-  listStyles,
   listTerms,
   setUiCustomization,
   updateIssuer,
   updatePoolDomain,
 } from './branding-service.js';
+import { listStyles } from './style-assignments-service.js';
 
 /** The emulator's (and Cognito's) rule for a prefix domain. */
 export const DOMAIN_PREFIX_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;

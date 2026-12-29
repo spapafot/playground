@@ -54,7 +54,6 @@ interface ResourcePermissionsContainerProps {
   /** Removes the policy; the secret page confirms first. Hidden without a policy. */
   onRemove: () => void;
   removeLabel?: string;
-  disabled?: boolean;
   /** Replaces the policy view, for example while the policy loads. */
   children?: React.ReactNode;
 }
@@ -78,7 +77,6 @@ export function ResourcePermissionsContainer({
   onSave,
   onRemove,
   removeLabel = 'Remove',
-  disabled = false,
   children,
 }: ResourcePermissionsContainerProps) {
   const [failure, setFailure] = useState<SaveFailure | null>(null);
@@ -178,14 +176,8 @@ export function ResourcePermissionsContainer({
           </SpaceBetween>
         ) : (
           <SpaceBetween direction="horizontal" size="xs">
-            {policy && (
-              <Button onClick={onRemove} disabled={disabled}>
-                {removeLabel}
-              </Button>
-            )}
-            <Button onClick={startEditing} disabled={disabled}>
-              Edit permissions
-            </Button>
+            {policy && <Button onClick={onRemove}>{removeLabel}</Button>}
+            <Button onClick={startEditing}>Edit permissions</Button>
           </SpaceBetween>
         )
       }

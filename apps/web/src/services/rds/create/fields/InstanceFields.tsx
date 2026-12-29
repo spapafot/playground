@@ -61,6 +61,8 @@ export function InstanceClassField({
     : [];
   const options = listed.map(({ instanceClass }) => instanceClassOption(instanceClass));
   const isListed = listed.some((option) => option.instanceClass === form.instanceClass);
+  // The first class is chosen when the list arrives, which can be after a try to send the form
+  const classError = form.instanceClass ? undefined : errors.instanceClass;
 
   useEffect(() => {
     if (!classes.data || !activeFilter) return;
@@ -97,17 +99,13 @@ export function InstanceClassField({
           }
         />
       </FormField>
-      <FormField
-        label="Instance type"
-        controlId="rds-instance-class"
-        errorText={errors.instanceClass}
-      >
+      <FormField label="Instance type" controlId="rds-instance-class" errorText={classError}>
         <Select
           controlId="rds-instance-class"
           filteringType="auto"
           triggerVariant="option"
           options={options}
-          invalid={Boolean(errors.instanceClass)}
+          invalid={Boolean(classError)}
           placeholder="Choose a DB instance class"
           empty="No instance classes found"
           selectedOption={options.find((option) => option.value === form.instanceClass) ?? null}

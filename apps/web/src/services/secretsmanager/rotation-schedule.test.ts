@@ -12,9 +12,10 @@ describe('rotation schedule', () => {
   it.each([
     [{ timeUnit: 'hours', every: '4' }, 'rate(4 hours)'],
     [{ timeUnit: 'days', every: '1' }, 'rate(1 day)'],
-    [{ timeUnit: 'weeks', weekdays: ['SAT', 'MON'], startHour: '18' }, 'cron(0 18 ? * MON,SAT *)'],
-    [{ timeUnit: 'months', monthDay: '15', startHour: '8' }, 'cron(0 8 15 * ? *)'],
-    [{ timeUnit: 'months', everyMonths: '3', monthDay: 'L' }, 'cron(0 0 L 1/3 ? *)'],
+    [{ timeUnit: 'weeks', every: '1', dayOfWeek: 'SAT', startHour: '18' }, 'cron(0 18 ? * SAT *)'],
+    [{ timeUnit: 'weeks', every: '1' }, 'cron(0 0 ? * MON *)'],
+    [{ timeUnit: 'months', every: '1', startHour: '8' }, 'cron(0 8 ? * MON#1 *)'],
+    [{ timeUnit: 'months', every: '3', startDay: 'L', dayOfWeek: 'FRI' }, 'cron(0 0 ? 1/3 FRIL *)'],
   ] as const)('should write %o as %s and read it back', (fields, expression) => {
     // Act
     const written = builderExpression({ ...defaultScheduleBuilder(), ...fields });
@@ -27,28 +28,50 @@ describe('rotation schedule', () => {
   });
 
   it.each([
-    'cron(0 8 ? * WED,MON *)',
+    'cron(0 8 ? * MON,WED *)',
     'cron(0 08 ? * MON *)',
     'cron(0 25 ? * MON *)',
     'cron(30 8 ? * MON *)',
-    'cron(0 8 ? * SUN#1 *)',
+    'cron(0 8 ? * SUN#5 *)',
+    'cron(0 8 ? * XYZ *)',
+    'cron(0 8 ? 1/1 SUN#1 *)',
     'cron(0 8 ? * * *)',
-    'cron(0 8 32 * ? *)',
-    'cron(0 8 1 1/5 ? *)',
-    'cron(0 8 1 2/3 ? *)',
+    'cron(0 8 15 * ? *)',
+    'cron(0 8 ? 1/5 MON#1 *)',
+    'cron(0 8 ? 2/3 MON#1 *)',
     'cron(0 8 1 * ? 2027)',
     'rate(1 week)',
   ])('should leave %s to the text field, as the builder would change it', (expression) => {
     expect(builderFromExpression(expression)).toBeNull();
   });
 
-  it('should ask for a day of the week', () => {
+  it.each([
+    [
+      'weeks',
+      '2',
+      "Enter 1. A cron() schedule can't skip weeks. For more than one week, use days.",
+    ],
+    ['weeks', '', 'Enter a whole number.'],
+    ['months', '5', 'Enter 1, 2, 3, 4, 6 or 12 months.'],
+  ] as const)('should refuse %s = "%s"', (timeUnit, every, message) => {
+    expect(validateScheduleBuilder({ ...defaultScheduleBuilder(), timeUnit, every })).toEqual({
+      every: message,
+    });
+  });
+
+  it('should take a start time from 0 to 23 only, or none', () => {
     // Arrange
-    const weekly = { ...defaultScheduleBuilder(), timeUnit: 'weeks' } as const;
+    const weekly = { ...defaultScheduleBuilder(), timeUnit: 'weeks', every: '1' } as const;
 
     // Act and assert
-    expect(validateScheduleBuilder(weekly)).toEqual({ weekdays: 'Choose at least one day.' });
-    expect(validateScheduleBuilder({ ...weekly, weekdays: ['SUN'] })).toEqual({});
+    expect(validateScheduleBuilder(weekly)).toEqual({});
+    expect(validateScheduleBuilder({ ...weekly, startHour: '23' })).toEqual({});
+    expect(validateScheduleBuilder({ ...weekly, startHour: '24' })).toEqual({
+      startHour: 'Enter an hour from 0 to 23.',
+    });
+    expect(validateScheduleBuilder({ ...weekly, startHour: '9 pm' })).toEqual({
+      startHour: 'Enter an hour from 0 to 23.',
+    });
   });
 
   it.each([

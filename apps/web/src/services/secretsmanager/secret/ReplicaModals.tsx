@@ -1,10 +1,13 @@
 import Box from '@cloudscape-design/components/box';
+import FormField from '@cloudscape-design/components/form-field';
+import Link from '@cloudscape-design/components/link';
 import { useState } from 'react';
 
 import { useNotifications } from '../../../shell/notifications';
 import {
   type ReplicaRegionDraft,
   ReplicaRegionsEditor,
+  REPLICATION_DOCUMENTATION_URL,
   toReplicaRegionInputs,
   validateReplicaRows,
 } from '../components/ReplicaRegionsEditor';
@@ -32,16 +35,13 @@ export function AddReplicasModal({
 }: AddReplicasModalProps) {
   const { notify } = useNotifications();
   const [rows, setRows] = useState<ReplicaRegionDraft[]>([{ region: '', kmsKeyId: null }]);
-  const [hasSubmitted, setHasSubmitted] = useState(false);
   const addReplicas = useSecretsManagerMutation(
     (regions: ReplicaRegionInput[]) => secretsManagerApi.addReplicas(secretName, regions),
     () => [secretName],
   );
-  const hasNoRows = rows.length === 0;
+  const isComplete = rows.length > 0 && validateReplicaRows(rows).every((error) => !error);
 
   function replicate(): void {
-    setHasSubmitted(true);
-    if (hasNoRows || validateReplicaRows(rows).some((error) => error !== null)) return;
     const regions = toReplicaRegionInputs(rows);
     addReplicas.mutate(regions, {
       onSuccess: () => {
@@ -57,24 +57,32 @@ export function AddReplicasModal({
   return (
     <SecretModal
       size="large"
-      header="Replicate secret to other Regions"
-      primaryLabel="Replicate"
+      header="Replicate secret"
+      primaryLabel="Replicate secret"
+      primaryDisabled={!isComplete}
       loading={addReplicas.isPending}
       error={addReplicas.error}
       onPrimary={replicate}
       onDismiss={onDismiss}
     >
       <Box variant="p">
-        Choose a Region to create a read-only replica of your secret. Replica secrets contain the
-        same secret value and metadata.
+        <Link external href={REPLICATION_DOCUMENTATION_URL}>
+          Learn more
+        </Link>{' '}
+        in the User Guide.
       </Box>
-      <ReplicaRegionsEditor
-        rows={rows}
-        onChange={setRows}
-        showErrors={hasSubmitted}
-        existingRegions={existingRegions}
-      />
-      {hasSubmitted && hasNoRows && <Box color="text-status-error">Add at least one Region.</Box>}
+      <FormField
+        label="Choose a Region to create a read-only replica of your secret."
+        description="Replica secrets contain the same secret value and metadata."
+        stretch
+      >
+        <ReplicaRegionsEditor
+          rows={rows}
+          onChange={setRows}
+          showErrors={false}
+          existingRegions={existingRegions}
+        />
+      </FormField>
     </SecretModal>
   );
 }

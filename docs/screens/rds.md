@@ -53,7 +53,7 @@ Three capture rounds, no databases in the account. Where the same page exists tw
 
 The dashboard cost widget showed "Unable to load"; Cost Explorer is out of scope, so the widget is left out.
 
-Not captured, because the account had no databases or the page was not opened: instance and cluster details and their tabs, Modify, Create read replica, Take snapshot of an instance, snapshot details, Restore, Copy snapshot, Export to Amazon S3, Express configuration, Restore from S3, Create proxy, Create option group, Create event subscription, Create zero-ETL integration, Create capacity reservation, Purchase Reserved DB Instance, the Certificate update page and Fleet Health. Pages built from these are listed under "Built without a capture" in each area spec.
+Not captured, because the account had no databases or the page was not opened: instance and cluster details and their tabs, Modify, Create read replica, Take snapshot of an instance, snapshot details, Restore, Copy snapshot, Export to Amazon S3, Express configuration, Restore from S3, Create proxy, Create option group, Create event subscription, Create zero-ETL integration, the Certificate update page and Fleet Health. Pages built from these are listed under "Built without a capture" in each area spec.
 
 ## Shared chrome
 

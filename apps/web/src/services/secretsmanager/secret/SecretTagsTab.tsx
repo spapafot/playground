@@ -16,7 +16,6 @@ import {
 import { secretsManagerApi } from '../secretsmanager-api';
 import { useSecretsManagerMutation } from '../secretsmanager-queries';
 import type { SecretDetail } from '../secretsmanager-types';
-import type { SecretRestrictions } from './secret-restrictions';
 import { SecretModal } from './SecretModal';
 
 // AWS and its services set these; the API keeps them as they are
@@ -99,29 +98,16 @@ function EditTagsModal({ secret, onDismiss }: EditTagsModalProps) {
   );
 }
 
-interface SecretTagsTabProps {
-  secret: SecretDetail;
-  restrictions: SecretRestrictions;
-}
-
-export function SecretTagsTab({ secret, restrictions }: SecretTagsTabProps) {
+export function SecretTagsTab({ secret }: { secret: SecretDetail }) {
   const [isEditing, setIsEditing] = useState(false);
-  const reason = restrictions.deletionReason;
 
   return (
     <>
       <TagsTable
         tags={secret.tags}
         emptyDescription={NO_TAGS_TEXT}
-        actions={
-          <Button
-            disabled={reason !== undefined}
-            disabledReason={reason}
-            onClick={() => setIsEditing(true)}
-          >
-            Edit tags
-          </Button>
-        }
+        filteringPlaceholder="Find by key or value..."
+        actions={<Button onClick={() => setIsEditing(true)}>Edit tags</Button>}
       />
       {isEditing && <EditTagsModal secret={secret} onDismiss={() => setIsEditing(false)} />}
     </>

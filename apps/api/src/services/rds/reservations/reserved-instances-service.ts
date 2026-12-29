@@ -7,7 +7,7 @@ import {
   type ReservedDBInstancesOffering,
 } from '@aws-sdk/client-rds';
 import type { RdsContext } from '../rds-context.js';
-import { type TagDto, toIsoString } from '../shared/rds-dtos.js';
+import { toIsoString } from '../shared/rds-dtos.js';
 
 const MAX_RECORDS = 100;
 const HOURLY = 'Hourly';
@@ -47,7 +47,6 @@ export interface PurchaseReservedInstanceInput {
   /** RDS generates one without it. */
   reservedInstanceId?: string;
   instanceCount: number;
-  tags: TagDto[];
 }
 
 function toTermsDto(source: ReservedDBInstancesOffering | ReservedDBInstance): ReservedTermsDto {
@@ -155,7 +154,6 @@ export async function purchaseReservedInstance(
       ReservedDBInstancesOfferingId: input.offeringId,
       ReservedDBInstanceId: input.reservedInstanceId,
       DBInstanceCount: input.instanceCount,
-      Tags: input.tags.map(({ key, value }) => ({ Key: key, Value: value })),
     }),
   );
   return toReservedInstanceDto(result.ReservedDBInstance ?? {});

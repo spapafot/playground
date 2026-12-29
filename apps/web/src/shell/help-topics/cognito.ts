@@ -74,7 +74,12 @@ export const help: ServiceHelp = {
       You can change how they look without code.
     `,
     Styles: `
-      A style sets the colors, the logo and the texts of the managed login pages for one app client.
+      A style sets the colors, the logo and the layout of the managed login pages. Several app
+      clients can share one, and each app client has at most one.
+    `,
+    'Style information': `
+      The name helps you to tell styles apart; users do not see it. A style with the default
+      settings of Cognito changes nothing on the managed login pages.
     `,
     'Hosted UI (classic) customization': `
       A logo and CSS for the first version of the hosted pages. Managed login offers more, with an

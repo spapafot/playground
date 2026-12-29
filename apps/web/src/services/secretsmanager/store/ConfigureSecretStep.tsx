@@ -11,7 +11,11 @@ import { type Dispatch, type SetStateAction, useState } from 'react';
 
 import { InfoLink } from '../../../components/InfoLink';
 import { TagsEditor } from '../../../components/TagsEditor';
-import { ReplicaRegionsEditor, SingleRegionAlert } from '../components/ReplicaRegionsEditor';
+import {
+  ReplicaRegionsEditor,
+  REPLICATION_DOCUMENTATION_URL,
+  SingleRegionAlert,
+} from '../components/ReplicaRegionsEditor';
 import { ResourcePermissionsContainer } from '../components/ResourcePermissionsContainer';
 import type { PolicyEdit } from '../policy-edit';
 import {
@@ -20,9 +24,6 @@ import {
   NAME_CONSTRAINT,
   type StoreSecretForm,
 } from './store-secret-model';
-
-const REPLICATION_DOCUMENTATION_URL =
-  'https://docs.aws.amazon.com/secretsmanager/latest/userguide/create-manage-multi-region-secrets.html';
 
 interface ConfigureSecretStepProps {
   form: StoreSecretForm;

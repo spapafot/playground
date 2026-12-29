@@ -19,16 +19,16 @@ Source of truth in code: `apps/web/src/theme/console-theme.ts` (Cloudscape token
 - Service names ("Amazon S3", "Amazon SQS") are used descriptively, as the console does.
 - Service icons: no official AWS icons (AWS allows them in diagrams, not inside software). Each service has one [Lucide](https://lucide.dev) glyph, copied from the `lucide-static` package into `apps/web/public/service-icons/<service key>.svg` with its `@license` comment kept and `stroke="currentColor"` (and any `fill="currentColor"`) set to the colour of the service's AWS category below. The Lucide license (ISC) sits next to them in `apps/web/public/service-icons/LICENSE`. One file serves every size. Use `ServiceIcon` / `serviceIconUrl` from `src/components`. Each new service adds a file, its `{ name }` entry in `SERVICE_ICONS` (with the source glyph in a comment) and sets `icon` on its definition. Icons are decorative (`alt=""`) next to a visible name. Show icons only where the console does.
 
-  | AWS category                              | Colour    | Services                           |
-  | ----------------------------------------- | --------- | ---------------------------------- |
-  | Storage                                   | `#7AA116` | S3                                 |
-  | Application Integration, Management Tools | `#E7157B` | SQS, SNS, EventBridge, CloudWatch  |
-  | Databases                                 | `#C925D1` | DynamoDB, RDS                      |
-  | Security, Identity and Compliance         | `#DD344C` | IAM, Cognito, Secrets Manager, KMS |
-  | Compute, Containers                       | `#ED7100` | Lambda, EC2, Lightsail, ECR, ECS   |
-  | Networking and Content Delivery           | `#8C4FFF` | API Gateway, VPC                   |
-  | Artificial Intelligence                   | `#01A88D` | Bedrock, Bedrock AgentCore         |
-  | Front-end Web and Mobile                  | `#DD344C` | Amplify                            |
+  | AWS category                              | Colour    | Services                                                                           |
+  | ----------------------------------------- | --------- | ---------------------------------------------------------------------------------- |
+  | Storage                                   | `#7AA116` | S3                                                                                 |
+  | Application Integration, Management Tools | `#E7157B` | SQS, SNS, EventBridge, Step Functions, CloudWatch, CloudFormation, Systems Manager |
+  | Databases                                 | `#C925D1` | DynamoDB, RDS                                                                      |
+  | Security, Identity and Compliance         | `#DD344C` | IAM, Cognito, Secrets Manager, KMS, Certificate Manager                            |
+  | Compute, Containers                       | `#ED7100` | Lambda, EC2, Lightsail, ECR, ECS                                                   |
+  | Networking and Content Delivery           | `#8C4FFF` | API Gateway, VPC                                                                   |
+  | Artificial Intelligence                   | `#01A88D` | Bedrock, Bedrock AgentCore                                                         |
+  | Front-end Web and Mobile                  | `#DD344C` | Amplify                                                                            |
 
 ## 3. Color
 
@@ -155,7 +155,7 @@ Source of truth in code: `apps/web/src/theme/console-theme.ts` (Cloudscape token
 - **Services menu:** "Recently visited", "Favorites" and "All services", then the console categories that have at least one Playground service (`category` on the registry entry). It opens on "Recently visited" (up to 15 services); "All services" on Console Home opens it on that section. The star in front of a service adds it to the favorites; an empty star shows only on hover and focus. Both lists are kept in `localStorage` (`playground.recentlyVisitedServices`, `playground.favoriteServices`). The favorited star and the texts of the empty lists are built without a capture.
 - **Search:** from a saved console page of 2026-12-28. The box shows "[Alt+S]" while it is empty; Alt+S focuses it from anywhere but a dialog. The results hang below it in a panel 940px wide: the categories "Services" and "Features" on the left (200px, the current one blue with a line), the results in cards on the right (1px `#bab7b0`, 2px corners, 8px apart, headings 18px weight 500).
   - A service card has the 40px icon, the name as in the Services menu, the description, and the star of the favorites. A feature is a link of a service's side navigation, with "<Service> feature" under its name; a link to the home page of another service is not one. Each group shows three results; "Show more" adds 20.
-  - The first result has the blue border, and Enter opens it. The arrow keys and the pointer move the border. A service that the user goes to also shows "Top features": the first five pages of its side navigation without its home page. The console page holds them only as hidden text, so how they look is built without a capture.
+  - The first result has the blue border, and Enter opens it. The arrow keys and the pointer move the border. A service that the user goes to also shows "Top features": the first five pages of its side navigation without its home page.
   - A service is also found by what its short name stands for, such as "Elastic Compute Cloud". An empty box lists every service. Escape closes the panel, and a second one clears the text.
   - The results are the `option`s of a `listbox` that owns them with `aria-owns`, because a card also holds buttons and links, which a listbox must not contain.
   - Up to 1200px the panel stands 16px from the right edge of the window. Up to 688px the open search takes the whole top bar, with a "Cancel" button, and the categories stand above the results.
