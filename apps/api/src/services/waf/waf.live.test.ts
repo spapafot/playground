@@ -1,4 +1,9 @@
 import {
+  CreateDeploymentCommand,
+  DeleteRestApiCommand,
+  ImportRestApiCommand,
+} from '@aws-sdk/client-api-gateway';
+import {
   CloudWatchLogsClient,
   CreateLogGroupCommand,
   DeleteLogGroupCommand,
@@ -18,11 +23,12 @@ import {
   WAFV2Client,
   type WebACL,
 } from '@aws-sdk/client-wafv2';
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, expect, it, onTestFinished, vi } from 'vitest';
 import { loadConfig } from '../../config.js';
 import { ClientFactory } from '../../emulator/client-factory.js';
 import { EmulatorConnection } from '../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../test/live-emulator.js';
+import { invokeDeployedApi, restSdkClient } from '../apigateway/apigateway-live-helpers.js';
 import type { WafJson } from './rule-json.js';
 import type { SampledRequestDto } from './traffic/sampled-requests.js';
 import type { TrafficDto } from './traffic/traffic-metrics.js';
@@ -35,6 +41,7 @@ const WAIT = { timeout: 40_000, interval: 500 };
 const HOUR_MS = 3_600_000;
 const RATE_LIMIT = 10;
 const OWN_STATUS = 418;
+const API_STAGE = 'live';
 /** By the test about saves at the same time. */
 const CHANGED_MEMBERS = ['Description', 'Rules', 'Capacity'] as const;
 
@@ -133,6 +140,36 @@ async function createLoadBalancer(): Promise<typeof loadBalancer> {
     expect(found?.[0]?.State?.Code).toBe('active');
   }, WAIT);
   return { arn, url: `http://${created?.[0]?.DNSName}` };
+}
+
+/** A REST API that answers GET /order itself, on one stage. */
+async function createRestApi(): Promise<{ id: string; stageArn: string; url: string }> {
+  const template = { 'application/json': '{"statusCode": 200}' };
+  const definition = {
+    openapi: '3.0.1',
+    info: { title: name, version: '1' },
+    paths: {
+      '/order': {
+        get: {
+          responses: { 200: { description: 'OK' } },
+          'x-amazon-apigateway-integration': {
+            type: 'mock',
+            requestTemplates: template,
+            responses: { default: { statusCode: '200' } },
+          },
+        },
+      },
+    },
+  };
+  const { id: restApiId = '' } = await restSdkClient().send(
+    new ImportRestApiCommand({ body: Buffer.from(JSON.stringify(definition)) }),
+  );
+  await restSdkClient().send(new CreateDeploymentCommand({ restApiId, stageName: API_STAGE }));
+  return {
+    id: restApiId,
+    stageArn: `arn:aws:apigateway:${config.region}::/restapis/${restApiId}/stages/${API_STAGE}`,
+    url: `${config.emulatorEndpoint}/_aws/execute-api/${restApiId}/${API_STAGE}`,
+  };
 }
 
 describeLive('WAF against the emulator', () => {
@@ -277,6 +314,48 @@ describeLive('WAF against the emulator', () => {
 
       await change(others, [...others, local]);
       await vi.waitFor(async () => expect((await callShop()).status).toBe(200), WAIT);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should block a request to a stage of a REST API, and keep a sample of it',
+    async () => {
+      const restApi = await createRestApi();
+      onTestFinished(async () => {
+        await restSdkClient().send(new DeleteRestApiCommand({ restApiId: restApi.id }));
+      });
+      const callApi = (orderType: string) =>
+        invokeDeployedApi(`${restApi.url}/order?size=2`, {
+          headers: { 'x-order-type': orderType },
+        });
+      await send('POST', webAclPath('/rules'), {
+        rule: headerRule('block-juice', 'juice', { Block: {} }),
+      });
+      expect((await callApi('juice')).status).toBe(200);
+
+      await send('POST', webAclPath('/resources'), {
+        resources: [{ arn: restApi.stageArn, webAclArn: null }],
+      });
+
+      await vi.waitFor(async () => expect((await callApi('juice')).status).toBe(403), WAIT);
+      expect((await callApi('water')).status).toBe(200);
+      await vi.waitFor(async () => {
+        const { sampledRequests } = await send<{ sampledRequests: SampledRequestDto[] }>(
+          'GET',
+          webAclPath('/sampled-requests'),
+        );
+        expect(sampledRequests).toContainEqual(
+          expect.objectContaining({
+            metricName: 'block-juice',
+            action: 'BLOCK',
+            uri: `/${API_STAGE}/order?size=2`,
+          }),
+        );
+      }, WAIT);
+      const query = new URLSearchParams({ arn: restApi.stageArn });
+      await send('DELETE', webAclPath(`/resources?${query}`));
+      expect((await callApi('juice')).status).toBe(200);
     },
     TEST_TIMEOUT_MS,
   );
