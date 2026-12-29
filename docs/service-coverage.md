@@ -12,16 +12,21 @@ What Playground has built of each service's AWS console, and what is missing. Ch
 | [DynamoDB](service-coverage/dynamodb.md)                  | 43    | 2       | 0       | 0             | 6            |
 | [SNS](service-coverage/sns.md)                            | 38    | 2       | 0       | 0             | 0            |
 | [EventBridge](service-coverage/eventbridge.md)            | 48    | 2       | 0       | 2             | 4            |
+| [Kinesis](service-coverage/kinesis.md)                    | 0     | 0       | 0       | 0             | 0            |
+| [Amazon Data Firehose](service-coverage/firehose.md)      | 0     | 0       | 0       | 0             | 0            |
 | [IAM](service-coverage/iam.md)                            | 51    | 3       | 0       | 4             | 3            |
 | [CloudWatch](service-coverage/cloudwatch.md)              | 71    | 3       | 0       | 2             | 12           |
 | [Lambda](service-coverage/lambda.md)                      | 60    | 1       | 0       | 1             | 5            |
 | [API Gateway](service-coverage/apigateway.md)             | 46    | 2       | 0       | 0             | 1            |
 | [EC2](service-coverage/ec2.md)                            | 188   | 5       | 0       | 11            | 35           |
 | [VPC](service-coverage/vpc.md)                            | 99    | 1       | 0       | 17            | 24           |
+| [Route 53](service-coverage/route53.md)                   | 0     | 0       | 0       | 0             | 0            |
+| [CloudFront](service-coverage/cloudfront.md)              | 0     | 0       | 0       | 0             | 0            |
 | [ECS](service-coverage/ecs.md)                            | 44    | 1       | 0       | 3             | 5            |
 | [ECR](service-coverage/ecr.md)                            | 30    | 0       | 0       | 0             | 2            |
 | [Cognito](service-coverage/cognito.md)                    | 91    | 1       | 0       | 2             | 6            |
 | [Certificate Manager](service-coverage/acm.md)            | 19    | 0       | 0       | 0             | 7            |
+| [WAF](service-coverage/waf.md)                            | 0     | 0       | 0       | 0             | 0            |
 | [KMS](service-coverage/kms.md)                            | 32    | 0       | 0       | 0             | 7            |
 | [Secrets Manager](service-coverage/secretsmanager.md)     | 23    | 4       | 0       | 5             | 4            |
 | [Aurora and RDS](service-coverage/rds.md)                 | 73    | 3       | 0       | 13            | 4            |

@@ -19,16 +19,16 @@ Source of truth in code: `apps/web/src/theme/console-theme.ts` (Cloudscape token
 - Service names ("Amazon S3", "Amazon SQS") are used descriptively, as the console does.
 - Service icons: no official AWS icons (AWS allows them in diagrams, not inside software). Each service has one [Lucide](https://lucide.dev) glyph, copied from the `lucide-static` package into `apps/web/public/service-icons/<service key>.svg` with its `@license` comment kept and `stroke="currentColor"` (and any `fill="currentColor"`) set to the colour of the service's AWS category below. The Lucide license (ISC) sits next to them in `apps/web/public/service-icons/LICENSE`. One file serves every size. Use `ServiceIcon` / `serviceIconUrl` from `src/components`. Each new service adds a file, its `{ name }` entry in `SERVICE_ICONS` (with the source glyph in a comment) and sets `icon` on its definition. Icons are decorative (`alt=""`) next to a visible name. Show icons only where the console does.
 
-  | AWS category                              | Colour    | Services                                                                           |
-  | ----------------------------------------- | --------- | ---------------------------------------------------------------------------------- |
-  | Storage                                   | `#7AA116` | S3                                                                                 |
-  | Application Integration, Management Tools | `#E7157B` | SQS, SNS, EventBridge, Step Functions, CloudWatch, CloudFormation, Systems Manager |
-  | Databases                                 | `#C925D1` | DynamoDB, RDS                                                                      |
-  | Security, Identity and Compliance         | `#DD344C` | IAM, Cognito, Secrets Manager, KMS, Certificate Manager                            |
-  | Compute, Containers                       | `#ED7100` | Lambda, EC2, Lightsail, ECR, ECS                                                   |
-  | Networking and Content Delivery           | `#8C4FFF` | API Gateway, VPC                                                                   |
-  | Artificial Intelligence                   | `#01A88D` | Bedrock, Bedrock AgentCore                                                         |
-  | Front-end Web and Mobile                  | `#DD344C` | Amplify                                                                            |
+  | AWS category                               | Colour    | Services                                                                           |
+  | ------------------------------------------ | --------- | ---------------------------------------------------------------------------------- |
+  | Storage                                    | `#7AA116` | S3                                                                                 |
+  | Application Integration, Management Tools  | `#E7157B` | SQS, SNS, EventBridge, Step Functions, CloudWatch, CloudFormation, Systems Manager |
+  | Databases                                  | `#C925D1` | DynamoDB, RDS                                                                      |
+  | Security, Identity and Compliance          | `#DD344C` | IAM, Cognito, Secrets Manager, KMS, Certificate Manager, WAF                       |
+  | Compute, Containers                        | `#ED7100` | Lambda, EC2, Lightsail, ECR, ECS                                                   |
+  | Networking and Content Delivery, Analytics | `#8C4FFF` | API Gateway, VPC, Route 53, CloudFront, Kinesis, Data Firehose                     |
+  | Artificial Intelligence                    | `#01A88D` | Bedrock, Bedrock AgentCore                                                         |
+  | Front-end Web and Mobile                   | `#DD344C` | Amplify                                                                            |
 
 ## 3. Color
 
@@ -144,7 +144,7 @@ Source of truth in code: `apps/web/src/theme/console-theme.ts` (Cloudscape token
 - **Top bar, left to right:** Playground wordmark (links home) and a divider, Services grid button (50px), search (max 540px, 30px tall), then on the right, separated by short 1px dividers (`#e3e1de`, 32px tall):
   - Emulator connection status ("Connected", "Connecting", "Disconnected").
   - "Help & support" icon button (50px): opens the page's help panel and links to the AWS Emulator and AWS documentation.
-  - Region menu: the region name ("United States (N. Virginia)"), 12px weight 500, `#4c4942`, 12px caret. Its list is read-only: the emulator runs in one Region. On the pages of a global service (IAM) it reads "Global".
+  - Region menu: the region name ("United States (N. Virginia)"), 12px weight 500, `#4c4942`, 12px caret. Its list is read-only: the emulator runs in one Region. On the pages of a global service (IAM, Route 53, CloudFront) it reads "Global".
   - Account menu with the console's two-line label: the account ID in bold on top, the emulator endpoint (`127.0.0.1:9297`) below where the console names the signed-in role. The menu shows the account ID (`0000-0000-0000`), the identity whose keys Playground uses ("IAM user", "Assumed role", "Federated user", or "Signed in as" for the root user), Region and endpoint, with copy buttons.
   - Dropdowns hang from the bar's bottom border, white with a 1px border and 8px bottom corners.
   - Narrow windows, built without a capture: up to 840px only the logo's symbol shows and the items stand closer. Up to 688px, where Cloudscape's panels start to cover the page, the connection status, the endpoint and the Region menu go away too (the account menu names the Region, and a lost connection shows as a warning), and the dropdowns open at the right edge of the window. The bar fits down to 320px.
@@ -179,6 +179,8 @@ Source of truth in code: `apps/web/src/theme/console-theme.ts` (Cloudscape token
 
 - EC2 lists show the selected row's details in a split panel at the bottom of the page, as the console does. The shell owns the panel; a page fills it with `useSplitPanel(panel)` from `apps/web/src/shell/split-panel.tsx`.
 - Call the hook on every render with the current content: `{ header, content }` plus the optional `headerActions`, `headerDescription`, `headerInfo`, `headerBefore` and `ariaLabel`, or `null` for no panel. The panel goes away when the page unmounts. The hook returns `isOpen` and `setOpen`, for pages that open the panel when a row is selected.
+- `position: 'side'` docks the panel at the right side, where the page next to it stays usable: the panels of a web ACL and "Edit record" of Route 53. `size` is the part of the window that it takes at first (0.5 for half; Cloudscape's own default is a third), until the user drags it. `hidesPreferences` leaves out the gear, where the console has none; the panel then stays where the page puts it.
+- A panel whose content has its own address sets `onClose`, which runs when the user closes the panel, and takes the panel out of the address there. Keep such an address in the query of the list page: a new path would mount the page anew, and the list would lose its filter and place.
 - Nothing selected: header "Select a <resource>" and a one-line hint ("Select an instance above to see its details."). Several selected: "<n> instances selected". One selected: header "<id> (<name>)", then the resource's tabs, the same components as its detail page. Tabs without emulator data stay out, as on the detail page.
 
 ### Resource detail

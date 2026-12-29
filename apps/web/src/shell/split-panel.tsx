@@ -1,4 +1,3 @@
-import type { AppLayoutProps } from '@cloudscape-design/components/app-layout';
 import SplitPanel, { type SplitPanelProps } from '@cloudscape-design/components/split-panel';
 import {
   createContext,
@@ -12,9 +11,9 @@ import {
   type ReactNode,
 } from 'react';
 
+import { DEFAULT_SPLIT_PANEL_SHARE, type SplitPanelPosition } from './split-panel-size';
+import type { SplitPanelLayoutProps } from './SplitPanelLayout';
 import { useNarrowScreen } from './use-narrow-screen';
-
-type SplitPanelPosition = AppLayoutProps.SplitPanelPreferences['position'];
 
 /** What a page shows in the shell's split panel, for example the selected row's details. */
 export interface SplitPanelDefinition {
@@ -27,6 +26,12 @@ export interface SplitPanelDefinition {
   ariaLabel?: string;
   /** Where the panel is until the user moves it. The default is the bottom. */
   position?: SplitPanelPosition;
+  /** The part of the window that the panel takes until the user resizes it, 0.5 for half. */
+  size?: number;
+  /** Leaves out the gear that moves the panel. It then stays where the page wants it. */
+  hidesPreferences?: boolean;
+  /** Runs when the user closes the panel, for a page that keeps the open panel in its address. */
+  onClose?: () => void;
 }
 
 const SPLIT_PANEL_I18N_STRINGS: SplitPanelProps.I18nStrings = {
@@ -51,9 +56,36 @@ interface SplitPanelStore {
   unregister: (ownerId: string) => void;
 }
 
+/** How a panel starts, and whether the user can move it from there. */
+interface SplitPanelStart {
+  position: SplitPanelPosition;
+  share: number;
+  isMovable: boolean;
+}
+
+const START_WITHOUT_PANEL: SplitPanelStart = {
+  position: 'bottom',
+  share: DEFAULT_SPLIT_PANEL_SHARE.bottom,
+  isMovable: true,
+};
+
 /** Null without a panel. */
-function positionOf(panel: SplitPanelDefinition | null): SplitPanelPosition | null {
-  return panel && (panel.position ?? 'bottom');
+function startOf(panel: SplitPanelDefinition | null): SplitPanelStart | null {
+  if (!panel) return null;
+  const position = panel.position ?? 'bottom';
+  return {
+    position,
+    share: panel.size ?? DEFAULT_SPLIT_PANEL_SHARE[position],
+    isMovable: !panel.hidesPreferences,
+  };
+}
+
+function isSameStart(first: SplitPanelStart | null, second: SplitPanelStart | null): boolean {
+  return (
+    first?.position === second?.position &&
+    first?.share === second?.share &&
+    first?.isMovable === second?.isMovable
+  );
 }
 
 /**
@@ -63,19 +95,19 @@ function positionOf(panel: SplitPanelDefinition | null): SplitPanelPosition | nu
  * one registered cannot remove the newer panel.
  */
 function createSplitPanelStore(
-  onPositionChange: (position: SplitPanelPosition | null) => void,
+  onStartChange: (start: SplitPanelStart | null) => void,
 ): SplitPanelStore {
   let owner: string | null = null;
   let panel: SplitPanelDefinition | null = null;
   const listeners = new Set<Listener>();
 
   function update(nextOwner: string | null, nextPanel: SplitPanelDefinition | null): void {
-    const oldPosition = positionOf(panel);
+    const oldStart = startOf(panel);
     owner = nextOwner;
     panel = nextPanel;
     listeners.forEach((listener) => listener());
-    const position = positionOf(panel);
-    if (position !== oldPosition) onPositionChange(position);
+    const start = startOf(panel);
+    if (!isSameStart(start, oldStart)) onStartChange(start);
   }
 
   function unregister(ownerId: string): void {
@@ -115,6 +147,7 @@ function ShellSplitPanel({ store }: { store: SplitPanelStore }) {
       headerInfo={panel.headerInfo}
       headerBefore={panel.headerBefore}
       ariaLabel={panel.ariaLabel}
+      hidePreferencesButton={panel.hidesPreferences}
       i18nStrings={SPLIT_PANEL_I18N_STRINGS}
     >
       {panel.content}
@@ -122,40 +155,47 @@ function ShellSplitPanel({ store }: { store: SplitPanelStore }) {
   );
 }
 
-type SplitPanelLayoutProps = Pick<
-  AppLayoutProps,
+type SplitPanelControllerProps = Pick<
+  SplitPanelLayoutProps,
   | 'splitPanel'
   | 'splitPanelOpen'
   | 'onSplitPanelToggle'
+  | 'splitPanelShare'
   | 'splitPanelPreferences'
   | 'onSplitPanelPreferencesChange'
 >;
 
 /**
- * The shell side: provide contextValue around the layout and spread layoutProps on it. Pages
- * without a panel get none. A panel stays where the user moved it, on all pages that start with it
- * in the same position.
+ * The shell side: provide contextValue around the page and spread layoutProps on SplitPanelLayout.
+ * Pages without a panel get none. A panel stays where the user moved it, on all pages that start
+ * with it in the same position.
  */
 export function useSplitPanelController(): {
   contextValue: SplitPanelContextValue;
-  layoutProps: SplitPanelLayoutProps;
+  layoutProps: SplitPanelControllerProps;
 } {
-  const [position, setPosition] = useState<SplitPanelPosition | null>(null);
+  const [start, setStart] = useState<SplitPanelStart | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [chosenPositions, setChosenPositions] = useState<
     Partial<Record<SplitPanelPosition, SplitPanelPosition>>
   >({});
-  const [store] = useState(() => createSplitPanelStore(setPosition));
-  const startPosition = position ?? 'bottom';
+  const [store] = useState(() => createSplitPanelStore(setStart));
+  const { position: startPosition, share, isMovable } = start ?? START_WITHOUT_PANEL;
+  const position = (isMovable && chosenPositions[startPosition]) || startPosition;
   const contextValue = useMemo(() => ({ store, isOpen, setIsOpen }), [store, isOpen]);
 
   // The open state and preferences are passed even without a panel: the layout treats a prop
   // that starts undefined as uncontrolled and would ignore later values
-  const layoutProps: SplitPanelLayoutProps = {
-    splitPanel: position ? <ShellSplitPanel store={store} /> : undefined,
+  const layoutProps: SplitPanelControllerProps = {
+    splitPanel: start ? <ShellSplitPanel store={store} /> : undefined,
     splitPanelOpen: isOpen,
-    onSplitPanelToggle: ({ detail }) => setIsOpen(detail.open),
-    splitPanelPreferences: { position: chosenPositions[startPosition] ?? startPosition },
+    onSplitPanelToggle: ({ detail }) => {
+      setIsOpen(detail.open);
+      if (!detail.open) store.getPanel()?.onClose?.();
+    },
+    // A panel that the user moved starts at its new place with the size that is usual there
+    splitPanelShare: position === startPosition ? share : DEFAULT_SPLIT_PANEL_SHARE[position],
+    splitPanelPreferences: { position },
     onSplitPanelPreferencesChange: ({ detail }) =>
       setChosenPositions((current) => ({ ...current, [startPosition]: detail.position })),
   };

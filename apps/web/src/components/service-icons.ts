@@ -34,6 +34,11 @@ export const SERVICE_ICONS = {
   stepfunctions: { name: 'stepfunctions' }, // route
   ssm: { name: 'ssm' }, // sliders-horizontal
   acm: { name: 'acm' }, // file-badge
+  route53: { name: 'route53' }, // signpost
+  waf: { name: 'waf' }, // brick-wall-shield
+  kinesis: { name: 'kinesis' }, // waves
+  firehose: { name: 'firehose' }, // droplets
+  cloudfront: { name: 'cloudfront' }, // globe
 } as const satisfies Record<string, ServiceIconRef>;
 
 /** URL of the icon file. The SVG scales, so every display size uses the same file. */

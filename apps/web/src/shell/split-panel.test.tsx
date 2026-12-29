@@ -1,11 +1,16 @@
-import AppLayoutToolbar from '@cloudscape-design/components/app-layout-toolbar';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { mockApi, renderApp } from '../test/test-utils';
-import { SplitPanelContext, useSplitPanel, useSplitPanelController } from './split-panel';
+import {
+  SplitPanelContext,
+  type SplitPanelDefinition,
+  useSplitPanel,
+  useSplitPanelController,
+} from './split-panel';
+import { SplitPanelLayout } from './SplitPanelLayout';
 
 function SelectionPage({ name }: { name: string }) {
   const [count, setCount] = useState(0);
@@ -36,7 +41,7 @@ function PageWithoutPanel() {
 function Shell({ pages }: { pages: string[] }) {
   const splitPanel = useSplitPanelController();
   return (
-    <AppLayoutToolbar
+    <SplitPanelLayout
       {...splitPanel.layoutProps}
       navigationHide
       toolsHide
@@ -149,6 +154,130 @@ describe('useSplitPanel', () => {
 
     // Assert
     expect([atStart, afterMove, onReturn]).toEqual(['side', 'bottom', 'bottom']);
+  });
+
+  describe('when the page sets how the panel starts', () => {
+    const PAGE_UP_KEY_CODE = 33;
+    const onPageRender = vi.fn();
+
+    function PanelPage({ panel }: { panel: SplitPanelDefinition }) {
+      const { setOpen } = useSplitPanel(panel);
+      onPageRender();
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>Open it</button>
+          <button onClick={() => setOpen(false)}>Close it from the page</button>
+        </>
+      );
+    }
+
+    function PanelShell({ panel }: { panel?: SplitPanelDefinition }) {
+      const { contextValue, layoutProps } = useSplitPanelController();
+      const { splitPanelPreferences, splitPanelShare, onSplitPanelPreferencesChange } = layoutProps;
+      return (
+        <SplitPanelContext.Provider value={contextValue}>
+          <SplitPanelLayout
+            {...layoutProps}
+            navigationHide
+            toolsHide
+            content={panel && <PanelPage panel={panel} />}
+          />
+          <output>{`${splitPanelPreferences.position} ${splitPanelShare}`}</output>
+          <button
+            onClick={() =>
+              onSplitPanelPreferencesChange?.(
+                new CustomEvent('change', { detail: { position: 'bottom' } }) as never,
+              )
+            }
+          >
+            Move to the bottom
+          </button>
+        </SplitPanelContext.Provider>
+      );
+    }
+
+    const HALF: SplitPanelDefinition = {
+      header: 'Rules',
+      content: 'All rules',
+      position: 'side',
+      size: 0.5,
+    };
+
+    it.each([
+      ['the part that it asks for', HALF, 'side 0.5'],
+      ['a third of the width at the side', { ...HALF, size: undefined }, `side ${1 / 3}`],
+      ['half of the height at the bottom', { header: 'Volumes', content: '' }, 'bottom 0.5'],
+    ])('should give a panel %s', (_case, panel, expected) => {
+      // Act
+      render(<PanelShell panel={panel} />);
+
+      // Assert
+      expect(screen.getByRole('status')).toHaveTextContent(expected);
+    });
+
+    it('should keep a panel without the gear at the side when another one was moved', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const { rerender } = render(<PanelShell panel={HALF} />);
+      await user.click(screen.getByRole('button', { name: 'Move to the bottom' }));
+      expect(screen.getByRole('status')).toHaveTextContent('bottom 0.5');
+
+      // Act
+      rerender(<PanelShell panel={{ ...HALF, hidesPreferences: true }} />);
+
+      // Assert
+      expect(screen.getByRole('status')).toHaveTextContent('side 0.5');
+    });
+
+    it('should not render the page again while the user drags the panel', async () => {
+      // Arrange: at the bottom, because the panel can't grow to the side without a real layout
+      vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(900);
+      const user = userEvent.setup();
+      render(<PanelShell panel={{ header: 'Volumes', content: 'All volumes' }} />);
+      await user.click(screen.getByRole('button', { name: 'Open it' }));
+      const handle = screen.getByRole('slider', { name: 'Resize split panel', hidden: true });
+      const sizeAtStart = handle.getAttribute('aria-valuenow');
+      onPageRender.mockClear();
+
+      // Act
+      fireEvent.keyDown(handle, { keyCode: PAGE_UP_KEY_CODE });
+
+      // Assert
+      expect(handle.getAttribute('aria-valuenow')).not.toBe(sizeAtStart);
+      expect(onPageRender).not.toHaveBeenCalled();
+    });
+
+    it('should tell the page only when the user closes the panel', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const onClose = vi.fn();
+      render(<PanelShell panel={{ ...HALF, onClose }} />);
+      await user.click(screen.getByRole('button', { name: 'Open it' }));
+      await user.click(screen.getByRole('button', { name: 'Close it from the page' }));
+      await user.click(screen.getByRole('button', { name: 'Open it' }));
+      expect(onClose).not.toHaveBeenCalled();
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Close panel', hidden: true }));
+
+      // Assert
+      expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it('should leave out the gear when the page asks for that', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const { rerender } = render(<PanelShell panel={HALF} />);
+      await user.click(screen.getByRole('button', { name: 'Open it' }));
+      const gear = { name: 'Split panel preferences', hidden: true };
+      expect(screen.getByRole('button', gear)).toBeInTheDocument();
+
+      // Act
+      rerender(<PanelShell panel={{ ...HALF, hidesPreferences: true }} />);
+
+      // Assert
+      expect(screen.queryByRole('button', gear)).not.toBeInTheDocument();
+    });
   });
 
   it('should throw a clear error outside the shell', () => {
