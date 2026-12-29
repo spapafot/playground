@@ -149,6 +149,23 @@ describe('updateHealthCheck', () => {
     expect(updateInputs()).toEqual([]);
   });
 
+  it('should refuse a search string that differs only in blanks when somebody else changed it', async () => {
+    // Arrange
+    mockStored({ ...STORED_CONFIG, SearchString: 'down' });
+    const loaded = { name: 'web', settings: { ...STORED, searchString: 'all good' } };
+
+    // Act
+    const update = service.updateHealthCheck(ID, {
+      name: 'web',
+      settings: { ...STORED, searchString: 'all  good' },
+      loaded,
+    });
+
+    // Assert
+    await expect(update).rejects.toThrow(/changed since you opened/);
+    expect(updateInputs()).toEqual([]);
+  });
+
   it('should refuse to change the type', async () => {
     // Arrange
     mockStored();

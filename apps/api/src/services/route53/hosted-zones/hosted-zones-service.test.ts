@@ -246,12 +246,15 @@ describe('updateHostedZone', () => {
     ).toEqual(['New text', 'Inside the VPC']);
   });
 
-  it('should refuse a description that both sides changed', async () => {
+  it.each([
+    ['', 'Mine'],
+    [' and the change of one is a blank', 'What  the page showed'],
+  ])('should refuse a description that both sides changed%s', async (_, description) => {
     // Arrange
     const loaded = { ...OPENED, description: 'What the page showed' };
 
     // Act
-    const update = service.updateHostedZone('Z2', { ...loaded, description: 'Mine', loaded });
+    const update = service.updateHostedZone('Z2', { ...loaded, description, loaded });
 
     // Assert
     await expect(update).rejects.toMatchObject({ name: 'ChangedSinceOpened' });

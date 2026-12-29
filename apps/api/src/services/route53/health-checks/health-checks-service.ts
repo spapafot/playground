@@ -10,6 +10,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { mergeEdit } from '../../shared/merge-edit.js';
 import { withRollback } from '../../shared/with-rollback.js';
+import { assertExactFields } from '../exact-fields.js';
 import { withReason } from '../route53-errors.js';
 import type { TagsService } from '../tags/tags-service.js';
 import { isEmptyChange, toHealthCheckConfig, toSettingsChange } from './health-check-config.js';
@@ -91,22 +92,20 @@ export function createHealthChecksService(getClient: () => Route53Client, tags: 
    */
   async function updateHealthCheck(id: string, edit: HealthCheckEdit): Promise<void> {
     const { id: healthCheckId, name, version, ...current } = await getHealthCheck(id);
-    const next = mergeEdit<HealthCheckSettings>(
-      `The health check ${name ?? healthCheckId}`,
-      { current, edited: edit.settings, loaded: edit.loaded.settings },
-      {
-        units: [
-          ['ipAddress', 'domainName', 'port', 'path'],
-          ['childHealthCheckIds', 'healthThreshold'],
-          'searchString',
-          'failureThreshold',
-          'regions',
-          'alarm',
-          'insufficientDataStatus',
-          'healthCheckSourceId',
-        ],
-      },
-    );
+    const subject = `The health check ${name ?? healthCheckId}`;
+    const settings = { current, edited: edit.settings, loaded: edit.loaded.settings };
+    assertExactFields<HealthCheckSettings>(subject, settings, ['searchString']);
+    const next = mergeEdit<HealthCheckSettings>(subject, settings, {
+      units: [
+        ['ipAddress', 'domainName', 'port', 'path'],
+        ['childHealthCheckIds', 'healthThreshold'],
+        'failureThreshold',
+        'regions',
+        'alarm',
+        'insufficientDataStatus',
+        'healthCheckSourceId',
+      ],
+    });
     const change = toSettingsChange(current, next);
     await withRollback(async (onFailure) => {
       if (edit.name !== edit.loaded.name) {

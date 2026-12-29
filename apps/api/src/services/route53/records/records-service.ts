@@ -14,6 +14,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { changedSinceOpenedError } from '../../shared/loaded-state.js';
 import { mergeEdit } from '../../shared/merge-edit.js';
 import { withReportedRollback } from '../../shared/reported-rollback.js';
+import { assertExactFields } from '../exact-fields.js';
 import { toReadableName } from '../resource-names.js';
 import { withReason } from '../route53-errors.js';
 import {
@@ -190,27 +191,22 @@ export function createRecordsService(getClient: () => Route53Client) {
     { loaded, record }: { loaded: RecordDto; record: RecordInput },
   ): Promise<void> {
     const subject = describeRecord(loaded);
-    const stored = (await readRecordSets(hostedZoneId)).find(
-      (set) => toRecordKey(toRecord(set)) === toRecordKey(loaded),
-    );
+    const recordSets = await readRecordSets(hostedZoneId);
+    const stored = recordSets.find((set) => toRecordKey(toRecord(set)) === toRecordKey(loaded));
     if (!stored) throw changedSinceOpenedError(subject, 'was removed');
     const opened = toInput(loaded);
-    const merged = mergeEdit<RecordInput>(
-      subject,
-      { current: toInput(toRecord(stored)), edited: record, loaded: opened },
-      { units: targetUnits(record, opened) },
-    );
+    const edit = { current: toInput(toRecord(stored)), edited: record, loaded: opened };
+    assertExactFields(subject, edit, ['values']);
+    const merged = mergeEdit<RecordInput>(subject, edit, { units: targetUnits(record, opened) });
     const edited = applyRecordEdit(stored, merged);
     const isSameRecord = toRecordKey(merged) === toRecordKey(loaded);
-    await changeRecords(
-      hostedZoneId,
-      isSameRecord
-        ? [{ Action: 'UPSERT', ResourceRecordSet: edited }]
-        : [
-            { Action: 'DELETE', ResourceRecordSet: stored },
-            { Action: 'CREATE', ResourceRecordSet: edited },
-          ],
-    );
+    const changes: Change[] = isSameRecord
+      ? [{ Action: 'UPSERT', ResourceRecordSet: edited }]
+      : [
+          { Action: 'DELETE', ResourceRecordSet: stored },
+          { Action: 'CREATE', ResourceRecordSet: edited },
+        ];
+    await changeRecords(hostedZoneId, changes);
   }
 
   async function testRecord(hostedZoneId: string, query: TestQuery): Promise<TestAnswerDto> {

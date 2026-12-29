@@ -422,6 +422,36 @@ describe('updateRecord', () => {
     expect(sentChanges()).toEqual([]);
   });
 
+  it.each<[string, string, string]>([
+    ['the user changed only blanks', '"x"', '"a  b"'],
+    ['somebody else changed only blanks', '"a  b"', '"c"'],
+  ])('should refuse when both sides changed a text and %s', async (_, elsewhere, wanted) => {
+    // Arrange
+    const opened: ResourceRecordSet = { ...TEXT, ResourceRecords: [{ Value: '"a b"' }] };
+    storeRecords({ ...opened, ResourceRecords: [{ Value: elsewhere }] });
+
+    // Act
+    const update = service.updateRecord('Z1', editOf(opened, { values: [wanted] }));
+
+    // Assert
+    await expect(update).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(sentChanges()).toEqual([]);
+  });
+
+  it('should save a text whose only change is a blank', async () => {
+    // Arrange
+    const opened: ResourceRecordSet = { ...TEXT, ResourceRecords: [{ Value: '"a b"' }] };
+    storeRecords(opened);
+
+    // Act
+    await service.updateRecord('Z1', editOf(opened, { values: ['"a  b"'] }));
+
+    // Assert
+    expect(sentChanges()[0]?.[0]?.ResourceRecordSet?.ResourceRecords).toEqual([
+      { Value: '"a  b"' },
+    ]);
+  });
+
   it('should refuse when the record was removed elsewhere', async () => {
     // Arrange
     storeRecords(LIGHT);

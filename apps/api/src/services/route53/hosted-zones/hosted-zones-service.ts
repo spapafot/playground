@@ -19,6 +19,7 @@ import { randomUUID } from 'node:crypto';
 import { mergeEdit } from '../../shared/merge-edit.js';
 import type { TagMap } from '../../shared/save-tags.js';
 import { withRollback } from '../../shared/with-rollback.js';
+import { assertExactFields } from '../exact-fields.js';
 import { toHostedZoneId, toReadableName, withoutFinalDot } from '../resource-names.js';
 import type { TagsService } from '../tags/tags-service.js';
 
@@ -197,15 +198,14 @@ export function createHostedZonesService(getClient: () => Route53Client, tags: T
     { loaded, ...edited }: HostedZoneSettings & { loaded: HostedZoneSettings },
   ): Promise<void> {
     const zone = await getHostedZone(id);
-    const { description } = mergeEdit(
-      `The hosted zone ${zone.name}`,
-      {
-        current: { description: zone.description },
-        edited: { description: edited.description },
-        loaded: { description: loaded.description },
-      },
-      { units: ['description'] },
-    );
+    const subject = `The hosted zone ${zone.name}`;
+    const texts = {
+      current: { description: zone.description },
+      edited: { description: edited.description },
+      loaded: { description: loaded.description },
+    };
+    assertExactFields(subject, texts, ['description']);
+    const { description } = mergeEdit(subject, texts);
     const addedVpcs = (edited.vpcs ?? []).filter(
       (vpc) => !isIn(loaded.vpcs ?? [], vpc) && !isIn(zone.vpcs, vpc),
     );
