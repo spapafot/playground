@@ -1,6 +1,6 @@
 import type { ServiceRoleChoice } from '../../../components/service-role';
 import { EMPTY_VALUE } from '../../../config';
-import { resourceNameFromArn } from '../eventbridge-format';
+import { resourceNameFromArn } from '../../resource-pages';
 
 /** The role as a review step names it. */
 export function formatRoleChoice(role: ServiceRoleChoice): string {

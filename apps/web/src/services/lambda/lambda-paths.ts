@@ -254,8 +254,6 @@ export const externalPaths = {
   logGroup: (logGroupName: string) => `/cloudwatch/log-groups/${encodeURIComponent(logGroupName)}`,
   logStream: (logGroupName: string, logStreamName: string) =>
     `/cloudwatch/log-groups/${encodeURIComponent(logGroupName)}/streams/${encodeURIComponent(logStreamName)}`,
-  sqsQueue: (queueName: string) => `/sqs/queues/${encodeURIComponent(queueName)}`,
-  snsTopic: (topicArn: string) => `/sns/topics/${encodeURIComponent(topicArn)}`,
   eventBridgeRule: (eventBusName: string, ruleName: string) =>
     `/eventbridge/rules/${encodeURIComponent(eventBusName)}/${encodeURIComponent(ruleName)}`,
   /** WebSocket APIs have no page of their own. */
@@ -268,12 +266,6 @@ export const externalPaths = {
   /** The user pool page that sets Lambda triggers. */
   userPoolExtensions: (userPoolId: string) =>
     `/cognito/user-pools/${encodeURIComponent(userPoolId)}/authentication/extensions`,
-  eventBus: (eventBusName: string) =>
-    `/eventbridge/event-buses/${encodeURIComponent(eventBusName)}`,
-  s3Bucket: (bucketName: string) => `/s3/buckets/${encodeURIComponent(bucketName)}`,
-  dynamodbTable: (tableName: string) => `/dynamodb/tables/${encodeURIComponent(tableName)}`,
   rdsDatabase: (kind: 'instance' | 'cluster', identifier: string) =>
     `/rds/databases/${kind}s/${encodeURIComponent(identifier)}`,
-  /** Another Lambda function, as a destination or a trigger shows it. */
-  lambdaFunction: (functionName: string) => functionPath(functionName),
 };

@@ -1,5 +1,5 @@
 import { SERVICE_ICONS, type ServiceIconRef } from '../../components/service-icons';
-import { externalPaths } from './lambda-paths';
+import { resourceHref } from '../resource-pages';
 
 /** How Lambda's pages show a resource of another service: its icon, name and page. */
 export interface ResourceReference {
@@ -19,7 +19,7 @@ function afterFirst(text: string, separator: string): string {
   return index < 0 ? text : text.slice(index + separator.length);
 }
 
-type Describe = (resource: string, arn: string) => ResourceReference;
+type Describe = (resource: string) => Omit<ResourceReference, 'href'>;
 
 /** By the service in the ARN; the resource is everything after the account. */
 const DESCRIBERS = new Map<string, Describe>([
@@ -29,16 +29,14 @@ const DESCRIBERS = new Map<string, Describe>([
       serviceName: 'SQS',
       name,
       icon: SERVICE_ICONS.sqs,
-      href: externalPaths.sqsQueue(name),
     }),
   ],
   [
     'sns',
-    (name, arn) => ({
+    (name) => ({
       serviceName: 'SNS',
       name,
       icon: SERVICE_ICONS.sns,
-      href: externalPaths.snsTopic(arn),
     }),
   ],
   [
@@ -50,7 +48,6 @@ const DESCRIBERS = new Map<string, Describe>([
         serviceName: 'Lambda',
         name,
         icon: SERVICE_ICONS.lambda,
-        href: externalPaths.lambdaFunction(name.split(':')[0] ?? name),
       };
     },
   ],
@@ -62,7 +59,6 @@ const DESCRIBERS = new Map<string, Describe>([
         serviceName: 'EventBridge',
         name,
         icon: SERVICE_ICONS.eventbridge,
-        href: resource.startsWith('event-bus/') ? externalPaths.eventBus(name) : null,
       };
     },
   ],
@@ -72,7 +68,6 @@ const DESCRIBERS = new Map<string, Describe>([
       serviceName: 'S3',
       name,
       icon: SERVICE_ICONS.s3,
-      href: externalPaths.s3Bucket(name),
     }),
   ],
   [
@@ -84,7 +79,6 @@ const DESCRIBERS = new Map<string, Describe>([
         serviceName: 'DynamoDB',
         name,
         icon: SERVICE_ICONS.dynamodb,
-        href: externalPaths.dynamodbTable(name),
       };
     },
   ],
@@ -95,7 +89,6 @@ const DESCRIBERS = new Map<string, Describe>([
       serviceName: 'AWS IoT',
       name: afterFirst(resource, '/'),
       icon: null,
-      href: null,
     }),
   ],
   [
@@ -104,7 +97,6 @@ const DESCRIBERS = new Map<string, Describe>([
       serviceName: 'Kinesis',
       name: afterFirst(resource, '/'),
       icon: null,
-      href: null,
     }),
   ],
   [
@@ -114,7 +106,6 @@ const DESCRIBERS = new Map<string, Describe>([
       serviceName: 'MSK',
       name: resource.split('/')[1] ?? resource,
       icon: null,
-      href: null,
     }),
   ],
   [
@@ -124,7 +115,6 @@ const DESCRIBERS = new Map<string, Describe>([
       serviceName: 'MQ',
       name: resource.split(':')[1] ?? resource,
       icon: null,
-      href: null,
     }),
   ],
 ]);
@@ -133,7 +123,9 @@ const DESCRIBERS = new Map<string, Describe>([
 export function describeResource(arn: string): ResourceReference | null {
   const parts = arn.split(':');
   const describe = DESCRIBERS.get(parts[ARN_SERVICE_INDEX] ?? '');
-  return describe ? describe(parts.slice(ARN_RESOURCE_INDEX).join(':'), arn) : null;
+  if (!describe) return null;
+  const resource = parts.slice(ARN_RESOURCE_INDEX).join(':');
+  return { ...describe(resource), href: resourceHref(arn) };
 }
 
 export function resourceName(arn: string): string {
