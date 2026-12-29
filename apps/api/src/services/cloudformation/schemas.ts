@@ -105,7 +105,7 @@ export const updateStackSchema = z.object({
   ...settingsShape,
   retainExceptOnCreate: z.boolean(),
   stackPolicy: stackPolicySchema,
-  loaded: loadedSchema,
+  loaded: loadedSchema.extend({ stackPolicy: z.string().nullable().optional() }),
 });
 
 export const deleteStackSchema = z

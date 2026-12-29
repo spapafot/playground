@@ -4,6 +4,7 @@ import {
   DeleteStackCommand,
   DescribeEventsCommand,
   DescribeStacksCommand,
+  GetStackPolicyCommand,
   ListStackResourcesCommand,
   ListStacksCommand,
   type Stack,
@@ -198,6 +199,31 @@ describe('events and resources', () => {
     });
   });
 
+  it('should sort the events by time, with the start of an operation as its oldest', async () => {
+    const event = (EventId: string, Timestamp: Date, ResourceStatusReason?: string) => ({
+      EventId,
+      Timestamp,
+      ResourceStatusReason,
+    });
+    cloudFormation.on(DescribeEventsCommand).resolves({
+      OperationEvents: [
+        event('stack-complete', LATER),
+        event('stack-started', CREATED, 'User Initiated'),
+        event('queue-complete', UPDATED),
+        event('queue-started', CREATED),
+      ],
+    });
+
+    const { events } = await service.listEvents(STACK_ID);
+
+    expect(events.map(({ id }) => id)).toEqual([
+      'stack-complete',
+      'queue-complete',
+      'queue-started',
+      'stack-started',
+    ]);
+  });
+
   it('should stop at the newest events and say that there are older ones', async () => {
     const OperationEvents = Array.from({ length: EVENTS_PER_PAGE }, (_event, index) => ({
       EventId: `event-${index}`,
@@ -313,6 +339,27 @@ describe('updateStack', () => {
       name: 'ChangedSinceOpened',
     });
     expect(cloudFormation.commandCalls(UpdateStackCommand)).toHaveLength(0);
+  });
+
+  it('should refuse to replace a stack policy that was changed since the page read it', async () => {
+    const stackPolicy = '{"Statement":[]}';
+    const otherPolicy = '{"Statement":[{"Effect":"Deny","Action":"Update:*","Resource":"*"}]}';
+    cloudFormation.on(GetStackPolicyCommand).resolves({ StackPolicyBody: otherPolicy });
+    const change = { ...input, stackPolicy };
+
+    await expect(
+      service.updateStack(STACK_ID, { ...change, loaded: { ...LOADED, stackPolicy: null } }),
+    ).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(cloudFormation.commandCalls(UpdateStackCommand)).toHaveLength(0);
+
+    cloudFormation.on(UpdateStackCommand).resolves({ StackId: STACK_ID });
+    await service.updateStack(STACK_ID, {
+      ...change,
+      loaded: { ...LOADED, stackPolicy: otherPolicy },
+    });
+    expect(cloudFormation.commandCalls(UpdateStackCommand)[0]?.args[0].input).toMatchObject({
+      StackPolicyBody: stackPolicy,
+    });
   });
 
   it('should take a repeated request as the one that started the update', async () => {

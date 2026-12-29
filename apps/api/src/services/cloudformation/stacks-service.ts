@@ -17,7 +17,7 @@ import {
   UpdateStackCommand,
   UpdateTerminationProtectionCommand,
 } from '@aws-sdk/client-cloudformation';
-import { assertLoadedState } from '../shared/loaded-state.js';
+import { assertLoadedPolicy, assertLoadedState } from '../shared/loaded-state.js';
 import {
   isRepeatedRequestError,
   stackNotFoundError,
@@ -39,6 +39,8 @@ import { type TemplateInput, toAwsTemplate } from './template-source.js';
 const DELETE_COMPLETE = 'DELETE_COMPLETE';
 /** Enough for some hundred resources. The newest events come first. */
 const MAX_EVENTS = 2000;
+/** The reason of the event that begins an operation. */
+const OPERATION_START_REASON = 'User Initiated';
 
 export interface ParameterInput {
   key: string;
@@ -82,7 +84,8 @@ export interface LoadedStackState {
 export interface UpdateStackInput extends StackSettings {
   retainExceptOnCreate: boolean;
   stackPolicy?: string | undefined;
-  loaded: LoadedStackState;
+  /** With the policy that the page showed, when the update brings another one. */
+  loaded: LoadedStackState & { stackPolicy?: string | null | undefined };
 }
 
 export interface DeleteStackInput {
@@ -131,9 +134,26 @@ export function toAwsSettings(settings: StackSettings) {
   };
 }
 
+/**
+ * The emulator answers the events of the stack itself before those of its resources. Many events
+ * have the same time, and of these the one that began the operation is the oldest.
+ */
+function sortNewestFirst(events: readonly StackEventDto[]): StackEventDto[] {
+  const isStart = ({ statusReason }: StackEventDto) => statusReason === OPERATION_START_REASON;
+  return [...events].sort(
+    (first, second) =>
+      (second.timestamp ?? '').localeCompare(first.timestamp ?? '') ||
+      Number(isStart(first)) - Number(isStart(second)),
+  );
+}
+
 export function assertLoadedStack(stack: Stack, loaded: LoadedStackState): void {
   const { name, status, updatedTime } = toStack(stack);
-  assertLoadedState(`The stack ${name}`, loaded, { status, updatedTime });
+  assertLoadedState(
+    `The stack ${name}`,
+    { status: loaded.status, updatedTime: loaded.updatedTime },
+    { status, updatedTime },
+  );
 }
 
 export function createStacksService(getClient: () => CloudFormationClient) {
@@ -181,10 +201,10 @@ export function createStacksService(getClient: () => CloudFormationClient) {
         events.push(...(page.OperationEvents ?? []).map(toStackEvent));
         if (events.length >= MAX_EVENTS) {
           const hasOlderEvents = events.length > MAX_EVENTS || page.NextToken !== undefined;
-          return { events: events.slice(0, MAX_EVENTS), hasOlderEvents };
+          return { events: sortNewestFirst(events.slice(0, MAX_EVENTS)), hasOlderEvents };
         }
       }
-      return { events, hasOlderEvents: false };
+      return { events: sortNewestFirst(events), hasOlderEvents: false };
     });
   }
 
@@ -222,6 +242,14 @@ export function createStacksService(getClient: () => CloudFormationClient) {
     input: UpdateStackInput,
   ): Promise<StartedOperationDto> {
     assertLoadedStack(await describeStack(stackId), input.loaded);
+    if (input.stackPolicy !== undefined) {
+      // A new policy does not change the time of the last update
+      assertLoadedPolicy(
+        'The stack policy',
+        input.loaded.stackPolicy,
+        await getStackPolicy(stackId),
+      );
+    }
     try {
       await withMissingStack(() =>
         getClient().send(
