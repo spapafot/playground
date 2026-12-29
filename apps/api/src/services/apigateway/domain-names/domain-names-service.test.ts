@@ -629,6 +629,20 @@ describe('domain names', () => {
       ],
     });
   });
+
+  it('should ask for certificates of every key type', async () => {
+    // Arrange
+    acmMock.on(ListCertificatesCommand).resolves({});
+
+    // Act
+    await routes.request('/domain-names/certificates');
+
+    // Assert
+    const [call] = acmMock.commandCalls(ListCertificatesCommand);
+    expect(call?.args[0].input.Includes?.keyTypes).toEqual(
+      expect.arrayContaining(['RSA_2048', 'RSA_4096', 'EC_prime256v1', 'EC_secp384r1']),
+    );
+  });
 });
 
 describe('API mappings', () => {

@@ -1,4 +1,8 @@
-import { type CertificateStatus, paginateListCertificates } from '@aws-sdk/client-acm';
+import {
+  type CertificateStatus,
+  KeyAlgorithm,
+  paginateListCertificates,
+} from '@aws-sdk/client-acm';
 import {
   BadRequestException,
   CreateDomainNameCommand as CreateRestDomainNameCommand,
@@ -428,7 +432,11 @@ export function createDomainNamesService(
     const certificates: CertificateOption[] = [];
     const pages = paginateListCertificates(
       { client: context.acm() },
-      { CertificateStatuses: CERTIFICATE_STATUSES },
+      {
+        CertificateStatuses: CERTIFICATE_STATUSES,
+        // Without this filter ACM lists only RSA keys of 1024 and 2048 bits
+        Includes: { keyTypes: Object.values(KeyAlgorithm) },
+      },
     );
     for await (const page of pages) {
       for (const certificate of page.CertificateSummaryList ?? []) {

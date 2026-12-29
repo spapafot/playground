@@ -119,7 +119,7 @@ The API is mounted at `/api/acm`. It takes the certificate ID and makes the ARN 
 - **Reserved names without a hosted zone** fail after about 3 seconds with `ADDITIONAL_VERIFICATION_REQUIRED`. Only the first such name shows "Failed" in the table; the others stay at "Pending validation".
 - **Without the records** a request stays pending for 72 hours and then times out.
 - **Export** works for an issued certificate that was requested with it.
-- **ListCertificates** returns only RSA 1024 and 2048 without a filter for the key types, and orders by ARN. Playground asks for every key type and puts the newest first.
+- **ListCertificates** returns only RSA 1024 and 2048 without a filter for the key types, and orders by ARN. Playground asks for every key type and puts the newest first. The certificate fields of the other services ask for every key type too.
 - **Key algorithms** read "RSA-2048" and "EC-prime256v1" in answers, but "RSA_2048" and "EC_prime256v1" in requests.
 - **In use:** load balancers and custom domain names of API Gateway count. After such a resource is deleted, the certificate stays in use for about 3 seconds. The refusal of a delete does not name the resource, so the dialog reads it from the certificate.
 - **A missing certificate** answers `ResourceNotFoundException`, also for an ID that is not well formed.
