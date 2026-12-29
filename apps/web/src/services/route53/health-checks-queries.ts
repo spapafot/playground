@@ -15,7 +15,7 @@ import {
   type HealthCheckSwitches,
   type NewHealthCheckSource,
 } from './health-checks-api';
-import { route53Keys } from './route53-queries';
+import { route53Keys, useHealthChecks } from './route53-queries';
 import type {
   CreateHealthCheckInput,
   HealthCheck,
@@ -50,6 +50,11 @@ export function useHealthCheck(id: string): UseQueryResult<HealthCheck, ApiError
     queryFn: () => healthChecksApi.getHealthCheck(id),
     enabled: id !== '',
   });
+}
+
+/** The list as it is now, for the page that shows the statuses next to it. */
+export function usePolledHealthChecks(): UseQueryResult<HealthCheck[], ApiError> {
+  return useHealthChecks(STATUS_POLL_MS);
 }
 
 export function useHealthStatuses(): UseQueryResult<HealthStatus[], ApiError> {
@@ -89,7 +94,8 @@ export function useCreateHealthCheck(): UseMutationResult<
   const queryClient = useQueryClient();
   return useMutation<HealthCheck, ApiError, CreateHealthCheckInput>({
     mutationFn: healthChecksApi.createHealthCheck,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: route53Keys.healthChecks }),
+    // Also after a failure: a health check that couldn't be taken back is there
+    onSettled: () => queryClient.invalidateQueries({ queryKey: route53Keys.healthChecks }),
   });
 }
 

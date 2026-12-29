@@ -21,9 +21,12 @@ import { matchCountText } from '../../../utils/match-count';
 import type { AlarmSummary } from '../../cloudwatch/alarms/alarms-types';
 import { useAlarms } from '../../cloudwatch/alarms/alarms-queries';
 import { cloudwatchPaths } from '../../cloudwatch/cloudwatch-paths';
-import { useHealthCheckSources, useHealthStatuses } from '../health-checks-queries';
+import {
+  useHealthCheckSources,
+  useHealthStatuses,
+  usePolledHealthChecks,
+} from '../health-checks-queries';
 import { route53Paths } from '../route53-paths';
-import { useHealthChecks } from '../route53-queries';
 import type { HealthCheck, HealthStatus } from '../route53-types';
 import { alarmsOf } from './health-check-alarms';
 import { healthCheckDetails, healthCheckName, resourceLabel } from './health-check-format';
@@ -136,7 +139,7 @@ function useRows(checks: readonly HealthCheck[] | undefined): HealthCheckRow[] {
 
 export function HealthChecksTable() {
   const navigate = useNavigate();
-  const { data: checks, error, isPending, isFetching, refetch } = useHealthChecks();
+  const { data: checks, error, isPending, isFetching, refetch } = usePolledHealthChecks();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   // The refreshed list drops a deleted health check before its dialog closes
   const [dialog, setDialog] = useState<{

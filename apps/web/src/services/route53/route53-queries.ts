@@ -105,7 +105,8 @@ export function useCreateHostedZone(): UseMutationResult<
   const queryClient = useQueryClient();
   return useMutation<HostedZoneDetail, ApiError, CreateHostedZoneInput>({
     mutationFn: route53Api.createHostedZone,
-    onSuccess: () => invalidateZones(queryClient),
+    // Also after a failure: a hosted zone that couldn't be taken back is there
+    onSettled: () => invalidateZones(queryClient),
   });
 }
 
@@ -180,7 +181,8 @@ export function useCreateRecords(
   const queryClient = useQueryClient();
   return useMutation<{ recordCount: number }, ApiError, NewRecord[]>({
     mutationFn: (records) => route53Api.createRecords(zoneId, records),
-    onSuccess: () => invalidateZones(queryClient),
+    // Also after a failure: records that couldn't be taken back are there
+    onSettled: () => invalidateZones(queryClient),
   });
 }
 
@@ -239,10 +241,13 @@ export function useAliasTargets(
   });
 }
 
-export function useHealthChecks(): UseQueryResult<HealthCheck[], ApiError> {
+export function useHealthChecks(
+  refetchInterval: number | false = false,
+): UseQueryResult<HealthCheck[], ApiError> {
   return useQuery<HealthCheck[], ApiError>({
     queryKey: route53Keys.healthChecks,
     queryFn: route53Api.listHealthChecks,
+    refetchInterval,
   });
 }
 

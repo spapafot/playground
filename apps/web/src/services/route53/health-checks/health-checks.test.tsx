@@ -55,6 +55,27 @@ describe('HealthChecksPage', () => {
     expect(within(alarm).getByText('Unknown')).toBeInTheDocument();
   });
 
+  it('should show a health check that somebody else created meanwhile', async () => {
+    // Arrange
+    let reads = 0;
+    mockApi({
+      ...healthCheckRoutes({ checks: [] }),
+      [LIST_URL]: () => {
+        reads += 1;
+        return { body: { healthChecks: reads === 1 ? [] : [healthCheck()] } };
+      },
+    });
+
+    // Act
+    renderApp(LIST_PATH);
+
+    // Assert
+    expect(await screen.findByText('No health checks')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('row', { name: new RegExp(CHECK_ID) }, { timeout: 12_000 }),
+    ).toBeInTheDocument();
+  }, 20_000);
+
   it('should offer to create the first health check', async () => {
     mockApi(healthCheckRoutes({ checks: [] }));
 
