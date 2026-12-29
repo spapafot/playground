@@ -1,0 +1,41 @@
+/* The states next to the details of the chosen one, as high as in the console. */
+.sfn-steps {
+  height: 500px;
+  overflow: hidden;
+  border: 1px solid var(--playground-color-border);
+  background: var(--playground-color-background-surface);
+}
+
+.sfn-timeline {
+  position: relative;
+  min-width: 80px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--playground-color-border);
+}
+
+.sfn-timeline__bar {
+  position: absolute;
+  inset-block: 0;
+  /* A state that took no time stays visible */
+  min-width: 3px;
+  max-width: 100%;
+  border-radius: 4px;
+  background: var(--playground-color-accent);
+}
+
+.sfn-events {
+  container-type: inline-size;
+}
+
+/* The details of an open event span the table, but must not widen the column that holds them. */
+.sfn-event-details {
+  position: relative;
+  z-index: 1;
+  width: 0;
+}
+
+.sfn-event-details > * {
+  box-sizing: border-box;
+  width: calc(100cqw - 44px);
+}

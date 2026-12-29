@@ -4,6 +4,7 @@ import { resourceHref, resourceNameFromArn } from './resource-pages';
 
 const PREFIX = 'arn:aws:events:us-east-1:000000000000';
 const LOAD_BALANCER_PREFIX = 'arn:aws:elasticloadbalancing:us-east-1:000000000000:loadbalancer';
+const STATES_PREFIX = 'arn:aws:states:us-east-1:000000000000';
 
 describe('resourceNameFromArn', () => {
   it('should read the name of an API destination and a connection before their ID', () => {
@@ -61,6 +62,12 @@ describe('resourceHref', () => {
       '/ssm/parameters/%2Fapp%2Fprod%2Furl/overview',
     ],
     ['arn:aws:ssm:us-east-1:000000000000:parameter/api.key', '/ssm/parameters/api.key/overview'],
+    [`${STATES_PREFIX}:stateMachine:orders`, '/stepfunctions/state-machines/orders'],
+    [`${STATES_PREFIX}:stateMachine:orders:live`, '/stepfunctions/state-machines/orders'],
+    [
+      `${STATES_PREFIX}:execution:orders:order-17`,
+      '/stepfunctions/state-machines/orders/executions/order-17',
+    ],
   ])('should lead %s to its page', (arn, href) => {
     expect(resourceHref(arn)).toBe(href);
   });
@@ -72,6 +79,9 @@ describe('resourceHref', () => {
     'arn:aws:elasticloadbalancing:us-east-1:000000000000:targetgroup/web/4b5a6978',
     'arn:aws:apigateway:us-east-1::/restapis/4b5a6978',
     'arn:aws:ssm:us-east-1:000000000000:document/orders',
+    `${STATES_PREFIX}:activity:approve`,
+    `${STATES_PREFIX}:express:orders:order-17:4b5a6978`,
+    `${STATES_PREFIX}:mapRun:orders/Each:4b5a6978`,
     'not an arn',
   ])('should have no page for %s', (arn) => {
     expect(resourceHref(arn)).toBeNull();

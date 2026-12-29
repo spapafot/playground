@@ -88,6 +88,13 @@ const STATUS_BY_ERROR_NAME = new Map<string, ApiError['status']>([
   ['WAFAssociatedItemException', 409],
   ['WAFNonexistentItemException', 404],
   ['WAFUnavailableEntityException', 404],
+  // Step Functions answers 400 for these
+  ['StateMachineDoesNotExist', 404],
+  ['ExecutionDoesNotExist', 404],
+  ['StateMachineAlreadyExists', 409],
+  ['StateMachineDeleting', 409],
+  ['ExecutionAlreadyExists', 409],
+  ['ExecutionNotRedrivable', 409],
 ]);
 
 // RDS faults that collide with the resource's current state (InvalidDBInstanceStateFault,
