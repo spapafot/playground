@@ -43,6 +43,7 @@ const SERVICES = [
   'amplify',
   'bedrock',
   'agentcore',
+  'cloudformation',
 ];
 
 function splitRow(line) {
