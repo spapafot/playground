@@ -72,7 +72,7 @@ describe('saves of a rule group', () => {
   it('should add a rule and send everything else as it was', async () => {
     const { status } = await send('POST', `${PATH}/rules`, { rule: newRule });
 
-    expect(status).toBe(201);
+    expect(status).toBe(204);
     expect(sent()).toEqual([expectedInput({ Rules: [rule, { ...newRule, Priority: 1 }] })]);
   });
 
@@ -106,7 +106,7 @@ describe('saves of a rule group', () => {
     const { status } = await send('POST', `${PATH}/rules`, { rule: newRule });
 
     // Assert
-    expect(status).toBe(201);
+    expect(status).toBe(204);
     expect(sent()[1]).toEqual(
       expectedInput({ LockToken: 'token-2', Rules: [{ ...newRule, Priority: 0 }] }),
     );
@@ -147,7 +147,7 @@ describe('a rule with new addresses', () => {
   it('should create an IP set and use it in the rule', async () => {
     const { status } = await send('POST', `${PATH}/rules`, body);
 
-    expect(status).toBe(201);
+    expect(status).toBe(204);
     expect(sent()[0]?.Rules?.[1]?.Statement).toEqual({ IPSetReferenceStatement: { ARN } });
     expect(wafMock.commandCalls(DeleteIPSetCommand)).toHaveLength(0);
   });

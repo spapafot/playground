@@ -34,7 +34,7 @@ export function createRuleRoutes(service: RulesService): Hono {
       validate('json', addRuleSchema),
       async (context) => {
         await service.addRule(context.req.valid('param'), context.req.valid('json'));
-        return context.body(null, 201);
+        return context.body(null, 204);
       },
     )
     .put(

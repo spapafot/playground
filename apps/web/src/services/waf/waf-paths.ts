@@ -1,5 +1,114 @@
+import type { Scope, WafKey } from './waf-types';
+
 export const WAF_BASE_PATH = '/waf';
 
+const SEGMENT_OF_SCOPE: Readonly<Record<Scope, string>> = {
+  REGIONAL: 'regional',
+  CLOUDFRONT: 'global',
+};
+
+/** "regional/<name>/<id>", as the ARN of the resource ends. Names and IDs have no slashes. */
+export function wafKeyText({ scope, name, id }: WafKey): string {
+  return `${SEGMENT_OF_SCOPE[scope]}/${name}/${id}`;
+}
+
+function scopeOfSegment(segment: string | undefined): Scope | null {
+  if (segment === SEGMENT_OF_SCOPE.REGIONAL) return 'REGIONAL';
+  return segment === SEGMENT_OF_SCOPE.CLOUDFRONT ? 'CLOUDFRONT' : null;
+}
+
+/** Null for a text that names no resource. */
+export function parseWafKey(text: string | null): WafKey | null {
+  const [segment, name, id, ...rest] = text?.split('/') ?? [];
+  const scope = scopeOfSegment(segment);
+  return scope && name && id && rest.length === 0 ? { scope, name, id } : null;
+}
+
+/** The key in the path of a page about one resource. */
+export function wafKeyFromParams(params: Readonly<Record<string, string | undefined>>): WafKey {
+  const { scope, name = '', id = '' } = params;
+  return { scope: scopeOfSegment(scope) ?? 'REGIONAL', name, id };
+}
+
+export const WAF_KEY_PATTERN = ':scope/:name/:id';
+
+/** The panels of a web ACL on the list page. The start panel has no name in the address. */
+export type WebAclPanelId =
+  'details' | 'resources' | 'add-resources' | 'response-bodies' | 'response-body' | RulePanelId;
+
+/** The panels about rules, which web ACLs and rule groups share. */
+export type RulePanelId =
+  | 'rules'
+  | 'rule'
+  | 'add-rule'
+  | 'add-custom-rule'
+  | 'add-ip-rule'
+  | 'add-geo-rule'
+  | 'add-rate-rule'
+  | 'build-rule'
+  | 'add-managed-group'
+  | 'managed-group'
+  | 'add-own-group';
+
+export interface PanelAddress {
+  /** The web ACL or rule group. */
+  key: WafKey;
+  /** Undefined for the start panel. */
+  panel?: string;
+  /** What the panel is about, such as the name of a rule. */
+  item?: string;
+}
+
+const WEB_ACL_PARAM = 'webAcl';
+const RULE_GROUP_PARAM = 'ruleGroup';
+export type PanelResourceParam = typeof WEB_ACL_PARAM | typeof RULE_GROUP_PARAM;
+
+export function toPanelQuery(param: PanelResourceParam, address: PanelAddress): URLSearchParams {
+  const { key, panel, item } = address;
+  return new URLSearchParams({
+    [param]: wafKeyText(key),
+    ...(panel && { panel }),
+    ...(item && { item }),
+  });
+}
+
+/** Null when no panel is open. */
+export function readPanelQuery(
+  param: PanelResourceParam,
+  query: URLSearchParams,
+): PanelAddress | null {
+  const key = parseWafKey(query.get(param));
+  if (!key) return null;
+  return { key, panel: query.get('panel') ?? undefined, item: query.get('item') ?? undefined };
+}
+
+export const SAMPLED_REQUESTS_PARAM = 'sampledRequests';
+
+const WEB_ACLS = `${WAF_BASE_PATH}/web-acls`;
+const RULE_GROUPS = `${WAF_BASE_PATH}/rule-groups`;
+const IP_SETS = `${WAF_BASE_PATH}/ip-sets`;
+const REGEX_PATTERN_SETS = `${WAF_BASE_PATH}/regex-pattern-sets`;
+
 export const wafPaths = {
-  webAcls: `${WAF_BASE_PATH}/web-acls`,
+  webAcls: WEB_ACLS,
+  createWebAcl: `${WEB_ACLS}/create`,
+  /** The list with a panel of the web ACL open. */
+  webAcl: (key: WafKey, panel?: WebAclPanelId, item?: string) =>
+    `${WEB_ACLS}?${toPanelQuery(WEB_ACL_PARAM, { key, panel, item })}`,
+  dashboard: (key: WafKey) => `${WEB_ACLS}/${wafKeyText(key)}/dashboard`,
+  /** The dashboard with its panel of sampled requests open. */
+  sampledRequests: (key: WafKey) =>
+    `${WEB_ACLS}/${wafKeyText(key)}/dashboard?${SAMPLED_REQUESTS_PARAM}=open`,
+  logging: (key: WafKey) => `${WEB_ACLS}/${wafKeyText(key)}/logging`,
+  ruleGroups: RULE_GROUPS,
+  ruleGroup: (key: WafKey, panel?: string, item?: string) =>
+    `${RULE_GROUPS}?${toPanelQuery(RULE_GROUP_PARAM, { key, panel, item })}`,
+  ipSets: IP_SETS,
+  createIpSet: `${IP_SETS}/create`,
+  ipSet: (key: WafKey) => `${IP_SETS}/${wafKeyText(key)}`,
+  editIpSet: (key: WafKey) => `${IP_SETS}/${wafKeyText(key)}/edit`,
+  regexPatternSets: REGEX_PATTERN_SETS,
+  createRegexPatternSet: `${REGEX_PATTERN_SETS}/create`,
+  regexPatternSet: (key: WafKey) => `${REGEX_PATTERN_SETS}/${wafKeyText(key)}`,
+  editRegexPatternSet: (key: WafKey) => `${REGEX_PATTERN_SETS}/${wafKeyText(key)}/edit`,
 };
