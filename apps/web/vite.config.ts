@@ -25,6 +25,8 @@ const PREBUNDLED_CLOUDSCAPE_COMPONENTS = [
   'property-filter',
   'tiles',
   'expandable-section',
+  'drawer',
+  'divider',
   'key-value-pairs',
   'wizard',
   'toggle',
