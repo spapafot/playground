@@ -86,6 +86,13 @@ async function walk({ page, log, openPage, screenshot, expectText, chooseOption 
     if (!ran) throw new Error(`The alarm did not run its ${service} action.`);
   }
 
+  log('EC2 Dashboard');
+  // Right after the stop: the metric ends with the instance, and the alarm soon leaves ALARM
+  await openPage('/ec2/dashboard');
+  await page.getByRole('heading', { name: 'Instance alarms' }).waitFor();
+  await page.getByRole('link', { name: instanceId }).waitFor();
+  await screenshot('ec2-dashboard');
+
   log('Status and alarms tab');
   await openPage(`/ec2/instances/${instanceId}`);
   await page.getByRole('tab', { name: 'Status and alarms' }).click();
@@ -117,12 +124,6 @@ async function walk({ page, log, openPage, screenshot, expectText, chooseOption 
   await page.getByRole('link', { name: names.dashboard }).click();
   await expectText(`CPU utilization (%) - ${instanceId}`);
   await screenshot('dashboard-with-graphs');
-
-  log('EC2 Dashboard');
-  await openPage('/ec2/dashboard');
-  await page.getByRole('heading', { name: 'Instance alarms' }).waitFor();
-  await page.getByRole('link', { name: instanceId }).waitFor();
-  await screenshot('ec2-dashboard');
 }
 
 async function cleanUp() {

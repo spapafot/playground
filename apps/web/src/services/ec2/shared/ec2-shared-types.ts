@@ -140,6 +140,21 @@ export interface InstanceTypeCounts {
   catalogOnlySkipped: number;
 }
 
+export interface NumberRange {
+  min?: number;
+  max?: number;
+}
+
+/** What an instance type needs to have. A range that is left out lets every type through. */
+export interface InstanceTypeSearch {
+  architecture?: string;
+  cpuManufacturer?: string;
+  vcpus?: NumberRange;
+  memoryGiB?: NumberRange;
+  storageGb?: NumberRange;
+  networkGbps?: NumberRange;
+}
+
 export interface InstanceTypeList {
   instanceTypes: InstanceTypeSummary[];
   counts: InstanceTypeCounts;

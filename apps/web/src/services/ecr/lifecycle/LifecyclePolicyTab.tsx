@@ -108,8 +108,8 @@ export function LifecyclePolicyTab({ repositoryName }: { repositoryName: string 
   return (
     <SpaceBetween size="l">
       <Alert type="info">
-        The emulator stores lifecycle policies but does not run them, so no image expires. Use
-        Preview to see which images a policy selects.
+        The emulator stores lifecycle policies but does not run them, so no image expires or is
+        archived. Use Preview to see which images a policy selects.
       </Alert>
       <ResourceTable<LifecycleRule>
         title="Lifecycle policy rules"

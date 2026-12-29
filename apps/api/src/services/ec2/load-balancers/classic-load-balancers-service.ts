@@ -16,6 +16,7 @@ import {
   type ElasticLoadBalancingClient,
   type HealthCheck,
   type InstanceState,
+  SetLoadBalancerListenerSSLCertificateCommand,
   type Listener,
   type LoadBalancerAttributes,
   type LoadBalancerDescription,
@@ -388,6 +389,22 @@ export function createClassicLoadBalancersService(
     );
   }
 
+  async function changeListenerCertificate(
+    name: string,
+    port: number,
+    source: CertificateSource,
+  ): Promise<void> {
+    await withCertificate(clients.acm(), source, (certificateArn) =>
+      getClient().send(
+        new SetLoadBalancerListenerSSLCertificateCommand({
+          LoadBalancerName: name,
+          LoadBalancerPort: port,
+          SSLCertificateId: certificateArn,
+        }),
+      ),
+    );
+  }
+
   async function deleteListener(name: string, port: number): Promise<void> {
     await getClient().send(
       new DeleteLoadBalancerListenersCommand({ LoadBalancerName: name, LoadBalancerPorts: [port] }),
@@ -474,6 +491,7 @@ export function createClassicLoadBalancersService(
     createLoadBalancer,
     deleteLoadBalancer,
     addListener,
+    changeListenerCertificate,
     deleteListener,
     changeHealthCheck,
     registerInstances,

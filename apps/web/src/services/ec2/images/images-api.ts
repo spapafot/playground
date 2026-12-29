@@ -52,6 +52,9 @@ export const imagesApi = {
   setDeprecationTime: (imageId: string, deprecateAt: string | null): Promise<void> =>
     request<void>(imagePath(imageId, '/deprecation'), { method: 'PUT', body: { deprecateAt } }),
 
+  setEnabled: (imageId: string, enabled: boolean): Promise<void> =>
+    request<void>(imagePath(imageId, '/state'), { method: 'PUT', body: { enabled } }),
+
   getLaunchPermissions: async (imageId: string): Promise<StoredLaunchPermissions> =>
     (
       await request<{ launchPermissions: StoredLaunchPermissions }>(

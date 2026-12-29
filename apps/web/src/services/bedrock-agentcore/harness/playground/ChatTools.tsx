@@ -1,9 +1,11 @@
-import ButtonDropdown from '@cloudscape-design/components/button-dropdown';
+import Button from '@cloudscape-design/components/button';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import TokenGroup from '@cloudscape-design/components/token-group';
+import { useState } from 'react';
 
 import type { HarnessTool } from '../harness-types';
 import { useToolOptions } from '../tool-options';
+import { AddToolModal } from './AddToolModal';
 
 interface ChatToolsProps {
   toolKeys: string[];
@@ -11,10 +13,11 @@ interface ChatToolsProps {
   onChange: (toolKeys: string[]) => void;
 }
 
-/** The tools of the chat. What "Add tool" offers is built without a capture. */
+/** The tools of the chat with "Add tool". */
 export function ChatTools({ toolKeys, storedTools, onChange }: ChatToolsProps) {
-  const { options, isLoading } = useToolOptions(storedTools);
-  const known = options.flatMap((group) => group.options);
+  const { groups, others, isLoading } = useToolOptions(storedTools);
+  const [isAdding, setIsAdding] = useState(false);
+  const known = [...groups.flatMap(({ options }) => options), ...others];
   return (
     <SpaceBetween size="s">
       {toolKeys.length > 0 && (
@@ -30,25 +33,20 @@ export function ChatTools({ toolKeys, storedTools, onChange }: ChatToolsProps) {
           }
         />
       )}
-      <ButtonDropdown
-        loading={isLoading}
-        items={options
-          .filter((group) => group.options.length > 0)
-          .map((group) => ({
-            id: group.label,
-            text: group.label ?? '',
-            items: group.options.map(({ value = '', label = '', description }) => ({
-              id: value,
-              text: label,
-              secondaryText: description,
-              disabled: toolKeys.includes(value),
-              disabledReason: 'The chat has this tool already.',
-            })),
-          }))}
-        onItemClick={({ detail }) => onChange([...toolKeys, detail.id])}
-      >
-        Add tool
-      </ButtonDropdown>
+      <Button onClick={() => setIsAdding(true)}>Add tool</Button>
+      {isAdding && (
+        <AddToolModal
+          groups={groups}
+          others={others}
+          isLoading={isLoading}
+          toolKeys={toolKeys}
+          onDismiss={() => setIsAdding(false)}
+          onAdd={(key) => {
+            onChange([...toolKeys, key]);
+            setIsAdding(false);
+          }}
+        />
+      )}
     </SpaceBetween>
   );
 }

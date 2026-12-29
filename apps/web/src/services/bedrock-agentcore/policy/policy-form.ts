@@ -16,7 +16,7 @@ const MIN_STATEMENT_LENGTH = 35;
 const MAX_STATEMENT_LENGTH = 10_000;
 
 export const NAME_CONSTRAINT =
-  'Start with a letter. Use up to 48 letters, numbers and underscores (_).';
+  'Must start with a letter. Valid characters are a-z, A-Z, 0-9, and _ (underscore). The name can have up to 48 characters.';
 export const DESCRIPTION_CONSTRAINT = 'Up to 4,096 characters.';
 export const STATEMENT_CONSTRAINT = 'Between 35 and 10,000 characters.';
 

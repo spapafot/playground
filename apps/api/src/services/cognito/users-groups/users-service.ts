@@ -10,7 +10,9 @@ import {
   type AdminGetUserCommandOutput,
   AdminForgetDeviceCommand,
   AdminListDevicesCommand,
+  AdminListUserSessionsCommand,
   AdminResetUserPasswordCommand,
+  AdminRevokeUserSessionCommand,
   AdminSetUserPasswordCommand,
   AdminUpdateUserAttributesCommand,
   AdminUpdateDeviceStatusCommand,
@@ -56,6 +58,17 @@ export interface CognitoUser {
   lastModifiedDate: string | null;
   /** Every attribute, sub included, sorted by name. */
   attributes: UserAttribute[];
+}
+
+/** One active sign-in. Cognito lists them only while the user pool tracks sessions. */
+export interface UserSession {
+  sessionId: string;
+  /** SSO: the browser session of managed login. TOKEN: the tokens that an app client got. */
+  type: 'SSO' | 'TOKEN';
+  /** The emulator names none for an SSO session. */
+  clientId: string | null;
+  createdDate: string | null;
+  lastActiveDate: string | null;
 }
 
 export interface UserDevice {
@@ -443,5 +456,39 @@ export async function forgetDevice(
 ): Promise<void> {
   await client.send(
     new AdminForgetDeviceCommand({ UserPoolId: poolId, Username: userName, DeviceKey: deviceKey }),
+  );
+}
+
+/** Answers OperationNotEnabledException when the pool does not track sessions. */
+export async function listUserSessions(
+  client: CognitoIdentityProviderClient,
+  poolId: string,
+  userName: string,
+): Promise<UserSession[]> {
+  const { Sessions: sessions = [] } = await client.send(
+    new AdminListUserSessionsCommand({ UserPoolId: poolId, Username: userName }),
+  );
+  return sessions.map((session) => ({
+    sessionId: session.SessionId ?? '',
+    type: session.SessionType === 'SSO' ? 'SSO' : 'TOKEN',
+    clientId: session.ClientId ?? null,
+    createdDate: isoDate(session.CreateDate),
+    lastActiveDate: isoDate(session.LastActiveDate),
+  }));
+}
+
+/** Also revokes the tokens of the session. */
+export async function revokeUserSession(
+  client: CognitoIdentityProviderClient,
+  poolId: string,
+  userName: string,
+  sessionId: string,
+): Promise<void> {
+  await client.send(
+    new AdminRevokeUserSessionCommand({
+      UserPoolId: poolId,
+      Username: userName,
+      SessionId: sessionId,
+    }),
   );
 }

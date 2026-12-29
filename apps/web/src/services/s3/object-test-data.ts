@@ -34,6 +34,7 @@ export const FILE_ROW: FileRow = {
   size: 17,
   lastModified: null,
   storageClass: null,
+  restore: null,
 };
 
 export const FOLDER_ROW: ObjectRow = { kind: 'folder', key: 'docs/img/', name: 'img/' };

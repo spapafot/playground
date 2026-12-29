@@ -13,6 +13,7 @@ import { FormModal } from '../../../components/FormModal';
 import { useNotifications } from '../../../shell/notifications';
 import { useInstanceTypes } from '../shared/instance-types-queries';
 import { useSubnets } from '../shared/network-queries';
+import { ADDRESS_ROW_GRID, AssignedItemRow, toggled } from './AssignedItemRow';
 import {
   addedAddressErrors,
   addressCountAfter,
@@ -22,6 +23,7 @@ import {
   toIpAddressChange,
   validateNewIpv4,
   validateNewIpv6,
+  withoutGoneAddresses,
   type AddressFamilyDraft,
   type IpAddressDraft,
 } from './ip-address-drafts';
@@ -30,15 +32,12 @@ import { useChangeIpAddresses, useInstanceOptions } from './network-interfaces-q
 import type { NetworkInterfaceSummary } from './network-interface-types';
 
 const HEADER = 'Manage IP addresses';
-const ADDRESS_ROW_GRID = [{ colspan: 8 }, { colspan: 4 }];
 
 interface AddressFamilyFieldProps {
   family: 'IPv4' | 'IPv6';
   /** The addresses that stay unless they are unassigned; the primary one first. */
   existing: readonly string[];
   primaryAddress?: string | null;
-  /** The emulator can give up IPv4 addresses only. */
-  canUnassign: boolean;
   draft: AddressFamilyDraft;
   errors: ReadonlyArray<string | null>;
   /** How many addresses one interface of the instance's type holds, when it is known. */
@@ -52,7 +51,6 @@ function AddressFamilyField({
   family,
   existing,
   primaryAddress,
-  canUnassign,
   draft,
   errors,
   limit,
@@ -79,39 +77,15 @@ function AddressFamilyField({
         {existing.length === 0 && draft.added.length === 0 && !unavailableText && (
           <Box color="text-status-inactive">No {family} addresses assigned</Box>
         )}
-        {existing.map((address) => {
-          const isUnassigned = draft.unassigned.includes(address);
-          return (
-            <Grid key={address} gridDefinition={ADDRESS_ROW_GRID}>
-              <Box
-                padding={{ top: 'xxs' }}
-                color={isUnassigned ? 'text-status-inactive' : 'inherit'}
-              >
-                {address}
-                {isUnassigned && ' (will be unassigned)'}
-              </Box>
-              {address === primaryAddress || !canUnassign ? (
-                <Box padding={{ top: 'xxs' }} color="text-body-secondary">
-                  {address === primaryAddress ? 'Primary' : 'Assigned'}
-                </Box>
-              ) : (
-                <Button
-                  ariaLabel={`${isUnassigned ? 'Undo unassign' : 'Unassign'} ${address}`}
-                  onClick={() =>
-                    onChange({
-                      ...draft,
-                      unassigned: isUnassigned
-                        ? draft.unassigned.filter((other) => other !== address)
-                        : [...draft.unassigned, address],
-                    })
-                  }
-                >
-                  {isUnassigned ? 'Undo' : 'Unassign'}
-                </Button>
-              )}
-            </Grid>
-          );
-        })}
+        {existing.map((address) => (
+          <AssignedItemRow
+            key={address}
+            item={address}
+            isPrimary={address === primaryAddress}
+            isUnassigned={draft.unassigned.includes(address)}
+            onToggle={() => onChange({ ...draft, unassigned: toggled(draft.unassigned, address) })}
+          />
+        ))}
         {draft.added.map((address, index) => (
           <Grid key={`new-${index}`} gridDefinition={ADDRESS_ROW_GRID}>
             <FormField errorText={errors[index] ?? undefined}>
@@ -167,7 +141,7 @@ export function ManageIpAddressesModal({
 }: ManageIpAddressesModalProps) {
   const { notify } = useNotifications();
   const [selectedId, setSelectedId] = useState(networkInterfaces[0]?.networkInterfaceId ?? '');
-  const [draft, setDraft] = useState<IpAddressDraft>(EMPTY_IP_ADDRESS_DRAFT);
+  const [edited, setDraft] = useState<IpAddressDraft>(EMPTY_IP_ADDRESS_DRAFT);
   const change = useChangeIpAddresses(selectedId);
   const instances = useInstanceOptions();
   const instanceTypes = useInstanceTypes();
@@ -185,6 +159,12 @@ export function ManageIpAddressesModal({
     (type) => type.instanceType === instanceType,
   )?.details;
   const ipv4Addresses = ipv4AddressesOf(networkInterface);
+  // An address that was unassigned elsewhere has no row to undo, and would fail every save
+  const draft: IpAddressDraft = {
+    ...edited,
+    ipv4: withoutGoneAddresses(edited.ipv4, ipv4Addresses),
+    ipv6: withoutGoneAddresses(edited.ipv6, networkInterface.ipv6Addresses),
+  };
   const ipv4Errors = addedAddressErrors(draft.ipv4, ipv4Addresses, (address) =>
     validateNewIpv4(address, subnet?.cidrBlock ?? null),
   );
@@ -194,6 +174,8 @@ export function ManageIpAddressesModal({
     validateNewIpv6,
   );
   const hasErrors = [...ipv4Errors, ...ipv6Errors].some(Boolean);
+  // The interface is read again before a save ends, and holds the new addresses then
+  const shownErrors = (errors: ReadonlyArray<string | null>) => (change.isPending ? [] : errors);
 
   function save(): void {
     change.mutate(toIpAddressChange(draft), {
@@ -232,18 +214,16 @@ export function ManageIpAddressesModal({
           family="IPv4"
           existing={ipv4Addresses}
           primaryAddress={networkInterface.privateIpAddress}
-          canUnassign
           draft={draft.ipv4}
-          errors={ipv4Errors}
+          errors={shownErrors(ipv4Errors)}
           limit={limits?.ipv4AddressesPerInterface ?? null}
           onChange={(ipv4) => setDraft({ ...draft, ipv4 })}
         />
         <AddressFamilyField
           family="IPv6"
           existing={networkInterface.ipv6Addresses}
-          canUnassign={false}
           draft={draft.ipv6}
-          errors={ipv6Errors}
+          errors={shownErrors(ipv6Errors)}
           limit={limits?.ipv6AddressesPerInterface ?? null}
           unavailableText={
             subnet && !subnet.ipv6CidrBlock ? 'The subnet has no IPv6 CIDR block.' : undefined

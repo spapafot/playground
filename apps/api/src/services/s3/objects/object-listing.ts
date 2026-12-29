@@ -1,8 +1,20 @@
-import { ListObjectsV2Command, ListObjectVersionsCommand } from '@aws-sdk/client-s3';
+import {
+  ListObjectsV2Command,
+  ListObjectVersionsCommand,
+  type OptionalObjectAttributes,
+  type RestoreStatus,
+} from '@aws-sdk/client-s3';
 import type { S3Context } from '../s3-context.js';
+import { isDirectoryBucketName } from '../shared/directory-bucket-name.js';
 
 const FOLDER_DELIMITER = '/';
 const DEFAULT_PAGE_SIZE = 300;
+
+/** The temporary copy of an archived object. */
+export interface ObjectRestore {
+  isOngoing: boolean;
+  expiresAt: string | null;
+}
 
 export interface ObjectSummary {
   key: string;
@@ -10,6 +22,8 @@ export interface ObjectSummary {
   lastModified: string | null;
   etag: string | null;
   storageClass: string | null;
+  /** Null for an object that was never restored. */
+  restore: ObjectRestore | null;
 }
 
 export interface ObjectListing {
@@ -22,7 +36,7 @@ export interface ObjectVersion extends ObjectSummary {
   /** "null" for an object written while the bucket was not versioned. */
   versionId: string;
   isLatest: boolean;
-  /** A delete marker has no size, entity tag or storage class. */
+  /** A delete marker has no size, entity tag, storage class or restore. */
   isDeleteMarker: boolean;
 }
 
@@ -41,6 +55,19 @@ function toFolders(commonPrefixes: { Prefix?: string | undefined }[] | undefined
   return (commonPrefixes ?? []).flatMap(({ Prefix: prefix }) => (prefix ? [{ prefix }] : []));
 }
 
+/** Not for directory buckets: they have no archive classes and don't take the attribute. */
+function optionalAttributesOf(bucket: string): OptionalObjectAttributes[] | undefined {
+  return isDirectoryBucketName(bucket) ? undefined : ['RestoreStatus'];
+}
+
+function toListedRestore(status: RestoreStatus | undefined): ObjectRestore | null {
+  if (!status) return null;
+  return {
+    isOngoing: status.IsRestoreInProgress ?? false,
+    expiresAt: status.RestoreExpiryDate?.toISOString() ?? null,
+  };
+}
+
 export async function listObjects(
   context: S3Context,
   bucket: string,
@@ -54,6 +81,7 @@ export async function listObjects(
       Delimiter: FOLDER_DELIMITER,
       ContinuationToken: continuationToken,
       MaxKeys: DEFAULT_PAGE_SIZE,
+      OptionalObjectAttributes: optionalAttributesOf(bucket),
     }),
   );
 
@@ -68,6 +96,7 @@ export async function listObjects(
         lastModified: object.LastModified?.toISOString() ?? null,
         etag: object.ETag ?? null,
         storageClass: object.StorageClass ?? null,
+        restore: toListedRestore(object.RestoreStatus),
       })),
     nextContinuationToken: response.NextContinuationToken ?? null,
   };
@@ -94,6 +123,7 @@ async function listVersionsPage(
       KeyMarker: marker?.keyMarker,
       VersionIdMarker: marker?.versionIdMarker ?? undefined,
       MaxKeys: DEFAULT_PAGE_SIZE,
+      OptionalObjectAttributes: optionalAttributesOf(bucket),
     }),
   );
 
@@ -106,6 +136,7 @@ async function listVersionsPage(
     lastModified: version.LastModified?.toISOString() ?? null,
     etag: version.ETag ?? null,
     storageClass: version.StorageClass ?? null,
+    restore: toListedRestore(version.RestoreStatus),
   }));
   const deleteMarkers: ObjectVersion[] = (response.DeleteMarkers ?? []).map((marker) => ({
     key: marker.Key ?? '',
@@ -116,6 +147,7 @@ async function listVersionsPage(
     lastModified: marker.LastModified?.toISOString() ?? null,
     etag: null,
     storageClass: null,
+    restore: null,
   }));
 
   return {

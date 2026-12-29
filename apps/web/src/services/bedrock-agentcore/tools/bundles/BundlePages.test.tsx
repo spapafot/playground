@@ -1,5 +1,5 @@
 import { fireEvent, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
@@ -13,6 +13,16 @@ import {
 } from '../tools-test-data';
 
 const PAGE = '/bedrock-agentcore/gateways/configuration-bundles/create';
+
+const button = (name: string) => screen.getByRole('button', { name });
+const typeTile = (type: string, position: number) =>
+  screen.getAllByRole('radio', { name: new RegExp(`^${type}`) })[position - 1]!;
+
+/** Typing a long text key by key takes seconds in a form of this size. */
+async function fill(user: UserEvent, field: HTMLElement, text: string): Promise<void> {
+  await user.click(field);
+  await user.paste(text);
+}
 
 describe('Configuration bundle pages', () => {
   it('should list the bundles on the Configuration bundles tab and delete one', async () => {
@@ -31,10 +41,10 @@ describe('Configuration bundle pages', () => {
       await screen.findByRole('radio', { name: 'Select lc_agentcore_tools_bundle' }),
     );
     await user.click(screen.getByRole('button', { name: 'Delete' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Delete lc_agentcore_tools_bundle?' });
+    const dialog = await screen.findByRole('dialog', { name: 'Delete lc_agentcore_tools_bundle' });
 
     // Act
-    await user.type(within(dialog).getByRole('textbox'), 'delete');
+    await fill(user, within(dialog).getByRole('textbox'), 'delete');
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
     // Assert
@@ -64,7 +74,7 @@ describe('Configuration bundle pages', () => {
     const dialog = within(await screen.findByRole('dialog'));
 
     // Act: the failed delete refreshes the list
-    await user.type(dialog.getByRole('textbox'), 'delete');
+    await fill(user, dialog.getByRole('textbox'), 'delete');
     await user.click(dialog.getByRole('button', { name: 'Delete' }));
 
     // Assert
@@ -79,20 +89,44 @@ describe('Configuration bundle pages', () => {
     const user = userEvent.setup();
     const fetchMock = mockApi({});
     renderApp(PAGE);
-    await user.type(await screen.findByPlaceholderText('Enter name'), 'lc_bundle');
-    await user.type(screen.getByLabelText('Component identifier 1'), COMPONENT_ID);
-    await user.click(screen.getByRole('button', { name: 'Add component' }));
-    await user.type(screen.getByLabelText('Component identifier 2'), COMPONENT_ID);
-    fireEvent.change(screen.getByLabelText('Configuration of component 2'), {
+    await fill(user, await screen.findByPlaceholderText('Enter name'), 'lc_bundle');
+    await user.click(typeTile('Custom', 1));
+    await fill(user, screen.getByLabelText('Custom configuration name of component 1'), 'prompts');
+    await user.click(button('Add another component'));
+    await user.click(typeTile('Custom', 2));
+    await fill(user, screen.getByLabelText('Custom configuration name of component 2'), 'prompts');
+    fireEvent.change(screen.getByLabelText('Definition of component 2'), {
       target: { value: '[1, 2]' },
     });
 
     // Act
-    await user.click(screen.getByRole('button', { name: 'Create configuration bundle' }));
+    await user.click(button('Create configuration bundle'));
 
     // Assert
-    expect(screen.getByText('Each component identifier can be used once.')).toBeVisible();
+    expect(screen.getByText('This component is in the bundle already.')).toBeVisible();
     expect(screen.getByText('Enter the configuration as a JSON object.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', API.bundles)).toHaveLength(0);
+  });
+
+  it('should check what identifies a component by its type', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({});
+    renderApp(PAGE);
+    await fill(user, await screen.findByPlaceholderText('Enter name'), 'lc_bundle');
+    const create = button('Create configuration bundle');
+
+    // Act and assert
+    await user.click(create);
+    expect(screen.getByText('Choose an agent or enter its ARN.')).toBeVisible();
+    await fill(user, screen.getByRole('combobox', { name: 'Agent' }), COMPONENT_ID);
+    await user.click(create);
+    expect(screen.getByText('Choose an agent or enter its ARN.')).toBeVisible();
+    await user.click(typeTile('Custom', 1));
+    const name = screen.getByLabelText('Custom configuration name of component 1');
+    expect(name).toHaveValue('');
+    await fill(user, name, 'two words');
+    expect(screen.getAllByText(/^Valid characters are a-z, A-Z, 0-9/)).toHaveLength(2);
     expect(getRequestBodies(fetchMock, 'POST', API.bundles)).toHaveLength(0);
   });
 
@@ -106,15 +140,16 @@ describe('Configuration bundle pages', () => {
       [API.readTags(bundle().arn)]: { body: { tags: { team: 'support' } } },
     });
     renderApp(PAGE);
-    await user.type(await screen.findByPlaceholderText('Enter name'), 'lc_agentcore_tools_bundle');
-    await user.type(screen.getByPlaceholderText('Enter commit message'), 'First version');
-    await user.type(screen.getByLabelText('Component identifier 1'), COMPONENT_ID);
-    fireEvent.change(screen.getByLabelText('Configuration of component 1'), {
+    await fill(user, await screen.findByPlaceholderText('Enter name'), 'lc_agentcore_tools_bundle');
+    await fill(user, screen.getByPlaceholderText('Enter commit message'), 'First version');
+    await user.click(typeTile('Gateway', 1));
+    await fill(user, screen.getByRole('combobox', { name: 'Gateway' }), COMPONENT_ID);
+    fireEvent.change(screen.getByLabelText('Definition of component 1'), {
       target: { value: '{"model": "fast"}' },
     });
     await user.click(screen.getByRole('button', { name: 'Add new tag' }));
-    await user.type(screen.getByPlaceholderText('Enter key'), 'team');
-    await user.type(screen.getByPlaceholderText('Enter value'), 'support');
+    await fill(user, screen.getByPlaceholderText('Enter key'), 'team');
+    await fill(user, screen.getByPlaceholderText('Enter value'), 'support');
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Create configuration bundle' }));

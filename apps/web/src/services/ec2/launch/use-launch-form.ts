@@ -23,7 +23,7 @@ import {
 } from './launch-draft';
 import { defaultRootVolume, fitRootVolume, hasEbsRoot, storageSummary } from './launch-volumes';
 import type { SummaryValues } from './SummaryPanel';
-import { missingImageText, useLaunchImage } from './use-launch-image';
+import { imageProblemText, useLaunchImage } from './use-launch-image';
 
 function typeOf(
   instanceTypes: readonly InstanceTypeSummary[] | undefined,
@@ -195,8 +195,8 @@ export function useLaunchForm(
     update,
     selectImage,
     image,
-    /** Why the chosen AMI, such as the one of a template, is not there. */
-    imageProblem: missingImageText(draft.imageId, imageError),
+    /** Why the chosen AMI, such as the one of a template, is not there or can't be used. */
+    imageProblem: imageProblemText(draft.imageId, { image, error: imageError }),
     images,
     products,
     instanceTypes,

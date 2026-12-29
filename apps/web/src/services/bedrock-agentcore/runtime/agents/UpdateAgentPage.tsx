@@ -12,6 +12,7 @@ import { FormActions } from '../../../../components/FormActions';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { suggestName } from '../../components/suggested-names';
 import { useReportUpdateFailure } from '../../components/update-failure';
 import { AgentNotFound } from '../components/AgentNotFound';
 import { runtimePaths } from '../runtime-paths';
@@ -29,7 +30,7 @@ import {
   describeAgent,
   hasErrors,
   reapplyAgentEdits,
-  suggestAgentRoleName,
+  ROLE_NAME_PREFIX,
   toAgentSettings,
   validateAgentChanges,
 } from './agent-form';
@@ -44,7 +45,7 @@ function UpdateAgentForm({ runtime }: { runtime: AgentRuntime }) {
   const reportError = useReportError();
   const updateRuntime = useUpdateAgentRuntime(runtime.id);
   const uploadCode = useUploadAgentCode();
-  const [defaultRoleName] = useState(suggestAgentRoleName);
+  const [defaultRoleName] = useState(() => suggestName(ROLE_NAME_PREFIX));
   const {
     state: opened,
     firstOpened,

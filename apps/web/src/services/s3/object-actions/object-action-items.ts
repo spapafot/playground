@@ -22,7 +22,12 @@ const CURRENT_VERSIONS_ONLY = 'This action is available only for current objects
  * makes a temporary copy of it.
  */
 export function unreadableObjectReason(row: ObjectRow | undefined): string | undefined {
-  if (row?.kind !== 'file' || !isArchived(row.storageClass) || row.isRestored) return undefined;
+  if (row?.kind !== 'file' || !isArchived(row.storageClass)) return undefined;
+  if (row.restore) {
+    return row.restore.isOngoing
+      ? 'The object is being restored. You can download and open it when the restore is done.'
+      : undefined;
+  }
   return (
     `Objects in the ${formatStorageClass(row.storageClass)} storage class can't be downloaded ` +
     'or opened until you restore them. Use "Initiate restore" first.'

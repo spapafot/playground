@@ -2,6 +2,7 @@ import type { CapacityReservationSummary } from '../capacity-reservations/capaci
 import { HOST_TENANCY } from '../dedicated-hosts/dedicated-host-rules';
 import type { DedicatedHost } from '../dedicated-hosts/dedicated-host-types';
 import { isWindows } from '../images/ami-catalog';
+import { isDisabledImage } from '../images/ami-rules';
 import type { ImageSummary } from '../images/images-types';
 import type {
   LaunchSettingsInput,
@@ -566,6 +567,9 @@ export function validateLaunchDraft(
   const isLaunch = context.mode === 'launch';
   const needsImage = isLaunch ? !context.fromTemplate : Boolean(context.autoScalingGuidance);
   if (needsImage && !draft.imageId) errors.imageId = 'Select an AMI.';
+  else if (isLaunch && draft.imageId && context.image && isDisabledImage(context.image)) {
+    errors.imageId = 'The AMI is disabled. Select another AMI.';
+  }
   if (isLaunch && !context.fromTemplate && !draft.instanceType) {
     errors.instanceType = 'Select an instance type.';
   }

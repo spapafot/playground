@@ -1,3 +1,4 @@
+import { acmService } from './acm/acm-service';
 import { apigatewayService } from './apigateway/apigateway-service';
 import { bedrockService } from './bedrock/bedrock-service';
 import { amplifyService } from './amplify/amplify-service';
@@ -49,6 +50,7 @@ export const serviceRegistry: ServiceDefinition[] = [
   lightsailService,
   vpcService,
   amplifyService,
+  acmService,
   ssmService,
 ];
 

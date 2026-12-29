@@ -3,9 +3,10 @@
 // Usage: node scripts/smoke/vpc-transit-gateways.mjs [screenshot directory]
 //
 // It creates a VPC in 10.200.0.0/16-10.209.0.0/16 with a subnet and a managed prefix list through
-// the API. From the pages it creates a transit gateway, attaches the VPC, and runs a route table
-// with an association, a propagation, a static route and a prefix list reference. It connects a VPN
-// to the gateway, changes the gateway and the attachment, and deletes everything.
+// the API, and a bucket. From the pages it creates a transit gateway and a flow log for it,
+// attaches the VPC, and runs a route table with an association, a propagation, a static route and a
+// prefix list reference. It connects a VPN to the gateway, changes the gateway and the attachment,
+// and deletes everything.
 import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
 
 const FIRST_SECOND_OCTET = 200;
@@ -52,6 +53,7 @@ async function waitForDeletedAttachment() {
 }
 
 async function prepareNetwork() {
+  await api('POST', '/s3/buckets', { name: prefix });
   const vpc = await api('POST', '/vpc/vpcs', { name: prefix, cidrBlock: vpcCidr });
   created.vpcId = (await vpc.json()).vpc.vpcId;
   await api('POST', '/vpc/subnets', {
@@ -85,6 +87,26 @@ async function createTransitGateway(tools) {
   await page.getByText('Available', { exact: true }).first().waitFor();
   await screenshot('transit-gateway-details');
   log(`Created ${created.transitGatewayId}`);
+}
+
+async function logTraffic(tools) {
+  const { page, log, openPage, screenshot, expectText, confirmDeletion } = tools;
+  await openPage(`/vpc/transit-gateways/${created.transitGatewayId}`);
+  await chooseAction(tools, 'Create flow log');
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill(`${prefix}-flow-log`);
+  await page.getByRole('radio', { name: 'Send to an Amazon S3 bucket' }).check();
+  await page.getByRole('combobox', { name: /^S3 bucket ARN/ }).fill(`arn:aws:s3:::${prefix}`);
+  await page.getByText('${tgw-id}').first().waitFor();
+  await screenshot('create-transit-gateway-flow-log');
+  await page.getByRole('button', { name: 'Create flow log', exact: true }).click();
+  await expectText(/Flow log fl-\w+ was created\./);
+  await page.getByRole('link', { name: `arn:aws:s3:::${prefix}` }).waitFor();
+  await screenshot('transit-gateway-flow-logs');
+  await page.getByRole('radio', { name: /^Select fl-/ }).check();
+  await chooseAction(tools, 'Delete flow log', 'Flow log actions');
+  await confirmDeletion();
+  await expectText(/Flow log fl-\w+ was deleted\./);
+  log('Created and deleted a flow log of the gateway');
 }
 
 async function attachVpc(tools) {
@@ -287,6 +309,8 @@ async function cleanUp() {
   if (created.transitGatewayId) {
     await tryDelete(`/vpc/transit-gateways/${created.transitGatewayId}`);
   }
+  await api('POST', `/s3/buckets/${prefix}/empty`).catch(() => {});
+  await tryDelete(`/s3/buckets/${prefix}`);
   if (created.prefixListId) await tryDelete(`/vpc/managed-prefix-lists/${created.prefixListId}`);
   if (created.vpcId) await tryDelete(`/vpc/vpcs/${created.vpcId}`);
 }
@@ -302,6 +326,7 @@ await runSmoke({
   async walk(tools) {
     await prepareNetwork();
     await createTransitGateway(tools);
+    await logTraffic(tools);
     await attachVpc(tools);
     await createRouteTable(tools);
     await fillRouteTable(tools);

@@ -4,6 +4,7 @@ import type {
   CognitoUser,
   UserAuthEvent,
   UserDevice,
+  UserSession,
   UserImportJob,
 } from './users-groups-types';
 
@@ -23,6 +24,9 @@ export const usersGroupsApiUrls = {
   userDevices: (userName: string) => `${poolUrl()}/users/${encodeURIComponent(userName)}/devices`,
   userDevice: (userName: string, deviceKey: string) =>
     `${poolUrl()}/users/${encodeURIComponent(userName)}/devices/${encodeURIComponent(deviceKey)}`,
+  userSessions: (userName: string) => `${poolUrl()}/users/${encodeURIComponent(userName)}/sessions`,
+  userSession: (userName: string, sessionId: string) =>
+    `${poolUrl()}/users/${encodeURIComponent(userName)}/sessions/${sessionId}`,
   userAuthEvents: (userName: string, query = '') =>
     `${poolUrl()}/users/${encodeURIComponent(userName)}/auth-events${query}`,
   eventFeedback: (userName: string, eventId: string) =>
@@ -93,6 +97,17 @@ export function createTestDevice(overrides: Partial<UserDevice> = {}): UserDevic
     lastModifiedDate: CREATED_AT,
     lastAuthenticatedDate: CREATED_AT,
     attributes: [],
+    ...overrides,
+  };
+}
+
+export function createTestSession(overrides: Partial<UserSession> = {}): UserSession {
+  return {
+    sessionId: 'tkn0123456789abcdefghijklmno',
+    type: 'TOKEN',
+    clientId: '1example23456789',
+    createdDate: CREATED_AT,
+    lastActiveDate: CREATED_AT,
     ...overrides,
   };
 }

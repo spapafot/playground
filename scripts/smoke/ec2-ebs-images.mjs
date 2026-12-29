@@ -1,7 +1,7 @@
 // Browser smoke test for the EC2 Volumes, Snapshots, AMIs, AMI Catalog and Settings screens.
 // Needs the API, the web dev server and the emulator running. It launches one instance with the
 // SDK (the launch page belongs to another area) to attach a volume to, snapshot and image, and
-// terminates it at the end. Its AMIs are copied, shared, tagged and deregistered in the browser. Usage: node scripts/smoke/ec2-ebs-images.mjs [screenshot directory]
+// terminates it at the end. Its AMIs are copied, shared, tagged, disabled and deregistered in the browser. Usage: node scripts/smoke/ec2-ebs-images.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api), EMULATOR_DIR (default ~/.aws/emulator).
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -516,6 +516,37 @@ async function deregisterImage(page, imageId) {
   await flashText(page, new RegExp(`Successfully deregistered AMI ${imageId} and deleted`));
 }
 
+async function setImageEnabled(page, imageId, action, done) {
+  await chooseAction(page, action);
+  const dialog = page.getByRole('dialog', { name: action });
+  await screenshot(page, action.toLowerCase().replaceAll(' ', '-'));
+  await dialog.getByRole('button', { name: action, exact: true }).click();
+  await flashText(page, `Successfully ${done} AMI ${imageId}.`);
+}
+
+async function disableAndEnableImage(page, imageId) {
+  log(`Disable ${imageId}, find it under Disabled images and enable it again`);
+  await setImageEnabled(page, imageId, 'Disable AMI', 'disabled');
+  await openPage(
+    page,
+    `${BASE_URL}/ec2/instances/launch?imageId=${imageId}`,
+    page.getByText(`The AMI ${imageId} is disabled`),
+  );
+  await openPage(
+    page,
+    `${BASE_URL}/ec2/amis`,
+    page.getByRole('heading', { level: 1, name: /Amazon Machine Images/ }),
+  );
+  await chooseOption(page, /AMI scope/, 'Disabled images');
+  const row = page.getByRole('row').filter({ hasText: imageId });
+  await row.getByText('Disabled', { exact: true }).waitFor();
+  await row.getByRole('radio').check();
+  await page.getByRole('button', { name: 'Launch instance from AMI', disabled: true }).waitFor();
+  await screenshot(page, 'amis-disabled');
+  await setImageEnabled(page, imageId, 'Enable AMI', 'enabled');
+  await row.waitFor({ state: 'detached' });
+}
+
 async function manageImages(page) {
   log('Own AMIs: copy, permissions, tags, deregister');
   const { imageId } = await api('POST', '/ec2/images', {
@@ -595,6 +626,8 @@ async function manageImages(page) {
   await flashText(page, 'Tags saved successfully.');
   await page.getByText('smoke', { exact: true }).first().waitFor();
   await screenshot(page, 'ami-detail-tagged');
+
+  await disableAndEnableImage(page, imageId);
 
   log(`Deregister ${copyId} from its detail page`);
   await openPage(

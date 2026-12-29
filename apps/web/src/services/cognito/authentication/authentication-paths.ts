@@ -12,6 +12,7 @@ export const AUTHENTICATION_EDIT_PAGES = {
   choiceBasedSignIn: { section: 'signIn', segment: 'edit/choice-based-sign-in' },
   mfa: { section: 'signIn', segment: 'edit/mfa' },
   deviceTracking: { section: 'signIn', segment: 'edit/device-tracking' },
+  sessionTracking: { section: 'signIn', segment: 'edit/session-tracking' },
   accountRecovery: { section: 'signIn', segment: 'edit/user-account-recovery' },
   acr: { section: 'signIn', segment: 'edit/acr-configuration' },
   attributeVerification: { section: 'signUp', segment: 'edit/attribute-verification' },

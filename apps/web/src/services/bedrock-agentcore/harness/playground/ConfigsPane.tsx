@@ -10,10 +10,11 @@ import Textarea from '@cloudscape-design/components/textarea';
 
 import '../harness-chat.css';
 import { Pane } from '../../../../components/PaneLayout';
+import { formatModel } from '../harness-format';
 import type { Harness } from '../harness-types';
-import { SkillEntries } from '../SkillsFields';
+import { HarnessModelField } from '../HarnessModelField';
+import { SkillsEditor } from '../SkillsEditor';
 import type { ChatConfigErrors, ChatConfigs, ParameterValues } from './chat-configs';
-import { ChatModelField } from './ChatModelField';
 import { ChatTools } from './ChatTools';
 
 export type ConfigSection = 'model' | 'tools' | 'skills' | 'parameters' | 'limits';
@@ -161,10 +162,11 @@ export function ConfigsPane({
       <SpaceBetween size="s">
         <ExpandableSection headerText="Model & system prompt" {...sectionProps('model')}>
           <SpaceBetween size="m">
-            <ChatModelField
-              harness={harness}
+            <HarnessModelField
               modelId={value.modelId}
+              otherModel={harness.model ? formatModel(harness.model) : ''}
               onChange={(modelId) => onChange({ modelId })}
+              stretch
             />
             <FormField label="System prompt" stretch>
               <Textarea
@@ -183,7 +185,7 @@ export function ConfigsPane({
           />
         </ExpandableSection>
         <ExpandableSection headerText="Skills" {...sectionProps('skills')}>
-          <SkillEntries
+          <SkillsEditor
             skills={value.skills}
             errors={errors.skills}
             role={{ mode: 'existing', roleArn: harness.roleArn }}

@@ -3,11 +3,18 @@ import { describe, expect, it } from 'vitest';
 import { resourceHref, resourceNameFromArn } from './resource-pages';
 
 const PREFIX = 'arn:aws:events:us-east-1:000000000000';
+const LOAD_BALANCER_PREFIX = 'arn:aws:elasticloadbalancing:us-east-1:000000000000:loadbalancer';
 
 describe('resourceNameFromArn', () => {
   it('should read the name of an API destination and a connection before their ID', () => {
     expect(resourceNameFromArn(`${PREFIX}:api-destination/orders/4b5a6978`)).toBe('orders');
     expect(resourceNameFromArn(`${PREFIX}:connection/orders-key/0f1e2d3c`)).toBe('orders-key');
+  });
+
+  it('should read the name of a load balancer of every type', () => {
+    expect(resourceNameFromArn(`${LOAD_BALANCER_PREFIX}/app/web/4b5a6978`)).toBe('web');
+    expect(resourceNameFromArn(`${LOAD_BALANCER_PREFIX}/net/tcp/0f1e2d3c`)).toBe('tcp');
+    expect(resourceNameFromArn(`${LOAD_BALANCER_PREFIX}/old`)).toBe('old');
   });
 
   it('should read the last segment of other resources', () => {
@@ -38,6 +45,17 @@ describe('resourceHref', () => {
       '/ecr/private-registry/repositories/team%2Fweb',
     ],
     [`${PREFIX}:event-bus/orders`, '/eventbridge/event-buses/orders'],
+    ['arn:aws:acm:us-east-1:000000000000:certificate/4b5a-6978', '/acm/certificates/4b5a-6978'],
+    [`${LOAD_BALANCER_PREFIX}/app/web/4b5a6978`, '/ec2/load-balancers/web'],
+    [`${LOAD_BALANCER_PREFIX}/old`, '/ec2/load-balancers/old?type=classic'],
+    [
+      'arn:aws:apigateway:us-east-1:000000000000:/domainnames/api.example.net',
+      '/apigateway/domain-names/rest/api.example.net',
+    ],
+    [
+      'arn:aws:apigateway:us-east-1::/domainnames/api.example.net',
+      '/apigateway/domain-names/http/api.example.net',
+    ],
     [
       'arn:aws:ssm:us-east-1:000000000000:parameter/app/prod/url',
       '/ssm/parameters/%2Fapp%2Fprod%2Furl/overview',
@@ -51,6 +69,8 @@ describe('resourceHref', () => {
     'arn:aws:kinesis:us-east-1:000000000000:stream/clicks',
     `${PREFIX}:rule/nightly`,
     'arn:aws:kms:us-east-1:000000000000:alias/orders',
+    'arn:aws:elasticloadbalancing:us-east-1:000000000000:targetgroup/web/4b5a6978',
+    'arn:aws:apigateway:us-east-1::/restapis/4b5a6978',
     'arn:aws:ssm:us-east-1:000000000000:document/orders',
     'not an arn',
   ])('should have no page for %s', (arn) => {

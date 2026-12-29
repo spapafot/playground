@@ -1,16 +1,14 @@
 import ColumnLayout from '@cloudscape-design/components/column-layout';
-import FormField from '@cloudscape-design/components/form-field';
-import Select from '@cloudscape-design/components/select';
 
 import { KmsKeyField } from '../../../components/KmsKeyField';
 import {
-  type Encryption,
   iopsConstraint,
   takesIops,
   THROUGHPUT_CONSTRAINT,
   type VolumeSettingsDraft,
   type VolumeSettingsErrors,
 } from './capacity-form';
+import { EncryptionSelect } from './EncryptionSelect';
 import { NumberField } from './NumberField';
 
 interface VolumeSettingsFieldsProps {
@@ -19,14 +17,8 @@ interface VolumeSettingsFieldsProps {
   errors: VolumeSettingsErrors | undefined;
 }
 
-const ENCRYPTION_OPTIONS: { value: Encryption; label: string }[] = [
-  { value: 'default', label: 'Service default (encrypted)' },
-  { value: 'on', label: 'Encrypted' },
-  { value: 'off', label: 'Not encrypted' },
-];
-
 /**
- * The performance and the encryption of one volume. A setting that does not fit the volume type
+ * The performance and the encryption of the root volume. A setting that does not fit the volume type
  * shows only while it has a value, as a duplicated capacity provider can have one.
  */
 export function VolumeSettingsFields({ settings, onChange, errors }: VolumeSettingsFieldsProps) {
@@ -34,7 +26,7 @@ export function VolumeSettingsFields({ settings, onChange, errors }: VolumeSetti
 
   return (
     <ColumnLayout columns={2}>
-      {(takesIops(type) || iops) && (
+      {(takesIops(type) || iops !== '') && (
         <NumberField
           label="IOPS"
           constraintText={iopsConstraint(type)}
@@ -43,7 +35,7 @@ export function VolumeSettingsFields({ settings, onChange, errors }: VolumeSetti
           onChange={(value) => onChange({ iops: value, droppedNote: null })}
         />
       )}
-      {(type === 'gp3' || throughput) && (
+      {(type === 'gp3' || throughput !== '') && (
         <NumberField
           label="Throughput"
           constraintText={THROUGHPUT_CONSTRAINT}
@@ -52,18 +44,14 @@ export function VolumeSettingsFields({ settings, onChange, errors }: VolumeSetti
           onChange={(value) => onChange({ throughput: value, droppedNote: null })}
         />
       )}
-      <FormField label="Encryption">
-        <Select
-          selectedOption={ENCRYPTION_OPTIONS.find(({ value }) => value === encryption) ?? null}
-          options={ENCRYPTION_OPTIONS}
-          onChange={({ detail }) => {
-            const chosen = detail.selectedOption.value as Encryption;
-            // The key has no field without encryption
-            onChange({ encryption: chosen, ...(chosen === 'off' ? { kmsKeyArn: '' } : {}) });
-          }}
-        />
-      </FormField>
-      {(encryption !== 'off' || kmsKeyArn) && (
+      <EncryptionSelect
+        value={encryption}
+        onChange={(chosen) =>
+          // The key has no field without encryption
+          onChange({ encryption: chosen, ...(chosen === 'off' ? { kmsKeyArn: '' } : {}) })
+        }
+      />
+      {(encryption !== 'off' || kmsKeyArn !== '') && (
         <KmsKeyField
           label="AWS KMS key"
           description="Choose a key or enter its ARN. Without one, EBS uses its default key."

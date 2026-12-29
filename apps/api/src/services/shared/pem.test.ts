@@ -1,7 +1,13 @@
 import { generateKeyPairSync, X509Certificate } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { singlePemLabel, toCertificatePem, toPrivateKeyPem, toSshPublicKey } from './pem.js';
+import {
+  singlePemLabel,
+  toCertificateChainPem,
+  toCertificatePem,
+  toPrivateKeyPem,
+  toSshPublicKey,
+} from './pem.js';
 
 const CERTIFICATE = readFileSync(
   new URL('../iam/user-credentials/fixtures/test-certificate.pem', import.meta.url),
@@ -55,6 +61,38 @@ describe('PEM checks', () => {
     ])('should refuse a body with %s', (_label, body) => {
       // Act
       const pem = toCertificatePem(body);
+
+      // Assert
+      expect(pem).toBeNull();
+    });
+  });
+
+  describe('certificate chains', () => {
+    const REENCODED = new X509Certificate(CERTIFICATE).toString();
+    /** Cut inside its base64, but with its END line. */
+    const CUT_CERTIFICATE = [
+      ...CERTIFICATE.trim().split('\n').slice(0, 5),
+      '-----END CERTIFICATE-----',
+    ].join('\n');
+
+    it('should re-encode every certificate in the order given', () => {
+      // Act
+      const pem = toCertificateChainPem(`${CERTIFICATE.replace(/\n/g, '\r\n')}\n\n${CERTIFICATE}`);
+
+      // Assert
+      expect(pem).toBe(REENCODED + REENCODED);
+    });
+
+    it.each([
+      ['a cut certificate at the end', `${CERTIFICATE}\n${CUT_CERTIFICATE}`],
+      ['a cut certificate at the start', `${CUT_CERTIFICATE}\n${CERTIFICATE}`],
+      ['a certificate without its END line', `${CERTIFICATE}\n${TRUNCATED_CERTIFICATE}`],
+      ['text between the certificates', `${CERTIFICATE}\nissuer\n${CERTIFICATE}`],
+      ['a private key', `${CERTIFICATE}\n${PKCS8_KEY}`],
+      ['nothing', ''],
+    ])('should refuse a chain with %s', (_label, chain) => {
+      // Act
+      const pem = toCertificateChainPem(chain);
 
       // Assert
       expect(pem).toBeNull();

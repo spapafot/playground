@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   formatImageStatus,
+  formatLifecycleAction,
   formatLifecycleCount,
   lifecycleRulesOf,
   newLifecycleRuleValues,
@@ -37,13 +38,29 @@ const VALUES: LifecycleRuleValues = {
   tags: '',
   countType: 'sinceImagePushed',
   count: '14',
-  action: { type: 'expire' },
+  action: 'expire',
 };
 
 describe('lifecycle policy model', () => {
   it('should turn the form into a rule and back without losing a field', () => {
     expect(toLifecycleRule(toLifecycleRuleValues(PREFIX_RULE))).toEqual(PREFIX_RULE);
     expect(toLifecycleRule(toLifecycleRuleValues(ANY_RULE))).toEqual(ANY_RULE);
+    const archiveRule: LifecycleRule = {
+      ...ANY_RULE,
+      action: { type: 'transition', targetStorageClass: 'archive' },
+    };
+    expect(toLifecycleRule(toLifecycleRuleValues(archiveRule))).toEqual(archiveRule);
+  });
+
+  it('should keep the storage class that another client stored in an edited rule', () => {
+    const stored: LifecycleRule = {
+      ...ANY_RULE,
+      selection: { ...ANY_RULE.selection, storageClass: 'standard' },
+    };
+
+    const edited = toLifecycleRule({ ...toLifecycleRuleValues(stored), count: '5' }, stored);
+
+    expect(edited.selection).toEqual({ ...stored.selection, countNumber: 5 });
   });
 
   it('should write tag patterns for wildcard matching', () => {
@@ -109,5 +126,7 @@ describe('lifecycle policy model', () => {
     expect(formatImageStatus(ANY_RULE)).toBe('Any');
     expect(formatLifecycleCount(PREFIX_RULE)).toBe('1 day since pushed');
     expect(formatLifecycleCount(ANY_RULE)).toBe('More than 10');
+    expect(formatLifecycleAction('EXPIRE')).toBe('Expire');
+    expect(formatLifecycleAction('transition')).toBe('Archive');
   });
 });

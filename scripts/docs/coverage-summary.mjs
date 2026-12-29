@@ -36,6 +36,7 @@ const SERVICES = [
   'ecs',
   'ecr',
   'cognito',
+  'acm',
   'kms',
   'secretsmanager',
   'rds',

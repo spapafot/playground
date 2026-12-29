@@ -35,7 +35,9 @@ export interface CapacityProviderVolume extends VolumeSettings {
 }
 
 /** The launch settings without a field, by their name in the API. A duplicate gets them as they are. */
-export type OtherLaunchSettings = Record<string, unknown>;
+export interface OtherLaunchSettings extends Record<string, unknown> {
+  cpuOptions?: { nestedVirtualization?: 'ENABLED' | 'DISABLED' };
+}
 
 export interface CapacityProvider extends CapacityProviderSummary {
   description: string | null;

@@ -5,10 +5,12 @@ import { createInstanceType } from '../instances/instances-test-data';
 import {
   EMPTY_ADVANCED_DRAFT,
   EMPTY_SPOT_DRAFT,
+  acceptsDefaultCpuCounts,
   advancedDraftFrom,
   advancedSettingsOf,
   defaultCpuCounts,
   fitAdvancedDraft,
+  initialCpuCounts,
   reservationNeedsOf,
   validateReservation,
   validateSpotDraft,
@@ -247,6 +249,28 @@ describe('launch-advanced', () => {
 
       expect(reservationError(draft)).toBe('Select a Capacity Reservation.');
       expect(reservationError(draft, { isLaunch: false })).toBeUndefined();
+    });
+  });
+
+  describe('initialCpuCounts', () => {
+    const type = createInstanceType('r8a.2xlarge');
+    const withCores = (cores: number, validCores: number[]) => ({
+      ...type,
+      details: { ...type.details, cores, threadsPerCore: 1 },
+      launchSupport: { ...type.launchSupport, validCores },
+    });
+
+    it('should start from the most cores that are accepted when the default is refused', () => {
+      expect(acceptsDefaultCpuCounts(withCores(8, [1, 2, 3, 4]))).toBe(false);
+      expect(initialCpuCounts(withCores(8, [1, 2, 3, 4]))).toEqual({
+        coreCount: 4,
+        threadsPerCore: 1,
+      });
+    });
+
+    it('should start from the default otherwise, also for a type without a choice', () => {
+      expect(initialCpuCounts(withCores(4, [2, 4])).coreCount).toBe(4);
+      expect(acceptsDefaultCpuCounts(withCores(1, []))).toBe(true);
     });
   });
 

@@ -15,6 +15,14 @@ export function isOwnImage(image: ImageSummary): boolean {
   return image.ownerId === DEFAULT_ACCOUNT_ID;
 }
 
+export const LAUNCH_DISABLED_REASON =
+  "You can't launch instances from a disabled AMI. Enable it first.";
+
+/** EC2 starts no instance from a disabled AMI. */
+export function isDisabledImage(image: ImageSummary): boolean {
+  return image.state === 'disabled';
+}
+
 export function amiNameError(name: string): string | undefined {
   if (name.trim().length === 0) return 'Enter a name for the AMI.';
   if (name.length < MIN_AMI_NAME_LENGTH || name.length > MAX_AMI_NAME_LENGTH) {

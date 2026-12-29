@@ -1,17 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  capacityFormValues,
   type CapacityFormErrors,
+  duplicateFormValues,
   iopsConstraint,
   type LaunchDraft,
   validateCapacityForm,
   type VolumeSettingsDraft,
+  withNestedVirtualization,
+  withPersistentVolumeType,
+  newVolume,
 } from './capacity-form';
 import { createProvider, RESERVATION_ID } from './capacity-test-data';
 
 const GROUP_ARN = 'arn:aws:resource-groups:us-east-1:000000000000:group/lc-group';
-const values = capacityFormValues('lc-role', createProvider());
+const values = duplicateFormValues('lc-role', createProvider());
 
 function rootVolumeErrors(
   settings: Partial<VolumeSettingsDraft>,
@@ -54,7 +57,7 @@ describe('The checks of a capacity provider', () => {
   it.each(['open', 'none'] as const)(
     'should refuse the preference %s with a reservation or a group',
     (reservationPreference) => {
-      const refused = [expect.stringMatching(/^Choose Capacity Reservations only/), null, null];
+      const refused = [expect.stringMatching(/^Choose "Use reserved only"/), null, null];
       expect(reservationErrors({ reservationPreference, reservationId: RESERVATION_ID })).toEqual(
         refused,
       );
@@ -77,4 +80,40 @@ describe('The checks of a capacity provider', () => {
       ).toEqual([null, null, 'Enter a Capacity Reservation ID or a resource group ARN, not both.']);
     },
   );
+
+  it('should name the second of two volumes with one name', () => {
+    const [volume] = values.volumes;
+    const { volumes } = validateCapacityForm({ ...values, volumes: [volume!, volume!] });
+    expect(volumes.map(({ name }) => name)).toEqual([null, 'Names must be unique.']);
+  });
+
+  it('should take lifetimes from 1 minute to 14 days', () => {
+    const errorOf = (amount: string, unit: 'seconds' | 'hours') =>
+      validateCapacityForm({ ...values, maxLifetime: { amount, unit } }).maxLifetime;
+    expect(errorOf('59', 'seconds')).toBe('Enter at least 1 minute.');
+    expect(errorOf('60', 'seconds')).toBeNull();
+    expect(errorOf('336', 'hours')).toBeNull();
+    expect(errorOf('337', 'hours')).toBe('Enter at most 14 days (336 hours).');
+  });
+});
+
+describe('Changes of the form', () => {
+  it('should not name the defaults of gp3 when another volume type removes them', () => {
+    const changed = withPersistentVolumeType(newVolume(), 'st1');
+    expect(changed).toMatchObject({ iops: '', throughput: '', droppedNote: null });
+    expect(withPersistentVolumeType(changed, 'gp3')).toMatchObject({
+      iops: '3000',
+      throughput: '125',
+    });
+  });
+
+  it('should keep the other settings when nested virtualization is switched', () => {
+    const propagatedTags = { team: 'support' };
+    const enabled = withNestedVirtualization({ propagatedTags }, true);
+    expect(enabled).toEqual({
+      propagatedTags,
+      cpuOptions: { nestedVirtualization: 'ENABLED' },
+    });
+    expect(withNestedVirtualization(enabled, false)).toEqual({ propagatedTags });
+  });
 });

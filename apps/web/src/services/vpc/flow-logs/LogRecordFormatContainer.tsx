@@ -6,17 +6,17 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { JsonBlock } from '../../../components/JsonBlock';
-import { DEFAULT_LOG_FIELDS, LOG_FIELDS, toLogFormat } from './flow-log-fields';
-import type { FlowLogDraft } from './flow-log-form';
+import { LOG_FIELDS, toLogFormat, TRANSIT_GATEWAY_LOG_FIELDS } from './flow-log-fields';
+import { defaultLogFields, type FlowLogDraft } from './flow-log-form';
 
 const DEFAULT_FORMAT = 'default';
 const CUSTOM_FORMAT = 'custom';
 const TOKEN_LIMIT = 8;
 const FIELDS_CONTROL_ID = 'flow-log-fields';
-const FIELD_OPTIONS = LOG_FIELDS.map((field) => ({ value: field, label: field }));
 
 interface LogRecordFormatContainerProps {
   draft: FlowLogDraft;
+  isTransitGateway: boolean;
   errorText?: string;
   onChange: (changes: Partial<FlowLogDraft>) => void;
 }
@@ -24,10 +24,12 @@ interface LogRecordFormatContainerProps {
 /** "Log record format": the default fields, or a choice of them in the order they are picked. */
 export function LogRecordFormatContainer({
   draft,
+  isTransitGateway,
   errorText,
   onChange,
 }: LogRecordFormatContainerProps) {
   const { isCustomFormat, fields } = draft;
+  const allFields = isTransitGateway ? TRANSIT_GATEWAY_LOG_FIELDS : LOG_FIELDS;
   return (
     <Container
       header={
@@ -60,7 +62,7 @@ export function LogRecordFormatContainer({
               tokenLimit={TOKEN_LIMIT}
               i18nStrings={{ tokenLimitShowMore: 'Show more', tokenLimitShowFewer: 'Show fewer' }}
               deselectAriaLabel={(option) => `Remove ${option.label ?? ''}`}
-              options={FIELD_OPTIONS}
+              options={allFields.map((field) => ({ value: field, label: field }))}
               selectedOptions={fields.map((field) => ({ value: field, label: field }))}
               onChange={({ detail }) =>
                 onChange({
@@ -72,7 +74,7 @@ export function LogRecordFormatContainer({
         )}
         <FormField label="Format preview">
           <JsonBlock
-            text={toLogFormat(isCustomFormat ? fields : DEFAULT_LOG_FIELDS)}
+            text={toLogFormat(isCustomFormat ? fields : defaultLogFields(isTransitGateway))}
             label="Format preview"
           />
         </FormField>

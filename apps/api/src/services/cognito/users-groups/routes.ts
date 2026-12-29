@@ -36,8 +36,10 @@ import {
   forgetDevice,
   getUser,
   listUserDevices,
+  listUserSessions,
   listUsers,
   resetUserPassword,
+  revokeUserSession,
   setDeviceRemembered,
   setUserEnabled,
   setUserPassword,
@@ -72,6 +74,7 @@ const COGNITO_NAME_PATTERN = /^[\p{L}\p{M}\p{S}\p{N}\p{P}]+$/u;
 const JOB_NAME_PATTERN = /^[\w\s+=,.@-]+$/;
 const JOB_ID_PATTERN = /^import-[0-9a-zA-Z-]+$/;
 const DEVICE_KEY_PATTERN = /^[\w-]+_[0-9a-f-]+$/;
+const SESSION_ID_PATTERN = /^(sso|tkn)[a-z0-9]{25}$/;
 const EVENT_ID_PATTERN = /^[\w+-]+$/;
 const ROLE_NAME_PATTERN = /^[\w+=,.@-]+$/;
 const ARN_PATTERN = /^arn:[\w+=/,.@-]+:[\w+=/,.@-]+:[\w+=/,.@-]*:[0-9]+:[\w+=/,.@-]+$/;
@@ -103,6 +106,9 @@ const deviceParamSchema = userParamSchema.extend({
     .string()
     .max(MAX_DEVICE_KEY_LENGTH)
     .regex(DEVICE_KEY_PATTERN, 'Expected a device key such as us-east-1_<id>'),
+});
+const sessionParamSchema = userParamSchema.extend({
+  sessionId: z.string().regex(SESSION_ID_PATTERN, 'Expected a session ID such as tkn<id>'),
 });
 const deviceStatusSchema = z.object({ isRemembered: z.boolean() });
 const authEventParamSchema = userParamSchema.extend({
@@ -274,6 +280,21 @@ function userRoutes(context: CognitoContext): Hono {
     const { poolId, userName } = c.req.valid('param');
     return c.json({ devices: await listUserDevices(context.cognito(), poolId, userName) });
   });
+
+  routes.get(`${USER_PATH}/sessions`, validate('param', userParamSchema), async (c) => {
+    const { poolId, userName } = c.req.valid('param');
+    return c.json({ sessions: await listUserSessions(context.cognito(), poolId, userName) });
+  });
+
+  routes.delete(
+    `${USER_PATH}/sessions/:sessionId`,
+    validate('param', sessionParamSchema),
+    async (c) => {
+      const { poolId, userName, sessionId } = c.req.valid('param');
+      await revokeUserSession(context.cognito(), poolId, userName, sessionId);
+      return c.body(null, 204);
+    },
+  );
 
   routes.put(
     `${USER_PATH}/devices/:deviceKey`,

@@ -19,9 +19,19 @@ const NO_METRIC = '---';
 const MAX_INPUT_ROWS = 8;
 
 function formatMetric(value: number | null | undefined, unit = ''): string {
-  return value === null || value === undefined
-    ? NO_METRIC
-    : `${value.toLocaleString('en-US')}${unit}`;
+  return value === null || value === undefined ? NO_METRIC : `${value}${unit}`;
+}
+
+/** "Monday, January 5, 2026" */
+const dayFormatter = new Intl.DateTimeFormat('en-US', { dateStyle: 'full' });
+
+function isSameDay(day: Date, other: Date | undefined): boolean {
+  return day.toDateString() === other?.toDateString();
+}
+
+/** The line above the first message of a day. */
+function DayLine({ day }: { day: Date }) {
+  return <div className="agentcore-chat-day">{dayFormatter.format(day)}</div>;
 }
 
 /** The readings of the last answer. */
@@ -31,7 +41,7 @@ function Metrics({ answer }: { answer: HarnessAnswer | undefined }) {
       <span>Input: {formatMetric(answer?.inputTokens)}</span>
       <span>Output: {formatMetric(answer?.outputTokens)}</span>
       <span>Total: {formatMetric(answer?.totalTokens)}</span>
-      <span>Latency: {formatMetric(answer?.latencyMs, ' ms')}</span>
+      <span>Latency: {formatMetric(answer?.latencyMs, 'ms')}</span>
     </div>
   );
 }
@@ -153,9 +163,12 @@ export function ChatPane({ harness, chat, refusal, onSend }: ChatPaneProps) {
             and the numbers of tokens change its answers.
           </Alert>
         )}
-        {entries.map((entry) => (
-          <ChatEntryView key={entry.id} entry={entry} harnessName={harness.name} />
-        ))}
+        {entries.flatMap((entry, index) => [
+          ...(isSameDay(entry.at, entries[index - 1]?.at)
+            ? []
+            : [<DayLine key={`day-${entry.id}`} day={entry.at} />]),
+          <ChatEntryView key={entry.id} entry={entry} harnessName={harness.name} />,
+        ])}
         {isSending && <StatusIndicator type="loading">Waiting for the answer</StatusIndicator>}
         {failure && (
           <Alert type={failure.type} header={failure.header}>

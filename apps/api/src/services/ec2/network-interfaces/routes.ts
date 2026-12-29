@@ -132,10 +132,23 @@ const ipAddressChangeSchema = z.object({
   unassignIpv4: ipv4List,
   assignIpv4: ipv4List,
   assignIpv4Count: addressCount,
+  unassignIpv6: ipv6List,
   assignIpv6: ipv6List,
   assignIpv6Count: addressCount,
   allowReassignment: z.boolean().default(false),
 });
+
+const ipv6PrefixChangeSchema = z
+  .object({
+    unassign: z
+      .array(z.cidrv6('Expected an IPv6 prefix'))
+      .max(MAX_ADDRESSES_PER_CHANGE)
+      .default([]),
+    assign: ipv6PrefixesSchema.optional(),
+  })
+  .refine(({ unassign, assign }) => unassign.length > 0 || assign !== undefined, {
+    message: 'Send prefixes to unassign, to assign or both',
+  });
 
 export function createNetworkInterfacesRoutes(clients: Ec2Context) {
   const service = createNetworkInterfacesService(clients.ec2);
@@ -205,12 +218,12 @@ export function createNetworkInterfacesRoutes(clients: Ec2Context) {
         return context.body(null, 204);
       },
     )
-    .post(
+    .put(
       '/:networkInterfaceId/ipv6-prefixes',
       validate('param', networkInterfaceParam),
-      validate('json', ipv6PrefixesSchema),
+      validate('json', ipv6PrefixChangeSchema),
       async (context) => {
-        await service.assignIpv6Prefixes(
+        await service.changeIpv6Prefixes(
           context.req.valid('param').networkInterfaceId,
           context.req.valid('json'),
         );

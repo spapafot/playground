@@ -43,6 +43,8 @@ import type { AttachedAgentVersion, CapacityProvider } from './capacity-types';
 import { DeleteCapacityProviderModal, EditCapacityProviderModal } from './CapacityProviderModals';
 import { CapacityProviderNotFound } from './CapacityProviderNotFound';
 
+const NESTED_VIRTUALIZATION_LABELS = { ENABLED: 'Enabled', DISABLED: 'Disabled' };
+
 const VERSION_COLUMNS: TableProps.ColumnDefinition<AttachedAgentVersion>[] = [
   {
     id: 'agentId',
@@ -72,9 +74,9 @@ function ProviderDetails({ provider }: { provider: CapacityProvider }) {
           { label: 'Status', value: <StatusCell status={provider.status} /> },
           { label: 'Description', value: provider.description ?? EMPTY_VALUE },
           {
-            label: 'Service role',
+            label: 'Infrastructure role',
             value: operatorRoleArn ? (
-              <CopyableValue label="Service role" value={operatorRoleArn} />
+              <CopyableValue label="Infrastructure role" value={operatorRoleArn} />
             ) : (
               EMPTY_VALUE
             ),
@@ -90,6 +92,7 @@ function ProviderDetails({ provider }: { provider: CapacityProvider }) {
 function Infrastructure({ provider }: { provider: CapacityProvider }) {
   const { monitoring, capacityReservation } = provider;
   const preference = capacityReservation?.preference;
+  const nestedVirtualization = provider.otherLaunchSettings.cpuOptions?.nestedVirtualization;
   const otherSettings = formatOtherSettings(provider.otherLaunchSettings);
   return (
     <Container header={<Header variant="h2">Infrastructure</Header>}>
@@ -105,16 +108,22 @@ function Infrastructure({ provider }: { provider: CapacityProvider }) {
               label: 'Idle instance timeout',
               value: formatSeconds(provider.idleInstanceTimeoutSeconds),
             },
-            { label: 'Maximum lifetime', value: formatSeconds(provider.maxLifetimeSeconds) },
+            { label: 'Instance max lifetime', value: formatSeconds(provider.maxLifetimeSeconds) },
             {
               label: 'Monitoring',
               value: monitoring ? MONITORING_LABELS[monitoring] : EMPTY_VALUE,
             },
-            { label: 'SSH key pair', value: provider.keyPairName ?? EMPTY_VALUE },
-            { label: 'IAM instance profile', value: provider.instanceProfileArn ?? EMPTY_VALUE },
+            { label: 'SSH key', value: provider.keyPairName ?? EMPTY_VALUE },
+            { label: 'Instance profile', value: provider.instanceProfileArn ?? EMPTY_VALUE },
             {
-              label: 'Capacity Reservation preference',
+              label: 'Capacity reservation preference',
               value: preference ? RESERVATION_PREFERENCE_LABELS[preference] : EMPTY_VALUE,
+            },
+            {
+              label: 'Nested virtualization',
+              value: nestedVirtualization
+                ? NESTED_VIRTUALIZATION_LABELS[nestedVirtualization]
+                : EMPTY_VALUE,
             },
             { label: 'Capacity Reservation ID', value: capacityReservation?.id ?? EMPTY_VALUE },
             {
@@ -123,7 +132,7 @@ function Infrastructure({ provider }: { provider: CapacityProvider }) {
             },
           ]}
         />
-        {otherSettings && (
+        {otherSettings !== '' && (
           <Box color="text-body-secondary">
             Settings that Playground does not show: {otherSettings}.
           </Box>
@@ -139,7 +148,7 @@ function RootVolume({ rootVolume }: Pick<CapacityProvider, 'rootVolume'>) {
       <KeyValuePairs
         columns={3}
         items={[
-          { label: 'Free space', value: formatGib(rootVolume?.freeSpaceGiB) },
+          { label: 'Free disk space', value: formatGib(rootVolume?.freeSpaceGiB) },
           { label: 'Volume type', value: rootVolume?.volumeType ?? EMPTY_VALUE },
           { label: 'IOPS', value: formatIops(rootVolume?.iops) },
           { label: 'Throughput', value: formatThroughput(rootVolume?.throughput) },
@@ -157,17 +166,17 @@ function Volumes({ volumes }: Pick<CapacityProvider, 'volumes'>) {
       items={volumes}
       trackBy="name"
       variant="container"
-      ariaLabels={{ tableLabel: 'Persistent volumes' }}
-      header={<Header counter={`(${volumes.length})`}>Persistent volumes</Header>}
+      ariaLabels={{ tableLabel: 'Storage configurations' }}
+      header={<Header counter={`(${volumes.length})`}>Storage configurations</Header>}
       empty={
         <EmptyState
-          title="No persistent volumes"
+          title="No volumes"
           description="This capacity provider has no volumes for agents to mount."
         />
       }
       columnDefinitions={[
         { id: 'name', header: 'Name', cell: ({ name }) => name, isRowHeader: true },
-        { id: 'size', header: 'Size', cell: ({ sizeGiB }) => formatGib(sizeGiB) },
+        { id: 'size', header: 'Volume size', cell: ({ sizeGiB }) => formatGib(sizeGiB) },
         { id: 'type', header: 'Volume type', cell: ({ volumeType }) => volumeType ?? EMPTY_VALUE },
         { id: 'iops', header: 'IOPS', cell: ({ iops }) => formatIops(iops) },
         {

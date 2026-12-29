@@ -1,30 +1,32 @@
 import AttributeEditor from '@cloudscape-design/components/attribute-editor';
 import Box from '@cloudscape-design/components/box';
 import Checkbox from '@cloudscape-design/components/checkbox';
-import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
-import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 
-import { LogGroupsFields } from '../components/LogGroupsFields';
-import { OptionalLabel } from '../components/OptionalLabel';
-import { ServiceRoleField } from '../components/ServiceRoleField';
+import { CollapsibleSection } from '../components/CollapsibleSection';
+import { RolePermissionsFields } from '../components/RolePermissionsFields';
+import { SubSection } from '../components/SubSection';
 import {
   type ConfigurationFormErrors,
   type ConfigurationFormValues,
   EMPTY_FILTER,
-  EVALUATORS_CONSTRAINT,
   type FilterRow,
   type FilterValueType,
   MAX_FILTERS,
 } from './configuration-form';
 import { FILTER_OPERATOR_LABELS, formatOtherSettings } from './evaluations-format';
 import type { EvaluationConfiguration, FilterOperator } from './evaluations-types';
-import { EvaluatorsField } from './EvaluatorsField';
+import './evaluations.css';
 import { NAME_CONSTRAINT } from './evaluator-form';
+import { EvaluatorsSection } from './EvaluatorsSection';
+import { InputDataSourceSection } from './InputDataSourceSection';
+import { SamplingRateField } from './SamplingRateField';
+
+const DESCRIPTION_ROWS = 6;
 
 const OPERATOR_OPTIONS = Object.entries(FILTER_OPERATOR_LABELS).map(([value, label]) => ({
   value,
@@ -47,32 +49,9 @@ interface FieldsProps {
   onChange: (changes: Partial<ConfigurationFormValues>) => void;
 }
 
-function DataSourceFields({ values, errors, onChange }: FieldsProps) {
-  return (
-    <SpaceBetween size="l">
-      <FormField
-        label="Service name"
-        description="The name of the agent in its traces, for example <agent name>.DEFAULT."
-        errorText={errors?.serviceName}
-      >
-        <Input
-          value={values.serviceName}
-          placeholder="<agent name>.DEFAULT"
-          onChange={({ detail }) => onChange({ serviceName: detail.value })}
-        />
-      </FormField>
-      <LogGroupsFields
-        values={values}
-        onChange={onChange}
-        errorText={errors?.logGroups}
-        mustExist
-      />
-    </SpaceBetween>
-  );
-}
-
 function FiltersField({ values, errors, onChange }: FieldsProps) {
   const { filters } = values;
+  const free = Math.max(MAX_FILTERS - filters.length, 0);
 
   function changeFilter(index: number, changes: Partial<FilterRow>): void {
     onChange({
@@ -87,19 +66,14 @@ function FiltersField({ values, errors, onChange }: FieldsProps) {
   }
 
   return (
-    <FormField
-      label={<OptionalLabel>Filters</OptionalLabel>}
-      description="Only traces that match every filter are evaluated."
-      stretch
-    >
+    <FormField label="Filter traces" stretch>
       <AttributeEditor
         items={filters}
         addButtonText="Add filter"
         removeButtonText="Remove"
         removeButtonAriaLabel={({ key }) => `Remove filter ${key}`.trim()}
         disableAddButton={filters.length >= MAX_FILTERS}
-        additionalInfo={`Up to ${MAX_FILTERS} filters.`}
-        empty="No filters."
+        additionalInfo={`You can add ${free} more ${free === 1 ? 'filter' : 'filters'}`}
         definition={[
           {
             label: 'Key',
@@ -172,36 +146,77 @@ function FiltersField({ values, errors, onChange }: FieldsProps) {
   );
 }
 
-function SamplingFields(props: FieldsProps) {
-  const { values, errors, onChange } = props;
+function DetailsSection({ values, errors, onChange, stored }: ConfigurationFormFieldsProps) {
+  const hasOptionalError = Boolean(errors?.description ?? errors?.sessionTimeout);
+  const otherSettings = stored?.otherSettings ?? [];
   return (
-    <SpaceBetween size="l">
-      <FormField
-        label="Sampling percentage"
-        description="The share of the traces to evaluate."
-        constraintText="From 0.01 to 100."
-        errorText={errors?.samplingPercentage}
-      >
-        <Input
-          value={values.samplingPercentage}
-          inputMode="decimal"
-          onChange={({ detail }) => onChange({ samplingPercentage: detail.value })}
-        />
-      </FormField>
-      <FormField
-        label={<OptionalLabel>Session timeout</OptionalLabel>}
-        description="A session without activity for this long counts as complete."
-        constraintText="In minutes, from 1 to 1440. The default is 15."
-        errorText={errors?.sessionTimeout}
-      >
-        <Input
-          value={values.sessionTimeout}
-          inputMode="numeric"
-          onChange={({ detail }) => onChange({ sessionTimeout: detail.value })}
-        />
-      </FormField>
-      <FiltersField {...props} />
-    </SpaceBetween>
+    <CollapsibleSection
+      header="Evaluation configuration details"
+      hasError={Boolean(errors?.name) || hasOptionalError}
+    >
+      <SpaceBetween size="l">
+        {!stored && (
+          <FormField
+            label="Evaluation name"
+            constraintText={NAME_CONSTRAINT}
+            errorText={errors?.name}
+          >
+            <Input
+              value={values.name}
+              placeholder="Enter evaluation name"
+              onChange={({ detail }) => onChange({ name: detail.value })}
+            />
+          </FormField>
+        )}
+        {!stored && (
+          <Checkbox
+            checked={values.isEnabled}
+            description="This resource will be activated once created."
+            onChange={({ detail }) => onChange({ isEnabled: detail.checked })}
+          >
+            Enable this evaluation configuration once created
+          </Checkbox>
+        )}
+        <SubSection header="Additional configurations" isOptional hasError={hasOptionalError}>
+          <SpaceBetween size="l">
+            <FormField
+              label="Description"
+              constraintText="Maximum 200 characters."
+              errorText={errors?.description}
+            >
+              <Textarea
+                value={values.description}
+                rows={DESCRIPTION_ROWS}
+                placeholder="Enter evaluation description"
+                onChange={({ detail }) => onChange({ description: detail.value })}
+              />
+            </FormField>
+            <FormField
+              label="Session idle timeout *"
+              constraintText="Specify a duration between 1 and 60 minutes."
+              errorText={errors?.sessionTimeout}
+            >
+              <div className="evaluation-timeout">
+                <div className="evaluation-number">
+                  <Input
+                    value={values.sessionTimeout}
+                    inputMode="numeric"
+                    onChange={({ detail }) => onChange({ sessionTimeout: detail.value })}
+                  />
+                </div>
+                <span className="evaluation-unit">minutes</span>
+              </div>
+            </FormField>
+          </SpaceBetween>
+        </SubSection>
+        {otherSettings.length > 0 && (
+          <Box color="text-body-secondary">
+            The configuration also has settings that this form does not show:{' '}
+            {formatOtherSettings(otherSettings)}. They stay as they are.
+          </Box>
+        )}
+      </SpaceBetween>
+    </CollapsibleSection>
   );
 }
 
@@ -211,97 +226,45 @@ interface ConfigurationFormFieldsProps extends FieldsProps {
   stored?: EvaluationConfiguration;
 }
 
-export function ConfigurationFormFields({
-  defaultRoleName,
-  stored,
-  ...props
-}: ConfigurationFormFieldsProps) {
-  const { values, errors, onChange } = props;
-  const otherSettings = stored?.otherSettings ?? [];
+export function ConfigurationFormFields(props: ConfigurationFormFieldsProps) {
+  const { values, errors, onChange, defaultRoleName } = props;
+  const hasFilterError = errors?.filters?.some(({ key, value }) => Boolean(key ?? value)) ?? false;
   return (
     <SpaceBetween size="l">
-      <Container header={<Header variant="h2">Configuration details</Header>}>
+      <DetailsSection {...props} />
+      <EvaluatorsSection
+        value={values.evaluatorIds}
+        onChange={(evaluatorIds) => onChange({ evaluatorIds })}
+        errorText={errors?.evaluatorIds ?? undefined}
+      />
+      <InputDataSourceSection values={values} errors={errors} onChange={onChange} />
+      <CollapsibleSection
+        header="Filters and sampling"
+        description="Define filter criteria and sampling rates for traces to evaluate."
+        hasError={hasFilterError || Boolean(errors?.samplingPercentage)}
+      >
         <SpaceBetween size="l">
-          {!stored && (
-            <FormField label="Name" constraintText={NAME_CONSTRAINT} errorText={errors?.name}>
-              <Input
-                value={values.name}
-                placeholder="Enter a name"
-                onChange={({ detail }) => onChange({ name: detail.value })}
-              />
-            </FormField>
-          )}
-          <FormField
-            label={<OptionalLabel>Description</OptionalLabel>}
-            constraintText="Up to 200 characters."
-            errorText={errors?.description}
-          >
-            <Textarea
-              value={values.description}
-              rows={2}
-              placeholder="Enter a description"
-              onChange={({ detail }) => onChange({ description: detail.value })}
-            />
-          </FormField>
-          {!stored && (
-            <Checkbox
-              checked={values.isEnabled}
-              onChange={({ detail }) => onChange({ isEnabled: detail.checked })}
-            >
-              Enable the configuration after it is created
-            </Checkbox>
-          )}
-          {otherSettings.length > 0 && (
-            <Box color="text-body-secondary">
-              The configuration also has settings that this form does not show:{' '}
-              {formatOtherSettings(otherSettings)}. They stay as they are.
-            </Box>
-          )}
+          <FiltersField values={values} errors={errors} onChange={onChange} />
+          <SamplingRateField
+            value={values.samplingPercentage}
+            errorText={errors?.samplingPercentage}
+            onChange={(samplingPercentage) => onChange({ samplingPercentage })}
+          />
         </SpaceBetween>
-      </Container>
-      <Container
-        header={
-          <Header variant="h2" description="The agent traces to evaluate, from CloudWatch Logs.">
-            Data source
-          </Header>
-        }
+      </CollapsibleSection>
+      <CollapsibleSection
+        header="Permissions"
+        description="Configure IAM permissions for resource access."
+        hasError={Boolean(errors?.role)}
       >
-        <DataSourceFields {...props} />
-      </Container>
-      <Container
-        header={
-          <Header variant="h2" description="Each evaluator scores the traces of the data source.">
-            Evaluators
-          </Header>
-        }
-      >
-        <EvaluatorsField
-          value={values.evaluatorIds}
-          onChange={(evaluatorIds) => onChange({ evaluatorIds })}
-          constraintText={EVALUATORS_CONSTRAINT}
-          errorText={errors?.evaluatorIds ?? undefined}
-        />
-      </Container>
-      <Container header={<Header variant="h2">Filters and sampling</Header>}>
-        <SamplingFields {...props} />
-      </Container>
-      <Container
-        header={
-          <Header
-            variant="h2"
-            description="The service role that reads the traces, calls the models and writes the results."
-          >
-            Permissions
-          </Header>
-        }
-      >
-        <ServiceRoleField
-          value={values.role}
-          onChange={(role) => onChange({ role })}
+        <RolePermissionsFields
+          heading="IAM runtime role"
+          role={values.role}
           defaultRoleName={defaultRoleName}
           errorText={errors?.role}
+          onChange={(role) => onChange({ role })}
         />
-      </Container>
+      </CollapsibleSection>
     </SpaceBetween>
   );
 }

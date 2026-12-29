@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { describeLive } from '../../../test/live-emulator.js';
 import { createLiveVpcContext } from '../vpc-live-context.js';
+import { waitUntil } from '../vpcs/wait.js';
 import type { FlowLogSummary } from './flow-logs-service.js';
 
 const live = createLiveVpcContext('flow-logs');
@@ -103,6 +104,54 @@ describeLive('Flow logs against the emulator', () => {
     expect(flowLogs).toMatchObject([{ resourceId: networkInterfaceId, status: 'ACTIVE' }]);
     expect(subnetFlowLogs).toEqual([]);
     expect(await list(networkInterfaceId)).toEqual([]);
+  });
+
+  it('should write Parquet files to an S3 bucket', async () => {
+    // Arrange
+    const vpcId = await live.createVpc('10.77.0.0/16');
+    const subnetId = await live.createSubnet(vpcId, '10.77.1.0/24');
+    const { body } = await live.send<{ networkInterface: { networkInterfaceId: string } }>(
+      'ec2/network-interfaces',
+      'POST',
+      { subnetId, description: live.name() },
+    );
+    const { networkInterfaceId } = body.networkInterface;
+    live.onCleanup(() => live.send(`ec2/network-interfaces/${networkInterfaceId}`, 'DELETE'));
+    const bucket = live.name();
+    await live.send('s3/buckets', 'POST', { name: bucket });
+    live.onCleanup(async () => {
+      await live.send(`s3/buckets/${bucket}/empty`, 'POST');
+      await live.send(`s3/buckets/${bucket}`, 'DELETE');
+    });
+
+    // Act
+    const created = await live.send<{ flowLogIds: string[] }>(
+      'vpc/flow-logs',
+      'POST',
+      createInput(networkInterfaceId, {
+        type: 's3',
+        bucketArn: `arn:aws:s3:::${bucket}`,
+        fileFormat: 'parquet',
+        hiveCompatiblePartitions: true,
+        perHourPartition: false,
+      }),
+    );
+    const flowLogId = created.body.flowLogIds[0] ?? '';
+    live.onCleanup(() => live.send(`vpc/flow-logs/${flowLogId}`, 'DELETE'));
+
+    // Assert: an interface without traffic gets records that say so
+    expect(created.status).toBe(201);
+    expect(await list(networkInterfaceId)).toMatchObject([{ fileFormat: 'parquet' }]);
+    const today = new Date().toISOString().slice(0, 10).split('-');
+    const prefix =
+      'AWSLogs/aws-account-id=000000000000/aws-service=vpcflowlogs/aws-region=us-east-1/' +
+      `year=${today[0]}/month=${today[1]}/day=${today[2]}/`;
+    await waitUntil(async () => {
+      const { body: listing } = await live.send<{ objects: Array<{ key: string }> }>(
+        `s3/buckets/${bucket}/objects?prefix=${encodeURIComponent(prefix)}`,
+      );
+      return listing.objects.some(({ key }) => key.endsWith('.log.parquet'));
+    }, 'a Parquet file');
   });
 
   it('should refuse a missing role and a missing bucket', async () => {

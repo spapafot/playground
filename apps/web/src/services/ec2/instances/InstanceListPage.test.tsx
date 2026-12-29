@@ -444,19 +444,22 @@ describe('InstanceListPage', () => {
       ).toEqual([{ enabled: true }]);
     });
 
-    it('should keep Change instance type disabled while the instance runs', async () => {
-      // Arrange
-      const user = userEvent.setup();
-      mockApi({ [instancesApiUrls.list]: { body: { instances: [createInstanceSummary()] } } });
-      renderApp(ec2Paths.instances);
-      await selectInstance(user, INSTANCE_ID);
+    it.each(['Change instance type', 'Change CPU options'])(
+      'should keep %s disabled while the instance runs',
+      async (text) => {
+        // Arrange
+        const user = userEvent.setup();
+        mockApi({ [instancesApiUrls.list]: { body: { instances: [createInstanceSummary()] } } });
+        renderApp(ec2Paths.instances);
+        await selectInstance(user, INSTANCE_ID);
 
-      // Act
-      const changeType = await chooseAction(user, 'Change instance type');
+        // Act
+        const item = await chooseAction(user, text);
 
-      // Assert
-      expect(changeType).toHaveAttribute('aria-disabled', 'true');
-    });
+        // Assert
+        expect(item).toHaveAttribute('aria-disabled', 'true');
+      },
+    );
 
     it('should say why actions are off for a running and a stopped instance together', async () => {
       // Arrange

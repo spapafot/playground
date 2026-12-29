@@ -21,6 +21,7 @@ import { NameTagField, TagsContainer } from '../components/NameAndTagsFields';
 import { useFormFlash } from '../../../shell/use-form-flash';
 import { useNameAndTags } from '../components/use-name-and-tags';
 import { VpcStateIndicator } from '../components/VpcStateIndicator';
+import { useTransitGateways } from '../transit-gateways/transit-gateways-queries';
 import {
   createFlowLogDraft,
   type FlowLogDraft,
@@ -53,17 +54,20 @@ interface FlowLogResource {
 
 interface CreateFlowLogFormProps {
   resources: readonly FlowLogResource[];
+  isTransitGateway: boolean;
   /** Where the form goes when it closes: the resource's tab, or the list for several. */
   returnPath: string;
 }
 
-function CreateFlowLogForm({ resources, returnPath }: CreateFlowLogFormProps) {
+function CreateFlowLogForm({ resources, isTransitGateway, returnPath }: CreateFlowLogFormProps) {
   const navigate = useNavigate();
   const flash = useFormFlash('vpc-create-flow-log');
   const createFlowLog = useCreateFlowLog();
   const nameAndTags = useNameAndTags();
   const [defaultRoleName] = useState(() => suggestRoleName(ROLE_NAME_PREFIX));
-  const [draft, setDraft] = useState<FlowLogDraft>(() => createFlowLogDraft(defaultRoleName));
+  const [draft, setDraft] = useState<FlowLogDraft>(() =>
+    createFlowLogDraft(defaultRoleName, isTransitGateway),
+  );
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = validateFlowLog(draft);
   const shownErrors = hasSubmitted ? errors : {};
@@ -97,7 +101,11 @@ function CreateFlowLogForm({ resources, returnPath }: CreateFlowLogFormProps) {
           <Header
             variant="h1"
             info={<InfoLink topic="Create flow log" />}
-            description="Flow logs capture the IP traffic of a network interface, or of all those in a subnet or a VPC."
+            description={
+              isTransitGateway
+                ? 'Flow logs capture the IP traffic that a transit gateway carries.'
+                : 'Flow logs capture the IP traffic of a network interface, or of all those in a subnet or a VPC.'
+            }
           >
             Create flow log
           </Header>
@@ -141,26 +149,32 @@ function CreateFlowLogForm({ resources, returnPath }: CreateFlowLogFormProps) {
                 showErrors={hasSubmitted}
                 placeholder="my-flow-log-01"
               />
-              <FormField label="Filter" description="The type of traffic to capture.">
-                <RadioGroup
-                  value={draft.trafficType}
-                  items={TRAFFIC_ITEMS}
-                  onChange={({ detail }) =>
-                    update({ trafficType: detail.value as FlowLogTrafficType })
-                  }
-                />
-              </FormField>
+              {!isTransitGateway && (
+                <FormField label="Filter" description="The type of traffic to capture.">
+                  <RadioGroup
+                    value={draft.trafficType}
+                    items={TRAFFIC_ITEMS}
+                    onChange={({ detail }) =>
+                      update({ trafficType: detail.value as FlowLogTrafficType })
+                    }
+                  />
+                </FormField>
+              )}
               <FormField
                 label="Maximum aggregation interval"
                 description="The longest time during which a flow is captured into one record."
               >
-                <RadioGroup
-                  value={String(draft.maxAggregationInterval)}
-                  items={INTERVAL_ITEMS}
-                  onChange={({ detail }) =>
-                    update({ maxAggregationInterval: Number(detail.value) as FlowLogInterval })
-                  }
-                />
+                {isTransitGateway ? (
+                  '1 minute'
+                ) : (
+                  <RadioGroup
+                    value={String(draft.maxAggregationInterval)}
+                    items={INTERVAL_ITEMS}
+                    onChange={({ detail }) =>
+                      update({ maxAggregationInterval: Number(detail.value) as FlowLogInterval })
+                    }
+                  />
+                )}
               </FormField>
               <FlowLogDestinationFields
                 draft={draft}
@@ -172,6 +186,7 @@ function CreateFlowLogForm({ resources, returnPath }: CreateFlowLogFormProps) {
           </Container>
           <LogRecordFormatContainer
             draft={draft}
+            isTransitGateway={isTransitGateway}
             errorText={shownErrors.fields}
             onChange={update}
           />
@@ -188,6 +203,7 @@ function useFlowLogResources(resourceIds: readonly string[]) {
   const vpcs = useVpcs();
   const subnets = useSubnets();
   const networkInterfaces = useNetworkInterfaces({ enabled: kind.id === 'network-interface' });
+  const transitGateways = useTransitGateways({ enabled: kind.id === 'transit-gateway' });
   const sources = {
     vpc: {
       query: vpcs,
@@ -203,6 +219,13 @@ function useFlowLogResources(resourceIds: readonly string[]) {
         id: networkInterfaceId,
         name,
         state: status,
+      })),
+    },
+    'transit-gateway': {
+      query: transitGateways,
+      candidates: transitGateways.data?.map((gateway) => ({
+        ...gateway,
+        id: gateway.transitGatewayId,
       })),
     },
   };
@@ -234,7 +257,7 @@ export function CreateFlowLogPage() {
     return (
       <NotFoundState
         title="Resource not found"
-        message="Create a flow log from the Actions menu of a VPC, a subnet or a network interface of this Region."
+        message="Create a flow log from the Actions menu of a VPC, a subnet, a network interface or a transit gateway of this Region."
         backHref={kind.listPath}
         backText={`Back to ${kind.listTitle}`}
       />
@@ -243,6 +266,7 @@ export function CreateFlowLogPage() {
   return (
     <CreateFlowLogForm
       resources={resources}
+      isTransitGateway={kind.isTransitGateway}
       returnPath={resources.length === 1 ? kind.flowLogsPath(firstId) : kind.listPath}
     />
   );

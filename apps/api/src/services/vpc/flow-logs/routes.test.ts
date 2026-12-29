@@ -154,17 +154,58 @@ describe('POST /api/vpc/flow-logs', () => {
     expect(ec2Mock.commandCalls(CreateFlowLogsCommand)).toHaveLength(0);
   });
 
-  it('should refuse a file format: the emulator writes no Parquet files', async () => {
+  it('should create a flow log for a transit gateway without a traffic type', async () => {
     // Act
     const { status } = await call(
       '/',
       'POST',
-      createInput({ destination: { ...S3_DESTINATION, fileFormat: 'parquet' } }),
+      createInput({
+        resourceIds: ['tgw-0a'],
+        trafficType: undefined,
+        maxAggregationInterval: 60,
+      }),
     );
 
     // Assert
+    expect(status).toBe(201);
+    const { input } = ec2Mock.commandCalls(CreateFlowLogsCommand)[0]?.args[0] ?? {};
+    expect(input).toMatchObject({ ResourceIds: ['tgw-0a'], ResourceType: 'TransitGateway' });
+    expect(input?.TrafficType).toBeUndefined();
+  });
+
+  it.each([
+    ['a VPC without a traffic type', { trafficType: undefined }],
+    [
+      'a transit gateway with a traffic type',
+      { resourceIds: ['tgw-0a'], maxAggregationInterval: 60 },
+    ],
+    ['a transit gateway with 10 minutes', { resourceIds: ['tgw-0a'], trafficType: undefined }],
+    ['a VPC and a transit gateway', { resourceIds: ['vpc-0a', 'tgw-0a'] }],
+    [
+      'an attachment of a transit gateway',
+      { resourceIds: ['tgw-attach-0a'], trafficType: undefined, maxAggregationInterval: 60 },
+    ],
+  ])('should refuse %s', async (_case, overrides) => {
+    const { status } = await call('/', 'POST', createInput(overrides));
+
     expect(status).toBe(400);
     expect(ec2Mock.commandCalls(CreateFlowLogsCommand)).toHaveLength(0);
+  });
+
+  it('should ask for Parquet files and refuse an unknown file format', async () => {
+    // Arrange
+    const create = (fileFormat: string) =>
+      call('/', 'POST', createInput({ destination: { ...S3_DESTINATION, fileFormat } }));
+
+    // Act
+    const parquet = await create('parquet');
+    const unknown = await create('orc');
+
+    // Assert
+    expect([parquet.status, unknown.status]).toEqual([201, 400]);
+    const calls = ec2Mock.commandCalls(CreateFlowLogsCommand);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.args[0].input.DestinationOptions?.FileFormat).toBe('parquet');
   });
 
   it('should send the bucket and its options for an S3 destination without a role', async () => {
@@ -293,6 +334,7 @@ describe('POST /api/vpc/flow-logs', () => {
     ['another aggregation interval', { maxAggregationInterval: 90 }],
     ['no role', { destination: logsDestination({}) }],
     ['a bucket name', { destination: { ...S3_DESTINATION, bucketArn: 'flow-logs' } }],
+    ['a misspelled setting', { destination: { ...S3_DESTINATION, fileFormats: 'parquet' } }],
   ])('should refuse %s', async (_case, overrides) => {
     const { status } = await call('/', 'POST', createInput(overrides));
 

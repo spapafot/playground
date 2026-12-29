@@ -17,7 +17,7 @@ import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.j
 import type { CognitoGroup } from './groups-service.js';
 import { IMPORT_ROLE_POLICY_NAME, type UserImportJob } from './import-jobs-service.js';
 import type { UserAuthEventPage } from './user-events-service.js';
-import type { CognitoUser, UserDevice } from './users-service.js';
+import type { CognitoUser, UserDevice, UserSession } from './users-service.js';
 
 const PREFIX = 'lc-cog-users';
 const PASSWORD = 'Lc-cog-Passw0rd!';
@@ -436,6 +436,53 @@ describeLive('Cognito users, groups and user import (live)', () => {
       // Assert
       expect(redirect).toMatch(/^https:\/\/localhost\/callback\?code=/);
       expect([afterPage, afterApi]).toEqual([0, 1]);
+    });
+
+    it('should list the sessions of a user and revoke one while the pool tracks them', async () => {
+      // Arrange
+      const pool = await cognito.send(
+        new CreateUserPoolCommand({
+          PoolName: uniqueName(`${PREFIX}-sessions`),
+          UserPoolTier: 'ESSENTIALS',
+        }),
+      );
+      const poolId = pool.UserPool?.Id ?? '';
+      poolIds.push(poolId);
+      const { UserPoolClient: client } = await cognito.send(
+        new CreateUserPoolClientCommand({
+          UserPoolId: poolId,
+          ClientName: `${PREFIX}-sessions`,
+          ExplicitAuthFlows: ['ALLOW_ADMIN_USER_PASSWORD_AUTH', 'ALLOW_REFRESH_TOKEN_AUTH'],
+        }),
+      );
+      const userName = uniqueName(PREFIX);
+      const userPath = `/${poolId}/users/${userName}`;
+      await call('POST', `/${poolId}/users`, { userName, invitation: 'NONE' });
+      await call('POST', `${userPath}/password`, { password: PASSWORD, permanent: true });
+      const untracked = await call('GET', `${userPath}/sessions`);
+      await call('PUT', `/${poolId}/session-tracking`, { isEnabled: true });
+      await cognito.send(
+        new AdminInitiateAuthCommand({
+          UserPoolId: poolId,
+          ClientId: client?.ClientId,
+          AuthFlow: 'ADMIN_USER_PASSWORD_AUTH',
+          AuthParameters: { USERNAME: userName, PASSWORD },
+        }),
+      );
+
+      // Act
+      const listed = (await call('GET', `${userPath}/sessions`)).body as {
+        sessions: UserSession[];
+      };
+      const sessionPath = `${userPath}/sessions/${listed.sessions[0]?.sessionId ?? ''}`;
+      const revoked = await call('DELETE', sessionPath);
+      const again = await call('DELETE', sessionPath);
+
+      // Assert
+      expect(untracked.status).toBe(400);
+      expect(listed.sessions).toMatchObject([{ type: 'TOKEN', clientId: client?.ClientId }]);
+      expect([revoked.status, again.status]).toEqual([204, 404]);
+      expect((await call('GET', `${userPath}/sessions`)).body).toEqual({ sessions: [] });
     });
 
     it('should answer 404 for a user that does not exist', async () => {

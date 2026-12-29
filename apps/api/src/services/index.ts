@@ -1,3 +1,4 @@
+import { acmModule } from './acm/index.js';
 import { amplifyModule } from './amplify/index.js';
 import { apigatewayModule } from './apigateway/index.js';
 import { bedrockModule } from './bedrock/index.js';
@@ -44,5 +45,6 @@ export const serviceModules: ServiceModule[] = [
   lightsailModule,
   vpcModule,
   amplifyModule,
+  acmModule,
   ssmModule,
 ];

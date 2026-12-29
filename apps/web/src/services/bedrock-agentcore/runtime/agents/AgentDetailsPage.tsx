@@ -96,7 +96,7 @@ function AgentDetails({
 
 function sourceItems({ code, containerUri }: AgentRuntime): KeyValuePairsProps.Item[] {
   if (!code) {
-    return [{ label: 'Container image URI', value: copyable('Container image URI', containerUri) }];
+    return [{ label: 'Image URI', value: copyable('Image URI', containerUri) }];
   }
   return [
     { label: 'Code', value: copyable('S3 URI of the code', codeUri(code)) },

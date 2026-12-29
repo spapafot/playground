@@ -199,6 +199,9 @@ export const consoleTheme: Theme = {
     colorBackgroundBadgeGrey: NEUTRAL.n150,
     colorTextBadgeGrey: NEUTRAL.n850,
     colorTextBadgeGreen: NEUTRAL.white,
+    // A blue badge is light blue with blue text (Parameter Store "Premium")
+    colorBackgroundBadgeBlue: BLUE.b100,
+    colorTextBadgeBlue: BLUE.b500,
     borderWidthFlashbarInlineStart: FLASHBAR_ACCENT_BORDER_WIDTH,
     // The dismiss button of a banner uses the "inverted" colors, meant for dark banners.
     colorTextInteractiveInvertedDefault: NEUTRAL.n700,

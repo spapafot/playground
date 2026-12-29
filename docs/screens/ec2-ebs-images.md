@@ -165,11 +165,11 @@ Capture values that are account data (AMI IDs of the capture Region, the Region 
 ## AMIs (`/ec2/amis`, convention)
 
 - Header h1 `Amazon Machine Images (AMIs)` + Info, counter `(n)`. Buttons: refresh, `Recycle Bin` (to `/ec2/recycle-bin?type=EC2_IMAGE`), `Actions`, primary `Launch instance from AMI` (disabled until one is selected and while it is pending; links to `ec2Paths.launchInstance({ imageId })`). EC2 Image Builder is left out.
-- Scope select before the filter: `Owned by me` (default) and `Public images`. Owned by me lists the AMIs made with Create image (instance Actions, see `ec2-instances.md`) and Copy AMI; empty state `No AMIs found` / "You don't own any AMIs in this Region." Public images lists every public image (the 62 Amazon AMIs and any AMI made public). The list polls every second while an AMI is `Pending`.
-- `Actions` (convention), for the selected AMI: `Edit AMI permissions`, `Copy AMI`, `Manage AMI deprecation`, `Deregister AMI`, `Manage tags`. On an AMI another account owns (the Amazon AMIs) every item but Copy AMI is disabled with "Only AMIs that you own can be changed."; Copy AMI is disabled while the AMI is pending ("This action is available when the AMI is available."). Left out: copying to another Region, disabling, deregistration protection, Create template from AMI, sharing with organizations or OUs and separate snapshot permissions.
+- Scope select before the filter: `Owned by me` (default), `Private images`, `Public images` and `Disabled images`. Owned by me lists the AMIs made with Create image (instance Actions, see `ec2-instances.md`) and Copy AMI; empty state `No AMIs found` / "You don't own any AMIs in this Region." Private images lists every AMI that is not public ("There are no private AMIs in this Region."). Public images lists every public image (the 62 Amazon AMIs and any AMI made public). Disabled images lists the own disabled AMIs, which EC2 leaves out of the other lists ("You don't have any disabled AMIs in this Region."). The list polls every second while an AMI is `Pending`.
+- `Actions` (convention), for the selected AMI: `Edit AMI permissions`, `Copy AMI`, `Manage AMI deprecation`, `Disable AMI`, `Enable AMI`, `Deregister AMI`, `Manage tags`. On an AMI another account owns (the Amazon AMIs) every item but Copy AMI is disabled with "Only AMIs that you own can be changed."; Copy AMI and Disable AMI are disabled while the AMI is pending ("This action is available when the AMI is available."). `Disable AMI` is disabled for a disabled AMI ("The AMI is disabled."), and `Enable AMI` for every other one ("This action is available when the AMI is disabled."). A disabled AMI can't be shared ("A disabled AMI can't be shared. Enable it first.") or launched: `Launch instance from AMI` is disabled with "You can't launch instances from a disabled AMI. Enable it first." Left out: copying to another Region, deregistration protection, Create template from AMI, sharing with organizations or OUs and separate snapshot permissions.
 - PropertyFilter placeholder `Search`, single selection, pagination, Preferences.
 - Columns: Name, AMI ID, AMI name, Source, Owner, Visibility, Status, Creation date, Platform, Root device name, Root device type, Block devices, Virtualization, Architecture, Boot mode, Deregistration protection, Usage operation, Description, Deprecation time. Visible by default: Name to Block devices.
-  - Formats: Name is the Name tag or `-`; Visibility `Public` / `Private`; Status `Available`; Platform the platform details (`Linux/UNIX`, `Windows`); Block devices `<device>=<snapshot>:<size>:<delete on termination>:<type>`.
+  - Formats: Name is the Name tag or `-`; Visibility `Public` / `Private`; Status `Available`, `Pending` or `Disabled`; Platform the platform details (`Linux/UNIX`, `Windows`); Block devices `<device>=<snapshot>:<size>:<delete on termination>:<type>`.
 - Split panel: `Select an AMI` / "Select an AMI above." or the selected AMI's details.
 
 ## AMI detail (`/ec2/amis/:imageId`, convention)
@@ -181,6 +181,16 @@ Capture values that are account data (AMI IDs of the capture Region, the Region 
 - Modal `Manage AMI deprecation`: AMI ID and AMI name; `AMI deprecation` with the checkbox `Enable`; when it is on, `Deprecation date and time` in UTC. Buttons `Cancel`, `Save`. The dialog stays open with the error.
 - Errors: "Enter a date and a time.", "Enter a date and time in the future.", "The deprecation time can be up to 10 years from now."
 - Flashes `Successfully set the deprecation time of AMI <id>.` and `Successfully disabled the deprecation of AMI <id>.` The details show it as `Deprecation time`.
+
+### Disable AMI and Enable AMI (built without a capture, labels from the AWS guide)
+
+- Modal `Disable AMI`: "Are you sure that you want to disable the following AMI?" with `<ami id> (<name>)` and what it means:
+  - "You can't launch new instances from a disabled AMI. Instances that are already running stay as they are."
+  - "Accounts that the AMI is shared with lose their access. A public AMI becomes private."
+  - "The AMI and its snapshots stay. Choose Disabled images on the AMIs page to find the AMI and enable it again."
+- Modal `Enable AMI`: "Are you sure that you want to enable the following AMI?" with "You can launch new instances from the AMI again." and "The AMI stays private. Accounts that could use it before it was disabled do not get their access back: share it with them again."
+- Buttons `Cancel` and the name of the dialog. Flashes `Successfully disabled AMI <id>.` and `Successfully enabled AMI <id>.` The dialog stays open with the error.
+- The launch and template forms never start with a disabled AMI: see `ec2-launch.md`.
 
 ### Deregister AMI (convention)
 
@@ -245,7 +255,8 @@ Probed on 2026-11-15 (findings shared with `ec2.md`).
   - CopyImage: `pending` to `available` in about 1 s; `Encrypted: true` gives encrypted snapshots; `CopyImageTags` copies the tags; the description is empty when omitted. Copying an Amazon AMI works, and the copy is owned by the account.
   - ModifyImageAttribute launch permissions: Add and Remove of a `UserId` or of `Group: all` (public) in one call work and DescribeImageAttribute reads them back; a public AMI shows in the `is-public` list. Removing an account that has no permission succeeds. A malformed account ID gives `InvalidUserID.Malformed`. Adding `all` while ImageBlockPublicAccess blocks new sharing gives `OperationNotPermitted`. Works on pending images.
   - Amazon AMIs: ModifyImageAttribute and DeregisterImage answer `AuthFailure` ("Not authorized for images").
-  - EnableImageDeprecation and DisableImageDeprecation work (DeprecationTime is rounded to the minute; a time in the past or more than 10 years ahead is `InvalidParameterValue`). Enable/DisableImageDeregistrationProtection answer 501 (scaffolded), and so did DisableImage and EnableImage before release 1.0.1407, so those actions are left out. A disabled AMI can't be launched, and DescribeImages lists it only with `IncludeDisabled`, so it leaves the AMI list.
+  - EnableImageDeprecation and DisableImageDeprecation work (DeprecationTime is rounded to the minute; a time in the past or more than 10 years ahead is `InvalidParameterValue`). Enable/DisableImageDeregistrationProtection answer 501 (scaffolded), so that action is left out.
+  - DisableImage and EnableImage work, also when repeated. A disabled AMI has the state `disabled`; DescribeImages lists it only with `IncludeDisabled`, but always answers it by ID. RunInstances refuses it with `InvalidAMIID.Unavailable`. Disabling removes every launch permission, and enabling does not bring them back. While an AMI is disabled the emulator still accepts new launch permissions (AWS does not), a deprecation time, tags, CopyImage, and a launch template that names it.
   - DeregisterImage with `DeleteAssociatedSnapshots` returns a result per snapshot and deletes them, except one that another AMI uses (`skipped`); without it the snapshots stay. Deregistering again gives `InvalidAMIID.Malformed` (400, not NotFound); DescribeImages of the ID gives `InvalidAMIID.NotFound`.
 - **Volumes:** every type creates (`creating` to `available` in about 550 ms). Encrypted volumes return no KmsKeyId. `SnapshotId` is an empty string for blank volumes (Playground shows `-`). Validation is partial: st1 below 125 GiB and a missing size are refused, gp3 IOPS above the limit, and more IOPS or throughput than the size allows, are accepted, so Playground checks them itself.
 - **CreateVolume from a snapshot:** works for your own snapshots; the size must be at least the snapshot's. The snapshots of public AMIs answer `InvalidSnapshot.NotFound`, so only own snapshots are offered.
@@ -270,9 +281,10 @@ Probed on 2026-11-15 (findings shared with `ec2.md`).
 
 | Method and path                                                                 | Answer                                                                      |
 | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `GET /?scope=self\|public`, `GET /:imageId`                                     | `{ images }`, `{ image }`                                                   |
+| `GET /?scope=self\|private\|public\|disabled`, `GET /:imageId`                  | `{ images }`, `{ image }`                                                   |
 | `POST /` with `{ instanceId, name, description?, noReboot, tags }`              | 201 `{ imageId }` (CreateImage; the tags go to the image and its snapshots) |
 | `POST /:imageId/copy` with `{ name, description?, copyTags, encrypted?, tags }` | 201 `{ imageId }` (CopyImage in us-east-1)                                  |
 | `DELETE /:imageId?deleteSnapshots=true\|false`                                  | `{ deletedSnapshots: [{ snapshotId, returnCode }] }`                        |
 | `PUT /:imageId/deprecation` (`{ deprecateAt }`, null disables it)               | 204                                                                         |
+| `PUT /:imageId/state` (`{ enabled }`)                                           | 204 (EnableImage or DisableImage)                                           |
 | `GET` / `PUT /:imageId/launch-permissions` (`{ public, accountIds, loaded }`)   | `{ launchPermissions }` / 204 (one ModifyImageAttribute with the changes)   |

@@ -4,6 +4,7 @@ import {
   GetPasswordDataCommand,
   ModifyInstanceAttributeCommand,
   ModifyInstanceCapacityReservationAttributesCommand,
+  ModifyInstanceCpuOptionsCommand,
   ModifyInstanceCreditSpecificationCommand,
   ModifyInstanceMaintenanceOptionsCommand,
   ModifyInstanceNetworkPerformanceOptionsCommand,
@@ -238,6 +239,31 @@ describe('instance settings routes', () => {
       EnableResourceNameDnsARecord: true,
       EnableResourceNameDnsAAAARecord: false,
     });
+  });
+
+  it('should set the cores and the threads together', async () => {
+    // Arrange
+    ec2Mock.on(ModifyInstanceCpuOptionsCommand).resolves({});
+
+    // Act
+    const response = await put('cpu-options', { coreCount: 2, threadsPerCore: 1 });
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(ec2Mock.commandCalls(ModifyInstanceCpuOptionsCommand)[0]?.args[0].input).toEqual({
+      InstanceId: INSTANCE_ID,
+      CoreCount: 2,
+      ThreadsPerCore: 1,
+    });
+  });
+
+  it('should refuse CPU options without the threads per core', async () => {
+    // Act
+    const response = await put('cpu-options', { coreCount: 2 });
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(ec2Mock.calls()).toHaveLength(0);
   });
 
   it('should set the bandwidth weighting', async () => {

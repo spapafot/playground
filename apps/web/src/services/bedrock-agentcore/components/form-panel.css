@@ -1,0 +1,25 @@
+.form-panel {
+  position: fixed;
+  inset-block-end: 0;
+  inset-inline-end: 0;
+  overflow-y: auto;
+  border-inline-start: 1px solid var(--playground-color-border);
+}
+
+.form-panel__header {
+  margin: 0;
+  font: inherit;
+}
+
+/* 52px is the padding. A narrow window gives all of its width. */
+.form-panel__content--large {
+  inline-size: calc(max(min(1085px, 70vw), min(600px, 100vw)) - 52px);
+}
+
+.form-panel__content--medium {
+  inline-size: calc(min(720px, 100vw) - 52px);
+}
+
+.form-panel__content--small {
+  inline-size: calc(min(480px, 100vw) - 52px);
+}

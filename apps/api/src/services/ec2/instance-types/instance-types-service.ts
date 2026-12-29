@@ -1,10 +1,13 @@
 import {
+  type ArchitectureType,
+  type CpuManufacturer,
   type EC2Client,
   type InstanceTypeInfo,
   type LocationType,
   type NetworkInfo,
   paginateDescribeInstanceTypeOfferings,
   paginateDescribeInstanceTypes,
+  paginateGetInstanceTypesFromInstanceRequirements,
 } from '@aws-sdk/client-ec2';
 import {
   type CatalogRow,
@@ -122,6 +125,38 @@ export interface InstanceTypeCounts {
 export interface InstanceTypeList {
   instanceTypes: InstanceTypeSummary[];
   counts: InstanceTypeCounts;
+}
+
+export interface NumberRange {
+  min?: number;
+  max?: number;
+}
+
+/** What an instance type needs to have. A range that is left out lets every type through. */
+export interface InstanceTypeSearch {
+  architecture?: ArchitectureType;
+  cpuManufacturer?: CpuManufacturer;
+  vcpus?: NumberRange;
+  memoryGiB?: NumberRange;
+  storageGb?: NumberRange;
+  /** Of the baseline bandwidth, not of the bursts that "Up to 5 Gigabit" stands for. */
+  networkGbps?: NumberRange;
+}
+
+const ALL_ARCHITECTURES: ArchitectureType[] = [
+  'i386',
+  'x86_64',
+  'arm64',
+  'x86_64_mac',
+  'arm64_mac',
+];
+
+function toMiB(gib: number | undefined): number | undefined {
+  return gib === undefined ? undefined : Math.round(gib * MIB_PER_GIB);
+}
+
+function toSdkRange(range: NumberRange | undefined) {
+  return range && { Min: range.min, Max: range.max };
 }
 
 function toEnaQueues(network: NetworkInfo | undefined): InstanceTypeLaunchSupport['enaQueues'] {
@@ -401,7 +436,36 @@ export function createInstanceTypesService(getClient: () => EC2Client) {
     return list;
   }
 
-  return { listInstanceTypes };
+  /** The names of the current generation types with these attributes. */
+  async function findInstanceTypes(search: InstanceTypeSearch): Promise<string[]> {
+    const { architecture, cpuManufacturer, vcpus, memoryGiB, storageGb, networkGbps } = search;
+    const pages = paginateGetInstanceTypesFromInstanceRequirements(
+      { client: getClient() },
+      {
+        ArchitectureTypes: architecture ? [architecture] : ALL_ARCHITECTURES,
+        VirtualizationTypes: ['hvm'],
+        InstanceRequirements: {
+          // The operation asks for both minimums
+          VCpuCount: { Min: vcpus?.min ?? 0, Max: vcpus?.max },
+          MemoryMiB: { Min: toMiB(memoryGiB?.min) ?? 0, Max: toMiB(memoryGiB?.max) },
+          CpuManufacturers: cpuManufacturer && [cpuManufacturer],
+          TotalLocalStorageGB: toSdkRange(storageGb),
+          NetworkBandwidthGbps: toSdkRange(networkGbps),
+          InstanceGenerations: ['current'],
+          // Both are left out unless they are asked for, and t3.micro is burstable
+          BareMetal: 'included',
+          BurstablePerformance: 'included',
+        },
+      },
+    );
+    const found: string[] = [];
+    for await (const page of pages) {
+      for (const { InstanceType: name } of page.InstanceTypes ?? []) if (name) found.push(name);
+    }
+    return found;
+  }
+
+  return { listInstanceTypes, findInstanceTypes };
 }
 
 export type InstanceTypesService = ReturnType<typeof createInstanceTypesService>;

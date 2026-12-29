@@ -274,6 +274,7 @@ describe('EC2 instances routes', () => {
           elasticIp: '54.0.0.99',
           elasticIps: [expect.objectContaining({ allocationId: 'eipalloc-0001', name: 'front' })],
           vcpus: 2,
+          cpuOptions: { coreCount: 1, threadsPerCore: 2 },
           lifecycle: 'normal',
           placementGroupName: null,
           stateTransitionReason: null,
