@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeLive } from '../../test/live-emulator.js';
 import type { HostedZoneDetail } from './hosted-zones/hosted-zones-service.js';
-import type { RecordInput } from './records/record-types.js';
+import type { RecordDto, RecordInput } from './records/record-types.js';
 import {
   ask,
   createRecords,
@@ -185,14 +185,22 @@ describeLive('Route 53 records', () => {
     await createRecords(zone, [weighted('heavy', 3), weighted('light', 1)]);
     const before = await readGroup();
     const loaded = before.find(({ setIdentifier }) => setIdentifier === 'heavy')!;
+    const other = before.find(({ setIdentifier }) => setIdentifier === 'light')!;
+    const save = (loadedGroup: RecordDto[]) =>
+      send('PUT', `/hosted-zones/${zone.id}/records`, {
+        loaded,
+        record: { ...weighted('heavy', 3), ttl: 120 },
+        loadedGroup,
+      });
 
     // Act
-    const update = await send('PUT', `/hosted-zones/${zone.id}/records`, {
-      loaded,
-      record: { ...weighted('heavy', 3), ttl: 120 },
-    });
+    const staleUpdate = await save([{ ...other, values: ['203.0.113.99'] }]);
+    const afterStaleUpdate = await readGroup();
+    const update = await save([other]);
 
     // Assert
+    expect(staleUpdate.status).toBe(409);
+    expect(afterStaleUpdate).toEqual(before);
     expect(update.status, await update.text()).toBe(NO_CONTENT);
     expect(await readGroup()).toEqual(before.map((entry) => ({ ...entry, ttl: 120 })));
   });

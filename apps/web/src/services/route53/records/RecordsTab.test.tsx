@@ -82,6 +82,7 @@ describe('RecordsTab', () => {
       {
         loaded: HEAVY_RECORD,
         record: { ...heavy, routing: { policy: 'weighted', weight: 20 } },
+        loadedGroup: [],
       },
     ]);
   });
@@ -180,6 +181,41 @@ describe('RecordsTab', () => {
       loaded: changed,
       record: { values: ['192.0.2.99'], ttl: 90, routing: { weight: 75 } },
     });
+  });
+
+  it('should say that the group changed elsewhere, and save the new TTL again', async () => {
+    // Arrange
+    const state = { zone: zoneDetail(), records: RECORDS };
+    const changedLight = { ...LIGHT_RECORD, values: ['192.0.2.99'] };
+    let isFirstSave = true;
+    const fetchMock = mockApi({
+      ...zoneRoutes(state),
+      [`PUT ${RECORDS_URL}`]: () => {
+        if (!isFirstSave) return { status: 204 };
+        isFirstSave = false;
+        state.records = [NS_RECORD, HEAVY_RECORD, changedLight];
+        return { status: 409, body: errorBody('ChangedSinceOpened', 'Changed.') };
+      },
+    });
+    renderApp(ZONE_PATH);
+    const user = await openEditOf('A record shares.shop.test (heavy)');
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'TTL (seconds)' }), {
+      target: { value: '90' },
+    });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(
+      await screen.findByText(/The group of weighted records changed since you opened/),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await screen.findByText('The A record shares.shop.test (heavy) was updated.');
+    expect(getRequestBodies(fetchMock, 'PUT', RECORDS_URL)).toMatchObject([
+      { record: { ttl: 90 }, loadedGroup: [LIGHT_RECORD] },
+      { record: { ttl: 90 }, loadedGroup: [changedLight] },
+    ]);
   });
 
   it('should not lose the input of an edit when the user selects another record', async () => {

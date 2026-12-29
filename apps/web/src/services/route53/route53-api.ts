@@ -13,7 +13,7 @@ import type {
   HostedZoneDetail,
   HostedZoneSettings,
   NewRecord,
-  RecordInput,
+  RecordEdit,
   TaggedResourceType,
   TestAnswer,
   TestQuery,
@@ -86,8 +86,8 @@ export const route53Api = {
     request(zoneApiPath(zoneId, '/records'), { method: 'POST', body: { records } }),
 
   /** `loaded` is the record as it was when the form opened. */
-  updateRecord: (zoneId: string, loaded: DnsRecord, record: RecordInput): Promise<void> =>
-    request<void>(zoneApiPath(zoneId, '/records'), { method: 'PUT', body: { loaded, record } }),
+  updateRecord: (zoneId: string, edit: RecordEdit): Promise<void> =>
+    request<void>(zoneApiPath(zoneId, '/records'), { method: 'PUT', body: edit }),
 
   deleteRecords: (zoneId: string, records: DnsRecord[]): Promise<void> =>
     request<void>(zoneApiPath(zoneId, '/records/delete'), { method: 'POST', body: { records } }),

@@ -97,7 +97,7 @@ The description, the tags, and for a private hosted zone its VPCs and "Public DN
 "Edit record" in the side panel has the fields of "Create record" below each other, with "Cancel" and "Save".
 
 - What the user leaves alone is sent exactly as it is stored: values with their quoting, TTL, weight, health check, alias settings.
-- A new TTL of a weighted record goes to all weighted records of the same name and type in the same change, as AWS does. The field says so when there are others.
+- A new TTL of a weighted record goes to all weighted records of the same name and type in the same change, as AWS does. The field says so when there are others. The change is refused (409) when one of them was changed, added or removed since the form was opened.
 - A stored value that the form would refuse, such as a CAA value without quotation marks, doesn't block a change of the others. A value that is there twice is refused.
 - The API compares the record with what the form was opened with, and refuses the change with the current state if it differs (409). The form then puts the change of the user on top of that state.
 - Another name, type or record ID replaces the record: the old one is deleted and the new one is created in one change, so a refused change leaves the old record.

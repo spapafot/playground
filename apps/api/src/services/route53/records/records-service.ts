@@ -31,6 +31,14 @@ export interface NewRecord extends RecordInput {
   isProtected: boolean;
 }
 
+export interface RecordEdit {
+  /** The record that the form was opened with. */
+  loaded: RecordDto;
+  record: RecordInput;
+  /** The other weighted records of its name and type that a new TTL goes to, as the form had them. */
+  loadedGroup?: RecordDto[];
+}
+
 export interface TestQuery {
   recordName: string;
   recordType: RRType;
@@ -86,12 +94,13 @@ function targetUnits(edited: RecordInput, loaded: RecordInput) {
 /**
  * The changes that give a new TTL to the other weighted records of the same name and type. Route 53
  * wants one TTL for all of them. AWS changes the others itself, and the emulator refuses a change
- * of only one.
+ * of only one. Refused when the group is no longer the one that the user saw.
  */
 function changesOfGroupTtl(
   recordSets: readonly ResourceRecordSet[],
   stored: ResourceRecordSet,
   edited: ResourceRecordSet,
+  loadedGroup: readonly RecordDto[],
 ): Change[] {
   const groupOf = (set: ResourceRecordSet) =>
     toRecordKey({ ...toRecord(set), setIdentifier: null });
@@ -103,9 +112,23 @@ function changesOfGroupTtl(
     stored.TTL !== edited.TTL &&
     groupOf(stored) === groupOf(edited);
   if (!isGroupChange) return [];
-  return recordSets
-    .filter((set) => set !== stored && set.TTL !== undefined && groupOf(set) === groupOf(stored))
-    .map((set) => ({ Action: 'UPSERT', ResourceRecordSet: { ...set, TTL: edited.TTL } }));
+  const others = recordSets.filter(
+    (set) => set !== stored && set.TTL !== undefined && groupOf(set) === groupOf(stored),
+  );
+  const loadedByKey = new Map(loadedGroup.map((record) => [toRecordKey(record), record]));
+  const isGroupUnchanged =
+    others.length === loadedByKey.size &&
+    others.map(toRecord).every((record) => {
+      return isDeepStrictEqual(record, loadedByKey.get(toRecordKey(record)));
+    });
+  if (!isGroupUnchanged) {
+    const { name } = toRecord(stored);
+    throw changedSinceOpenedError(`The group of weighted records of ${name}`);
+  }
+  return others.map((set) => ({
+    Action: 'UPSERT',
+    ResourceRecordSet: { ...set, TTL: edited.TTL },
+  }));
 }
 
 export function createRecordsService(getClient: () => Route53Client) {
@@ -213,7 +236,7 @@ export function createRecordsService(getClient: () => Route53Client) {
    */
   async function updateRecord(
     hostedZoneId: string,
-    { loaded, record }: { loaded: RecordDto; record: RecordInput },
+    { loaded, record, loadedGroup = [] }: RecordEdit,
   ): Promise<void> {
     const subject = describeRecord(loaded);
     const recordSets = await readRecordSets(hostedZoneId);
@@ -233,7 +256,7 @@ export function createRecordsService(getClient: () => Route53Client) {
         ];
     await changeRecords(hostedZoneId, [
       ...changes,
-      ...changesOfGroupTtl(recordSets, stored, edited),
+      ...changesOfGroupTtl(recordSets, stored, edited, loadedGroup),
     ]);
   }
 

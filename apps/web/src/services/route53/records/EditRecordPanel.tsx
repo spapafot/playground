@@ -18,9 +18,9 @@ import { route53Keys, useRecords, useUpdateRecord } from '../route53-queries';
 import type { DnsRecord, HostedZone, RecordInput } from '../route53-types';
 import { RecordFields } from './fields/RecordFields';
 import {
-  countRecordsWithSameTtl,
   describeRecordValues,
   ERROR_SOURCES,
+  othersWithSameTtl,
   reapplyRecord,
   toFormValues,
   toRecordInput,
@@ -79,7 +79,7 @@ function EditRecordForm({
     ERROR_SOURCES,
   );
   const failure = saveFailure(updateRecord.error, 'Failed to update record');
-  const ttlCount = countRecordsWithSameTtl(values, record, state, zone);
+  const ttlGroup = othersWithSameTtl(values, record, state, zone);
 
   function submit(event: FormEvent): void {
     event.preventDefault();
@@ -91,7 +91,7 @@ function EditRecordForm({
     }
     const input = toRecordInput(values, zone, { record, values: opened });
     updateRecord.mutate(
-      { loaded: record, record: input },
+      { loaded: record, record: input, loadedGroup: input.ttl === record.ttl ? [] : ttlGroup },
       {
         onSuccess: () => {
           notify({ type: 'success', content: `The ${recordLabel(input)} was updated.` });
@@ -113,15 +113,20 @@ function EditRecordForm({
           errors={hasSubmitted ? currentErrors : {}}
           hasFixedIdentity={isZoneRecord(record, zone)}
           ttlDescription={
-            ttlCount > 1 &&
-            `The weighted records of one name and type have the same TTL. A new TTL applies to all ${ttlCount} records.`
+            ttlGroup.length > 0 &&
+            `The weighted records of one name and type have the same TTL. A new TTL applies to all ${ttlGroup.length + 1} records.`
           }
           onChange={change}
         />
         {failure && <DialogError error={failure} />}
         {hasChanged &&
           (stored ? (
-            <ChangedFieldsAlert setting="The record" replaced={replaced} />
+            <ChangedFieldsAlert
+              setting={
+                isSameValue(record, firstRecord) ? 'The group of weighted records' : 'The record'
+              }
+              replaced={replaced}
+            />
           ) : (
             <Alert type="warning">{REMOVED_MESSAGE}</Alert>
           ))}

@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { dnsRecord, HEAVY_RECORD, hostedZone, LIGHT_RECORD, ZONE_ID } from '../route53-test-data';
 import type { DnsRecord, RecordInput, RecordRouting } from '../route53-types';
 import {
-  countRecordsWithSameTtl,
   NEW_RECORD,
+  othersWithSameTtl,
   reapplyRecord,
   type RecordFormValues,
   toFormValues,
@@ -244,7 +244,7 @@ describe('validateRecord of an edit', () => {
   });
 });
 
-describe('countRecordsWithSameTtl', () => {
+describe('othersWithSameTtl', () => {
   const ALIAS_RECORD = dnsRecord({
     ...LIGHT_RECORD,
     setIdentifier: 'alias',
@@ -253,24 +253,24 @@ describe('countRecordsWithSameTtl', () => {
     alias: { hostedZoneId: ZONE.id, dnsName: 'www.shop.test', evaluateTargetHealth: false },
   });
   const RECORDS = [dnsRecord(), HEAVY_RECORD, LIGHT_RECORD, ALIAS_RECORD];
-  const count = (changes: Partial<RecordFormValues> = {}, record = HEAVY_RECORD) =>
-    countRecordsWithSameTtl({ ...toFormValues(record, ZONE), ...changes }, record, RECORDS, ZONE);
+  const others = (changes: Partial<RecordFormValues> = {}, record = HEAVY_RECORD) =>
+    othersWithSameTtl({ ...toFormValues(record, ZONE), ...changes }, record, RECORDS, ZONE);
 
-  it('should count the weighted records of the name that have a TTL', () => {
-    expect(count()).toBe(2);
-    expect(count({ subdomain: 'SHARES', recordId: 'spare' })).toBe(2);
+  it('should find the other weighted records of the name that have a TTL', () => {
+    expect(others()).toEqual([LIGHT_RECORD]);
+    expect(others({ subdomain: 'SHARES', recordId: 'spare' })).toEqual([LIGHT_RECORD]);
   });
 
   it.each<[string, Partial<RecordFormValues>]>([
     ['another name', { subdomain: 'other' }],
     ['another type', { type: 'AAAA' }],
     ['another policy', { policy: 'multivalue' }],
-  ])('should count only the record itself when it gets %s', (_, changes) => {
-    expect(count(changes)).toBe(1);
+  ])('should find none when the record gets %s', (_, changes) => {
+    expect(others(changes)).toEqual([]);
   });
 
-  it('should count only the record itself without a routing policy', () => {
-    expect(count({}, dnsRecord())).toBe(1);
+  it('should find none without a routing policy', () => {
+    expect(others({}, dnsRecord())).toEqual([]);
   });
 });
 

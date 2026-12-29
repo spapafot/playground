@@ -311,15 +311,15 @@ function checkRouting(values: RecordFormValues): RecordFormErrors {
 }
 
 /**
- * How many records get a new TTL together with an edited one, itself included. Route 53 wants one
- * TTL for all weighted records of a name and type.
+ * The other records that get a new TTL together with an edited one. Route 53 wants one TTL for all
+ * weighted records of a name and type.
  */
-export function countRecordsWithSameTtl(
+export function othersWithSameTtl(
   values: RecordFormValues,
   record: DnsRecord,
   records: readonly DnsRecord[],
   zone: HostedZone,
-): number {
+): DnsRecord[] {
   const groupKey = ({ name, type }: Pick<DnsRecord, 'name' | 'type'>) =>
     recordKey({ name, type, setIdentifier: null });
   const isInGroup = (candidate: DnsRecord) =>
@@ -330,7 +330,8 @@ export function countRecordsWithSameTtl(
     isInGroup(record) &&
     values.policy === 'weighted' &&
     groupKey({ name: toFullName(values.subdomain, zone), type: values.type }) === groupKey(record);
-  return staysInGroup ? records.filter(isInGroup).length : 1;
+  if (!staysInGroup) return [];
+  return records.filter((other) => isInGroup(other) && recordKey(other) !== recordKey(record));
 }
 
 /**

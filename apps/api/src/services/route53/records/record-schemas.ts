@@ -94,7 +94,11 @@ export const createRecordsSchema = z.object({
     .max(MAX_RECORDS_PER_BATCH, oneBatch),
 });
 
-export const updateRecordSchema = z.object({ loaded: loadedRecordSchema, record: recordSchema });
+export const updateRecordSchema = z.object({
+  loaded: loadedRecordSchema,
+  record: recordSchema,
+  loadedGroup: z.array(loadedRecordSchema).default([]),
+});
 
 export const deleteRecordsSchema = z.object({
   records: z.array(loadedRecordSchema).min(1, oneBatch).max(MAX_RECORDS_PER_BATCH, oneBatch),

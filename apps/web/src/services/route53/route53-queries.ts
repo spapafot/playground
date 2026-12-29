@@ -24,7 +24,7 @@ import type {
   HostedZoneDetail,
   HostedZoneSettings,
   NewRecord,
-  RecordInput,
+  RecordEdit,
   TaggedResourceType,
   TestAnswer,
   TestQuery,
@@ -186,17 +186,10 @@ export function useCreateRecords(
   });
 }
 
-interface UpdateRecordVariables {
-  loaded: DnsRecord;
-  record: RecordInput;
-}
-
-export function useUpdateRecord(
-  zoneId: string,
-): UseMutationResult<void, ApiError, UpdateRecordVariables> {
+export function useUpdateRecord(zoneId: string): UseMutationResult<void, ApiError, RecordEdit> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, UpdateRecordVariables>({
-    mutationFn: ({ loaded, record }) => route53Api.updateRecord(zoneId, loaded, record),
+  return useMutation<void, ApiError, RecordEdit>({
+    mutationFn: (edit) => route53Api.updateRecord(zoneId, edit),
     onSettled: () => invalidateZones(queryClient),
   });
 }

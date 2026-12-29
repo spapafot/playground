@@ -127,6 +127,14 @@ export interface RecordInput {
   healthCheckId: string | null;
 }
 
+/** An edit with the state that the form had, so that a change made elsewhere is noticed. */
+export interface RecordEdit {
+  loaded: DnsRecord;
+  record: RecordInput;
+  /** The other records that a new TTL goes to. */
+  loadedGroup: DnsRecord[];
+}
+
 export interface DnsRecord extends RecordInput {
   /** Set for a record that a traffic policy made. */
   trafficPolicyInstanceId: string | null;

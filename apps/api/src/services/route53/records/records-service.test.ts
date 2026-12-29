@@ -471,7 +471,10 @@ describe('updateRecord', () => {
       storeRecords(HEAVY, LIGHT, WEIGHTED_ALIAS, OTHER_TYPE, TEXT);
 
       // Act
-      await service.updateRecord('Z1', editOf(HEAVY, { ttl: 120 }));
+      await service.updateRecord('Z1', {
+        ...editOf(HEAVY, { ttl: 120 }),
+        loadedGroup: [toRecord(LIGHT)],
+      });
 
       // Assert
       expect(sentChanges()).toEqual([
@@ -487,7 +490,10 @@ describe('updateRecord', () => {
       storeRecords(HEAVY, LIGHT);
 
       // Act
-      await service.updateRecord('Z1', editOf(HEAVY, { ttl: 120, setIdentifier: 'spare' }));
+      await service.updateRecord('Z1', {
+        ...editOf(HEAVY, { ttl: 120, setIdentifier: 'spare' }),
+        loadedGroup: [toRecord(LIGHT)],
+      });
 
       // Assert
       expect(sentChanges()).toEqual([
@@ -497,6 +503,46 @@ describe('updateRecord', () => {
           { Action: 'UPSERT', ResourceRecordSet: { ...LIGHT, TTL: 120 } },
         ],
       ]);
+    });
+
+    const NEW_IN_GROUP: ResourceRecordSet = { ...LIGHT, SetIdentifier: 'spare' };
+
+    it.each<[string, ResourceRecordSet[], ResourceRecordSet[]]>([
+      ['was changed', [{ ...LIGHT, Weight: 1 }], [LIGHT]],
+      ['was added', [LIGHT, NEW_IN_GROUP], [LIGHT]],
+      ['was removed', [], [LIGHT]],
+      ['was replaced', [NEW_IN_GROUP], [LIGHT]],
+      ['is not known to the form', [LIGHT], []],
+    ])('should refuse a new TTL when another record of the group %s', async (_, others, opened) => {
+      // Arrange
+      storeRecords(HEAVY, ...others);
+
+      // Act
+      const update = service.updateRecord('Z1', {
+        ...editOf(HEAVY, { ttl: 120 }),
+        loadedGroup: opened.map(toRecord),
+      });
+
+      // Assert
+      await expect(update).rejects.toMatchObject({
+        name: 'ChangedSinceOpened',
+        message: expect.stringMatching(/^The group of weighted records of shares\.shop\.test /),
+      });
+      expect(sentChanges()).toEqual([]);
+    });
+
+    it('should save another setting when another record of the group was changed', async () => {
+      // Arrange
+      storeRecords(HEAVY, { ...LIGHT, Weight: 1 });
+
+      // Act
+      await service.updateRecord('Z1', {
+        ...editOf(HEAVY, { healthCheckId: null }),
+        loadedGroup: [toRecord(LIGHT)],
+      });
+
+      // Assert
+      expect(sentChanges()[0]).toHaveLength(1);
     });
 
     it.each<[string, Partial<RecordInput>]>([
