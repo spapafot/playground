@@ -14,6 +14,12 @@ describe('resourceNameFromArn', () => {
     expect(resourceNameFromArn(`${PREFIX}:event-bus/orders`)).toBe('orders');
     expect(resourceNameFromArn('arn:aws:sqs:us-east-1:000000000000:orders')).toBe('orders');
   });
+
+  it('should give a parameter with levels its leading slash back', () => {
+    const parameters = 'arn:aws:ssm:us-east-1:000000000000:parameter';
+    expect(resourceNameFromArn(`${parameters}/app/prod/url`)).toBe('/app/prod/url');
+    expect(resourceNameFromArn(`${parameters}/api.key`)).toBe('api.key');
+  });
 });
 
 describe('resourceHref', () => {
@@ -32,6 +38,11 @@ describe('resourceHref', () => {
       '/ecr/private-registry/repositories/team%2Fweb',
     ],
     [`${PREFIX}:event-bus/orders`, '/eventbridge/event-buses/orders'],
+    [
+      'arn:aws:ssm:us-east-1:000000000000:parameter/app/prod/url',
+      '/ssm/parameters/%2Fapp%2Fprod%2Furl/overview',
+    ],
+    ['arn:aws:ssm:us-east-1:000000000000:parameter/api.key', '/ssm/parameters/api.key/overview'],
   ])('should lead %s to its page', (arn, href) => {
     expect(resourceHref(arn)).toBe(href);
   });
@@ -40,6 +51,7 @@ describe('resourceHref', () => {
     'arn:aws:kinesis:us-east-1:000000000000:stream/clicks',
     `${PREFIX}:rule/nightly`,
     'arn:aws:kms:us-east-1:000000000000:alias/orders',
+    'arn:aws:ssm:us-east-1:000000000000:document/orders',
     'not an arn',
   ])('should have no page for %s', (arn) => {
     expect(resourceHref(arn)).toBeNull();

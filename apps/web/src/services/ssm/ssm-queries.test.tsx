@@ -1,0 +1,120 @@
+import { QueryClientProvider } from '@tanstack/react-query';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { describe, expect, it } from 'vitest';
+
+import { createQueryClient } from '../../api/query-client';
+import { errorBody, mockApi } from '../../test/test-utils';
+import {
+  useCreateParameter,
+  useDecryptValue,
+  useParameterEditState,
+  useUpdateParameter,
+} from './ssm-queries';
+import { createSecureParameter, PARAMETERS_URL, parameterUrl } from './ssm-test-data';
+
+const NAME = '/app/secret';
+const PLAIN_SECRET = 'plain-secret';
+const SAVED = { body: { parameter: { name: NAME, version: 2, tier: 'Standard' } } };
+
+function setUp() {
+  mockApi({
+    [`GET ${parameterUrl(NAME)}`]: { body: { parameter: createSecureParameter(NAME) } },
+    [parameterUrl(NAME, '/value')]: { body: { value: { value: PLAIN_SECRET, version: 1 } } },
+    [`PUT ${parameterUrl(NAME)}`]: SAVED,
+    [`POST ${PARAMETERS_URL}`]: { status: 201, ...SAVED },
+  });
+  const queryClient = createQueryClient();
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  );
+  const cachedText = () =>
+    JSON.stringify([
+      queryClient
+        .getQueryCache()
+        .getAll()
+        .map(({ state }) => state),
+      queryClient
+        .getMutationCache()
+        .getAll()
+        .map(({ state }) => state),
+    ]);
+  return { wrapper, cachedText };
+}
+
+describe('the plain text of a SecureString', () => {
+  it('should leave the caches with the page that decrypted it', async () => {
+    // Arrange
+    const { wrapper, cachedText } = setUp();
+    const { result, unmount } = renderHook(() => useDecryptValue(NAME), { wrapper });
+    await act(() => result.current.mutateAsync());
+    expect(cachedText()).toContain(PLAIN_SECRET);
+
+    // Act
+    unmount();
+
+    // Assert
+    await waitFor(() => expect(cachedText()).not.toContain(PLAIN_SECRET));
+  });
+
+  it('should leave the caches with the edit form', async () => {
+    // Arrange
+    const { wrapper, cachedText } = setUp();
+    const { result, unmount } = renderHook(
+      () => ({ state: useParameterEditState(NAME), update: useUpdateParameter(NAME) }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.state.data?.value).toBe(PLAIN_SECRET));
+    await act(() =>
+      result.current.update.mutateAsync({ value: `${PLAIN_SECRET}-2`, loaded: { version: 1 } }),
+    );
+    expect(cachedText()).toContain(`${PLAIN_SECRET}-2`);
+
+    // Act
+    unmount();
+
+    // Assert
+    await waitFor(() => expect(cachedText()).not.toContain(PLAIN_SECRET));
+  });
+
+  it('should leave the caches with the create form', async () => {
+    // Arrange
+    const { wrapper, cachedText } = setUp();
+    const { result, unmount } = renderHook(() => useCreateParameter(), { wrapper });
+    await act(() =>
+      result.current.mutateAsync({ name: NAME, type: 'SecureString', value: PLAIN_SECRET }),
+    );
+    expect(cachedText()).toContain(PLAIN_SECRET);
+
+    // Act
+    unmount();
+
+    // Assert
+    await waitFor(() => expect(cachedText()).not.toContain(PLAIN_SECRET));
+  });
+});
+
+describe('useParameterEditState', () => {
+  it('should open without a value when the key cannot decrypt it', async () => {
+    // Arrange
+    const { wrapper } = setUp();
+    mockApi({
+      [parameterUrl(NAME)]: { body: { parameter: createSecureParameter(NAME) } },
+      [parameterUrl(NAME, '/value')]: {
+        status: 400,
+        body: errorBody('InvalidKeyId', 'The key is disabled.'),
+      },
+    });
+
+    // Act
+    const { result } = renderHook(() => useParameterEditState(NAME), { wrapper });
+
+    // Assert
+    await waitFor(() =>
+      expect(result.current.data).toMatchObject({
+        value: '',
+        decryptionError: 'The key is disabled.',
+      }),
+    );
+  });
+});

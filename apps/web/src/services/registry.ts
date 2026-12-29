@@ -18,6 +18,7 @@ import { s3Service } from './s3/s3-service';
 import { secretsManagerService } from './secretsmanager/secretsmanager-service';
 import { snsService } from './sns/sns-service';
 import { sqsService } from './sqs/sqs-service';
+import { ssmService } from './ssm/ssm-service';
 import type { ServiceDefinition } from './types';
 import { vpcService } from './vpc/vpc-service';
 
@@ -48,6 +49,7 @@ export const serviceRegistry: ServiceDefinition[] = [
   lightsailService,
   vpcService,
   amplifyService,
+  ssmService,
 ];
 
 export function findServiceById(id: string): ServiceDefinition | undefined {

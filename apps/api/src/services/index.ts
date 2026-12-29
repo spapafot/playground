@@ -19,6 +19,7 @@ import { secretsManagerModule } from './secretsmanager/index.js';
 import type { ServiceModule } from './service-module.js';
 import { snsModule } from './sns/index.js';
 import { sqsModule } from './sqs/index.js';
+import { ssmModule } from './ssm/index.js';
 import { vpcModule } from './vpc/index.js';
 
 export const serviceModules: ServiceModule[] = [
@@ -43,4 +44,5 @@ export const serviceModules: ServiceModule[] = [
   lightsailModule,
   vpcModule,
   amplifyModule,
+  ssmModule,
 ];
