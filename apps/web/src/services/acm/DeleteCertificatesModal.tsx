@@ -5,6 +5,7 @@ import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { type ReactNode, useState } from 'react';
 
+import { EMPTY_VALUE } from '../../config';
 import type { FailureMessage } from '../../shell/notifications';
 import { useNotifications } from '../../shell/notifications';
 import { DialogError } from '../../components/DialogError';
@@ -33,7 +34,7 @@ interface DeleteCertificatesModalProps {
 function CertificateName({ certificate }: { certificate: CertificateToDelete }) {
   return (
     <>
-      {certificate.domainName} (
+      {certificate.domainName || EMPTY_VALUE} (
       <RouterLink href={acmPaths.certificate(certificate.id)}>{certificate.id}</RouterLink>)
     </>
   );
@@ -170,7 +171,10 @@ export function DeleteCertificatesModal({
       confirmLabel="Delete"
       loading={deletion.isPending}
       onConfirm={confirm}
-      onDismiss={onDismiss}
+      // Only this dialog reports which of the certificates could not be deleted
+      onDismiss={() => {
+        if (!deletion.isPending) onDismiss();
+      }}
     >
       Delete the following certificates permanently? This action cannot be undone.
       <ul>

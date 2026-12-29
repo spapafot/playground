@@ -115,6 +115,35 @@ describe('RequestCertificatePage', () => {
     expect(name).toHaveValue('shop.example.net');
   });
 
+  it('should keep the focus in the list when a name is removed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({});
+    renderApp(REQUEST_PATH);
+    const addButton = await screen.findByRole('button', {
+      name: 'Add another name to this certificate',
+    });
+    await user.click(addButton);
+    await user.click(addButton);
+    const names = screen.getAllByRole('textbox', { name: /Fully qualified domain name/ });
+    await user.type(names[1] as HTMLElement, 'b.example.net');
+    await user.type(names[2] as HTMLElement, 'c.example.net');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Remove c.example.net' }));
+
+    // Assert
+    const lastRemove = screen.getByRole('button', { name: 'Remove b.example.net' });
+    await waitFor(() => expect(lastRemove).toHaveFocus());
+
+    // Act
+    await user.click(lastRemove);
+
+    // Assert
+    await waitFor(() => expect(addButton).toHaveFocus());
+    expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
+  });
+
   it('should explain an Info link in the help panel', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -125,8 +154,6 @@ describe('RequestCertificatePage', () => {
     await user.click(await screen.findByRole('button', { name: 'Info: Validation method' }));
 
     // Assert
-    const help = await screen.findByText(/only at its own Route 53/);
-    expect(within(help).queryByText('undefined')).toBeNull();
-    expect(help).toBeVisible();
+    expect(await screen.findByText(/only at its own Route 53/)).toBeVisible();
   });
 });

@@ -1,5 +1,7 @@
 import Alert from '@cloudscape-design/components/alert';
-import AttributeEditor from '@cloudscape-design/components/attribute-editor';
+import AttributeEditor, {
+  type AttributeEditorProps,
+} from '@cloudscape-design/components/attribute-editor';
 import Container from '@cloudscape-design/components/container';
 import Form from '@cloudscape-design/components/form';
 import Header from '@cloudscape-design/components/header';
@@ -77,6 +79,7 @@ export function RequestCertificatePage() {
   const flash = useFormFlash('acm-request-certificate-page');
   const requestCertificate = useRequestCertificate();
   const formRef = useRef<HTMLFormElement>(null);
+  const namesRef = useRef<AttributeEditorProps.Ref>(null);
   const [rows, setRows] = useState<DomainNameRow[]>([{ name: '' }]);
   const [exportOption, setExportOption] = useState('DISABLED');
   const [keyAlgorithm, setKeyAlgorithm] = useState<RequestKeyAlgorithm>('RSA_2048');
@@ -84,6 +87,16 @@ export function RequestCertificatePage() {
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const nameErrors = validateDomainNames(rows.map(({ name }) => name));
   const tagErrors = validateTags(tags);
+
+  function removeName(removedIndex: number): void {
+    const remaining = rows.filter((_row, index) => index !== removedIndex);
+    setRows(remaining);
+    // The focused button is gone when it was in the last row, or when one name is left
+    if (remaining.length === 1) namesRef.current?.focusAddButton();
+    else if (removedIndex === remaining.length) {
+      namesRef.current?.focusRemoveButton(removedIndex - 1);
+    }
+  }
 
   function submit(event: FormEvent): void {
     event.preventDefault();
@@ -133,9 +146,11 @@ export function RequestCertificatePage() {
             }
           >
             <AttributeEditor
+              ref={namesRef}
               items={rows}
               addButtonText="Add another name to this certificate"
               removeButtonText="Remove"
+              removeButtonAriaLabel={({ name }) => `Remove ${name.trim() || 'the empty name'}`}
               isItemRemovable={() => rows.length > 1}
               disableAddButton={rows.length >= MAX_DOMAIN_NAMES}
               additionalInfo={`You can add additional names to this certificate. For example, if you're requesting a certificate for "www.example.com", you might want to add the name "example.com" so that customers can reach your site by either name.`}
@@ -161,9 +176,7 @@ export function RequestCertificatePage() {
                 },
               ]}
               onAddButtonClick={() => setRows([...rows, { name: '' }])}
-              onRemoveButtonClick={({ detail }) =>
-                setRows(rows.filter((_row, index) => index !== detail.itemIndex))
-              }
+              onRemoveButtonClick={({ detail }) => removeName(detail.itemIndex)}
             />
           </Container>
           <Container
@@ -195,9 +208,10 @@ export function RequestCertificatePage() {
             <SpaceBetween size="m">
               <RadioGroup ariaLabel="Validation method" value="DNS" items={VALIDATION_ITEMS} />
               <Alert type="info" header="The emulator looks only at its own DNS">
-                It issues the certificate once the CNAME records are in a public hosted zone of its
-                Route 53, which you reach with the AWS CLI. The DNS of the internet plays no part.
-                For a certificate that works at once,{' '}
+                It issues the certificate once the domain is registered in its Route 53 Domains and
+                the CNAME records are in a public hosted zone of its Route 53. You reach both with
+                the AWS CLI. The DNS of the internet plays no part. For a certificate that works at
+                once,{' '}
                 <RouterLink href={acmPaths.importCertificate}>import a self-signed one</RouterLink>.
               </Alert>
             </SpaceBetween>

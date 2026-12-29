@@ -36,6 +36,14 @@ function valueOf(label: string): HTMLElement {
   return definition;
 }
 
+function createNewRequest(): CertificateDetail {
+  return createCertificateDetail({
+    status: 'PENDING_VALIDATION',
+    createdAt: new Date().toISOString(),
+    issuedAt: null,
+  });
+}
+
 describe('CertificatePage', () => {
   it('should show the status, details, validity and records of an issued certificate', async () => {
     // Arrange
@@ -129,6 +137,50 @@ describe('CertificatePage', () => {
     expect(screen.getByText(/ACM needs more proof for one of the domain names/)).toBeVisible();
     expect(screen.queryByText('This certificate waits for its CNAME records')).toBeNull();
   });
+
+  it.each([
+    { kind: 'email validation', overrides: { validationMethod: 'EMAIL' } },
+    { kind: 'a private certificate', overrides: { type: 'PRIVATE' as const } },
+  ])('should not promise that $kind will complete', async ({ overrides }) => {
+    // Arrange
+    mockApi(
+      showing(
+        createCertificateDetail({ status: 'PENDING_VALIDATION', issuedAt: null, ...overrides }),
+      ),
+    );
+
+    // Act
+    renderApp(PAGE_PATH);
+
+    // Assert
+    expect(await screen.findByText('This certificate stays pending')).toBeInTheDocument();
+    expect(screen.queryByText('This certificate waits for its CNAME records')).toBeNull();
+  });
+
+  it('should stop asking about a pending certificate that was deleted elsewhere', async () => {
+    // Arrange
+    let answers = 0;
+    mockApi({
+      [`GET ${DETAIL_URL}`]: () => {
+        answers += 1;
+        return answers === 1
+          ? { body: { certificate: createNewRequest() } }
+          : { status: 404, body: errorBody('ResourceNotFoundException', 'Not found.') };
+      },
+    });
+    renderApp(PAGE_PATH);
+    expect(await screen.findByText('Certificate status')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Certificate not found', {}, { timeout: 4000 }),
+    ).toBeInTheDocument();
+    const answersWhenGone = answers;
+
+    // Act
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+
+    // Assert
+    expect(answers).toBe(answersWhenGone);
+  }, 10_000);
 
   it('should export the records to a CSV file', async () => {
     // Arrange
@@ -269,6 +321,74 @@ describe('CertificatePage', () => {
       expect(await screen.findByText(`Certificate ${FIRST_ID} was deleted.`)).toBeInTheDocument();
       expect(await screen.findByText('No certificates')).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'GET', DETAIL_URL)).toHaveLength(1);
+    });
+
+    it('should report the deletion when the page learns of it first', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let isDeleted = false;
+      let pollsAfterDeletion = 0;
+      let finishDeletion: () => void = () => undefined;
+      mockApi({
+        [`GET ${DETAIL_URL}`]: () => {
+          if (!isDeleted) return { body: { certificate: createNewRequest() } };
+          pollsAfterDeletion += 1;
+          return { status: 404, body: errorBody('ResourceNotFoundException', 'Not found.') };
+        },
+        [`GET ${CERTIFICATES_URL}`]: { body: { certificates: [] } },
+        [`DELETE ${DETAIL_URL}`]: async () => {
+          isDeleted = true;
+          await new Promise<void>((resolve) => {
+            finishDeletion = resolve;
+          });
+          return { status: 204 };
+        },
+      });
+      renderApp(PAGE_PATH);
+      await user.click(await screen.findByRole('button', { name: 'Delete' }));
+      const dialog = within(await screen.findByRole('dialog', { name: 'Delete certificate?' }));
+      await user.type(dialog.getByPlaceholderText('delete'), 'delete');
+      await user.click(dialog.getByRole('button', { name: 'Delete' }));
+
+      // Act
+      await waitFor(() => expect(pollsAfterDeletion).toBeGreaterThan(0), { timeout: 4000 });
+      expect(screen.getByRole('dialog', { name: 'Delete certificate?' })).toBeInTheDocument();
+      finishDeletion();
+
+      // Assert
+      expect(await screen.findByText(`Certificate ${FIRST_ID} was deleted.`)).toBeInTheDocument();
+      expect(await screen.findByText('No certificates')).toBeInTheDocument();
+    }, 10_000);
+
+    it('should ask again what uses the certificate instead of trusting the page', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let answers = 0;
+      let answerAgain: () => void = () => undefined;
+      mockApi({
+        [`GET ${DETAIL_URL}`]: async () => {
+          answers += 1;
+          if (answers === 1) {
+            const inUseBy = [LOAD_BALANCER_ARN];
+            return { body: { certificate: createCertificateDetail({ inUseBy }) } };
+          }
+          await new Promise<void>((resolve) => {
+            answerAgain = resolve;
+          });
+          return { body: { certificate: createCertificateDetail() } };
+        },
+      });
+      renderApp(PAGE_PATH);
+      await screen.findByRole('link', { name: LOAD_BALANCER_ARN });
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Delete' }));
+
+      // Assert
+      expect(await screen.findByText('Checking what uses the certificate')).toBeInTheDocument();
+      expect(screen.queryByText('Certificate in use')).toBeNull();
+      answerAgain();
+      expect(await screen.findByPlaceholderText('delete')).toBeInTheDocument();
     });
 
     it('should name the resource that took the certificate meanwhile', async () => {

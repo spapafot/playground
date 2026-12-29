@@ -18,6 +18,11 @@ describe('validateDomainNames', () => {
     },
   );
 
+  it('should ask for the Punycode form of an internationalized name', () => {
+    expect(validateDomainNames(['bücher.example.net'])[0]).toMatch(/^Enter the name in Punycode/);
+    expect(validateDomainNames(['xn--bcher-kva.example.net'])).toEqual([undefined]);
+  });
+
   it('should ask for a name in an empty row', () => {
     expect(validateDomainNames(['example.net', ' '])).toEqual([undefined, 'Enter a domain name.']);
   });

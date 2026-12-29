@@ -5,11 +5,14 @@ const MAX_DOMAIN_NAME_LENGTH = 253;
 /** At least two labels, and "*" only as the whole first one. */
 const DOMAIN_NAME_PATTERN =
   /^(\*\.)?(((?!-)[A-Za-z0-9-]{0,62}[A-Za-z0-9])\.)+((?!-)[A-Za-z0-9-]{1,62}[A-Za-z0-9])$/;
+const NON_ASCII_PATTERN = /[^\x20-\x7e]/;
 
 function domainNameError(name: string, isFirst: boolean): string | undefined {
   if (name === '') return 'Enter a domain name.';
   if (name.length > MAX_DOMAIN_NAME_LENGTH || !DOMAIN_NAME_PATTERN.test(name)) {
-    return 'Enter a fully qualified domain name such as www.example.com, or *.example.com for every name below example.com.';
+    return NON_ASCII_PATTERN.test(name)
+      ? 'Enter the name in Punycode, such as xn--bcher-kva.example.com for bücher.example.com.'
+      : 'Enter a fully qualified domain name such as www.example.com, or *.example.com for every name below example.com.';
   }
   if (isFirst && name.length > MAX_COMMON_NAME_LENGTH) {
     return `The first name can have up to ${MAX_COMMON_NAME_LENGTH} characters. Put a shorter one first.`;

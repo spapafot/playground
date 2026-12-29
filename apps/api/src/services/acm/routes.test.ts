@@ -30,6 +30,12 @@ function json(method: string, body: unknown): RequestInit {
   return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
 }
 
+/** Keeps the first lines and the end, so that every BEGIN line still has its END line. */
+function withoutMiddleLines(pem: string): string {
+  const lines = pem.split('\n');
+  return [...lines.slice(0, 5), ...lines.slice(-2)].join('\n');
+}
+
 async function errorMessage(response: Response): Promise<string> {
   return ((await response.json()) as { error: { message: string } }).error.message;
 }
@@ -131,23 +137,6 @@ describe('Certificate Manager routes', () => {
       });
     });
 
-    it('should refuse a cut certificate before it reaches the emulator', async () => {
-      // Arrange
-      const lines = first.certificate.split('\n');
-      const cut = [...lines.slice(0, 5), ...lines.slice(-2)].join('\n');
-
-      // Act
-      const response = await routes.request(
-        '/certificates/import',
-        json('POST', { certificateBody: cut, privateKey: first.privateKey }),
-      );
-
-      // Assert
-      expect(response.status).toBe(400);
-      expect(await errorMessage(response)).toMatch(/^certificateBody: Enter one PEM-encoded/);
-      expect(service.importCertificate).not.toHaveBeenCalled();
-    });
-
     it('should name each broken field without repeating what was typed', async () => {
       // Act
       const response = await routes.request(
@@ -181,6 +170,36 @@ describe('Certificate Manager routes', () => {
       );
       expect(service.importCertificate).not.toHaveBeenCalled();
     });
+  });
+
+  // A cut PEM stops the emulator, so no field of either route may let one through
+  describe.each([
+    { route: 'import', method: 'POST', path: '/certificates/import' },
+    { route: 'reimport', method: 'PUT', path: '/certificates/abc/import' },
+  ])('cut PEM texts of the $route', ({ method, path }) => {
+    it.each(['certificateBody', 'privateKey', 'certificateChain'] as const)(
+      'should refuse a cut %s before it reaches the emulator',
+      async (field) => {
+        // Arrange
+        const material = {
+          certificateBody: first.certificate,
+          privateKey: first.privateKey,
+          certificateChain: second.certificate + first.certificate,
+        };
+
+        // Act
+        const response = await routes.request(
+          path,
+          json(method, { ...material, [field]: withoutMiddleLines(material[field]) }),
+        );
+
+        // Assert
+        expect(response.status).toBe(400);
+        expect(await errorMessage(response)).toMatch(new RegExp(`^${field}: Enter`));
+        expect(service.importCertificate).not.toHaveBeenCalled();
+        expect(service.reimportCertificate).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe('PUT /certificates/:certificateId/import', () => {

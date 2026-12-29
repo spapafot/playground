@@ -41,8 +41,8 @@ function ReimportForm({ certificate }: { certificate: CertificateDetail }) {
       >
         <SpaceBetween size="l">
           <Alert type="info">
-            The new certificate replaces the one for {certificate.domainName} and keeps its ARN and
-            its tags.
+            The new certificate replaces the one for {certificate.domainName || certificate.id} and
+            keeps its ARN and its tags.
           </Alert>
           <CertificateMaterialFields
             draft={form.draft}

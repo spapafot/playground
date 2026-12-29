@@ -45,7 +45,8 @@ export function useImportForm({ certificateId, successMessage, failureHeader }: 
     errors: hasMaterialErrors(refused) ? refused : hasSubmitted ? errors : {},
     change: (changes: Partial<MaterialDraft>) => {
       setDraft((current) => ({ ...current, ...changes }));
-      importCertificate.reset();
+      // A reset while the import runs would lose its answer and allow a second import
+      if (importCertificate.isError) importCertificate.reset();
     },
     submit: (event: FormEvent, extra: { tags?: Record<string, string>; isValid: boolean }) => {
       event.preventDefault();

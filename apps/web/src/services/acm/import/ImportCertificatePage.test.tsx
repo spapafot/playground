@@ -103,6 +103,36 @@ describe('ImportCertificatePage', () => {
     await waitFor(() => expect(screen.queryByText(KEY_MISMATCH)).toBeNull());
   });
 
+  it('should import only once when a field changes while the import runs', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let finishImport: () => void = () => undefined;
+    const fetchMock = mockApi({
+      [`POST ${IMPORT_URL}`]: async () => {
+        await new Promise<void>((resolve) => {
+          finishImport = resolve;
+        });
+        return { status: 201, body: { certificate: { arn: 'arn', id: FIRST_ID } } };
+      },
+      [certificateUrl(FIRST_ID)]: { body: { certificate: createImportedCertificate() } },
+    });
+    renderApp(IMPORT_PATH);
+    const privateKey = await fillCertificateAndKey();
+    const importButton = screen.getByRole('button', { name: 'Import certificate' });
+    await user.click(importButton);
+
+    // Act
+    fireEvent.change(privateKey, { target: { value: `${PRIVATE_KEY_PEM}\n` } });
+    await user.click(importButton);
+    finishImport();
+
+    // Assert
+    expect(
+      await screen.findByText(`Successfully imported certificate with ID ${FIRST_ID}.`),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', IMPORT_URL)).toHaveLength(1);
+  });
+
   it('should show another refusal as a message and keep the form', async () => {
     // Arrange
     const user = userEvent.setup();

@@ -11,6 +11,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink, useFollowLink } from '../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../components/TablePreferences';
+import { EMPTY_VALUE } from '../../../config';
 import { useEc2Collection } from '../../ec2/components/use-ec2-collection';
 import {
   formatCertificateType,
@@ -47,7 +48,7 @@ function toRow(certificate: CertificateSummary): CertificateRow {
   return {
     certificate,
     id: certificate.id,
-    commonName: certificate.domainName,
+    commonName: certificate.domainName || EMPTY_VALUE,
     type: formatCertificateType(certificate.type),
     status: statusDisplay(certificate.status).text,
     inUse: certificate.isInUse ? 'Yes' : 'No',

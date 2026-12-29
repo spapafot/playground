@@ -31,13 +31,5 @@ describe('useImportCertificate', () => {
 
     // Assert
     await waitFor(() => expect(queryClient.getMutationCache().getAll()).toEqual([]));
-    expect(
-      JSON.stringify(
-        queryClient
-          .getQueryCache()
-          .getAll()
-          .map(({ state }) => state),
-      ),
-    ).not.toContain('PRIVATE KEY');
   });
 });

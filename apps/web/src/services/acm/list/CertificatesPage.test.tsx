@@ -94,6 +94,18 @@ describe('CertificatesPage', () => {
     expect(screen.getByText(/^Last updated/)).toBeInTheDocument();
   });
 
+  it('should show a dash for a certificate without a common name', async () => {
+    // Arrange
+    mockApi(listOf({ ...issued, domainName: '' }));
+
+    // Act
+    renderApp(LIST_PATH);
+
+    // Assert
+    await screen.findByRole('link', { name: FIRST_ID });
+    expect(within(rowOf(FIRST_ID)).getByText('-')).toBeInTheDocument();
+  });
+
   it('should find certificates by typed text', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -233,6 +245,37 @@ describe('CertificatesPage', () => {
       // Assert
       expect(dialog).toBeInTheDocument();
       expect(await screen.findByPlaceholderText('delete')).toBeInTheDocument();
+    });
+
+    it('should stay open until every deletion has its answer', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let refuse: () => void = () => undefined;
+      mockApi({
+        ...listOf(issued, imported),
+        [certificateUrl(FIRST_ID)]: { body: { certificate: createCertificateDetail() } },
+        [`DELETE ${certificateUrl(FIRST_ID)}`]: async () => {
+          await new Promise<void>((resolve) => {
+            refuse = resolve;
+          });
+          return { status: 400, body: errorBody('ThrottlingException', 'Slow down.') };
+        },
+        [`DELETE ${certificateUrl(SECOND_ID)}`]: { status: 204 },
+      });
+      renderApp(LIST_PATH);
+      const dialog = within(
+        await selectAndOpenDelete(user, [/www\.example\.net/, /shop\.example\.org/]),
+      );
+      await user.type(dialog.getByPlaceholderText('delete'), 'delete');
+      await user.click(dialog.getByRole('button', { name: 'Delete' }));
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+      refuse();
+
+      // Assert
+      expect(await screen.findByText(`Certificate ${SECOND_ID} was deleted.`)).toBeInTheDocument();
+      expect(await dialog.findByText('Slow down.')).toBeInTheDocument();
     });
 
     it('should keep the certificates that could not be deleted in the dialog', async () => {

@@ -48,7 +48,10 @@ export function CertificatePage() {
   const { data: certificate, error, refetch } = useCertificate(certificateId);
   const [toDelete, setToDelete] = useState<CertificateToDelete | null>(null);
 
-  if (isNotFound(error)) return <CertificateNotFound certificateId={certificateId} />;
+  const isGone = isNotFound(error);
+
+  // The page can learn of its own deletion before the open dialog does, which then reports it
+  if (isGone && !toDelete) return <CertificateNotFound certificateId={certificateId} />;
 
   function renderContent() {
     if (!certificate) {
@@ -64,7 +67,7 @@ export function CertificatePage() {
     }
     return (
       <SpaceBetween size="l">
-        {error && (
+        {error && !isGone && (
           <ResourceErrorAlert
             error={error}
             resourceLabel="certificate"

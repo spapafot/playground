@@ -48,7 +48,7 @@ The API is mounted at `/api/acm`. It takes the certificate ID and makes the ARN 
 - **Key algorithms:** "RSA 2048", "ECDSA P 256", "ECDSA P 384"; other sizes follow the same form.
 - **Selection:** several rows.
 - **Empty** (convention): "No certificates", with "Request certificate".
-- **Polling:** every 2 seconds in the first minute after a request, every 15 seconds while a certificate waits for its validation, and not at all without one.
+- **Polling:** every 2 seconds in the first minute after a request, every 15 seconds while a certificate waits for its validation, and not at all without one or once the certificate is gone.
 
 ## Request public certificate
 
@@ -81,7 +81,7 @@ The API is mounted at `/api/acm`. It takes the certificate ID and makes the ARN 
 ## Certificate page
 
 - **Header:** the certificate ID, "Delete", and "Reimport certificate" for an imported certificate (convention).
-- **Alerts** (convention): a pending certificate says what it waits for in the emulator; a failed one says why in words.
+- **Alerts** (convention): a pending certificate with DNS validation says what it waits for in the emulator, and one with another validation, or a private one, that the emulator never completes it; a failed one says why in words.
 - **"Certificate status"**, five columns: "Status" (a popover explains it), "In use", "Renewal eligibility", "Type", "Key source" ("AWS managed"; "Customer provided" and "ACME" by convention).
 - **"Details"**, three columns:
   - "Identifier", "ARN" (copy), "Domain name", "Subject alternative names".

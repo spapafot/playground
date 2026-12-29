@@ -13,6 +13,15 @@ export function ValidationAlert({ certificate }: { certificate: CertificateDetai
     );
   }
   if (certificate.status !== 'PENDING_VALIDATION') return null;
+  // A request from the AWS CLI can ask for another validation, or for a private certificate
+  if (certificate.validationMethod !== 'DNS' || certificate.type === 'PRIVATE') {
+    return (
+      <Alert type="info" header="This certificate stays pending">
+        The emulator completes only the DNS validation of public certificates. Delete this one and
+        request it with DNS validation, or import a self-signed certificate.
+      </Alert>
+    );
+  }
   return (
     <Alert type="info" header="This certificate waits for its CNAME records">
       The emulator issues it a few seconds after every record under &quot;Domain validation&quot; is

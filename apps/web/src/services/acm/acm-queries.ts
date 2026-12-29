@@ -8,7 +8,7 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 
-import { ApiError } from '../../api/client';
+import { ApiError, isNotFound } from '../../api/client';
 import { queryKeys } from '../../api/queries';
 import { removeQueriesOnceUnused } from '../../api/remove-queries-once-unused';
 import { certificateOptionsQueryKey } from '../../components/certificate-options';
@@ -67,7 +67,9 @@ export function useCertificate(certificateId: string): UseQueryResult<Certificat
   return useQuery<CertificateDetail, ApiError>({
     queryKey: acmKeys.certificate(certificateId),
     queryFn: () => acmApi.getCertificate(certificateId),
-    refetchInterval: ({ state }) => validationPollInterval(state.data ? [state.data] : []),
+    // A deleted certificate leaves its last data behind, which would still wait for its validation
+    refetchInterval: ({ state }) =>
+      validationPollInterval(state.data && !isNotFound(state.error) ? [state.data] : []),
   });
 }
 
@@ -86,8 +88,10 @@ export function useCertificateUsers(
     })),
   });
   return new Map(
-    results.flatMap(({ data, isPending }, index) =>
-      isPending ? [] : [[certificateIds[index] ?? '', data?.inUseBy ?? []] as const],
+    results.flatMap(({ data, isError, isFetchedAfterMount }, index) =>
+      isFetchedAfterMount
+        ? [[certificateIds[index] ?? '', isError ? [] : (data?.inUseBy ?? [])] as const]
+        : [],
     ),
   );
 }

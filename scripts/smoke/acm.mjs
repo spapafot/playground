@@ -20,7 +20,7 @@ const requestedName = `f3-acm-smoke-${suffix}.net`;
 const CERTIFICATE_PATH = /\/acm\/certificates\/([0-9a-f-]{36})$/;
 const RELEASE_ATTEMPTS = 40;
 const RELEASE_INTERVAL_MS = 500;
-/** What the walk created, so clean-up deletes it even when a step fails. */
+/** What the walk created. Clean-up finds the certificates by their names. */
 const created = { importedId: null, requestedId: null, hasDomainName: false };
 
 async function deleteDomainName() {
@@ -40,10 +40,19 @@ async function waitUntilUnused(certificateId) {
   throw new Error(`Certificate ${certificateId} is still in use`);
 }
 
-async function deleteCertificate(certificateId) {
-  if (!certificateId) return;
-  await waitUntilUnused(certificateId);
-  await api('DELETE', `/acm/certificates/${certificateId}`);
+/** Also finds a certificate whose page never opened. Every one gets its try, whatever fails. */
+async function deleteLeftCertificates() {
+  const { certificates } = await (await api('GET', '/acm/certificates')).json();
+  const left = certificates.filter(({ domainName }) => domainName.includes(suffix));
+  const results = await Promise.allSettled(
+    left.map(async ({ id }) => {
+      await waitUntilUnused(id);
+      await api('DELETE', `/acm/certificates/${id}`);
+    }),
+  );
+  for (const { reason } of results.filter(({ status }) => status === 'rejected')) {
+    console.warn(`Clean-up: ${reason.message}`);
+  }
 }
 
 async function fillCertificate(page, domainName) {
@@ -176,7 +185,6 @@ await runSmoke({
   },
   cleanUp: async () => {
     if (created.hasDomainName) await deleteDomainName();
-    await deleteCertificate(created.importedId);
-    await deleteCertificate(created.requestedId);
+    await deleteLeftCertificates();
   },
 });
