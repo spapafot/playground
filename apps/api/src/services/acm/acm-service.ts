@@ -33,6 +33,8 @@ export interface CertificateSummaryDto {
   renewalEligibility: string | null;
   /** As ACM answers it, for example "RSA-2048" or "EC-prime256v1". */
   keyAlgorithm: string | null;
+  /** ISO 8601. */
+  createdAt: string | null;
 }
 
 /** The CNAME record that proves the ownership of a domain name. */
@@ -144,7 +146,15 @@ export function toCertificateSummary(summary: CertificateSummary): CertificateSu
     isInUse: summary.InUse ?? false,
     renewalEligibility: summary.RenewalEligibility ?? null,
     keyAlgorithm: summary.KeyAlgorithm ?? null,
+    createdAt: toIso(summary.CreatedAt),
   };
+}
+
+/** ACM lists by ARN, which says nothing. The ARN settles the order of the same second. */
+function compareNewestFirst(left: CertificateSummaryDto, right: CertificateSummaryDto): number {
+  return (
+    (right.createdAt ?? '').localeCompare(left.createdAt ?? '') || left.arn.localeCompare(right.arn)
+  );
 }
 
 function toDomainValidation(
@@ -227,7 +237,7 @@ export function createAcmService({ getClient, getAccountId, region }: AcmService
     for await (const page of pages) {
       certificates.push(...(page.CertificateSummaryList ?? []).map(toCertificateSummary));
     }
-    return certificates;
+    return certificates.sort(compareNewestFirst);
   }
 
   async function countCertificates(): Promise<number> {

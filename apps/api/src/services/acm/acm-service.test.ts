@@ -32,7 +32,7 @@ beforeEach(() => acm.reset());
 
 describe('createAcmService', () => {
   describe('listCertificates', () => {
-    it('should read every page and ask for all key types', async () => {
+    it('should read every page, ask for all key types and put the newest first', async () => {
       // Arrange
       acm
         .on(ListCertificatesCommand)
@@ -47,26 +47,24 @@ describe('createAcmService', () => {
               InUse: true,
               RenewalEligibility: 'ELIGIBLE',
               KeyAlgorithm: 'RSA_2048',
+              CreatedAt: new Date('2026-12-01T10:00:00Z'),
             },
           ],
         })
-        .resolvesOnce({ CertificateSummaryList: [{ CertificateArn: `${ARN_PREFIX}second` }] });
+        .resolvesOnce({
+          CertificateSummaryList: [
+            {
+              CertificateArn: `${ARN_PREFIX}second`,
+              CreatedAt: new Date('2026-12-02T10:00:00Z'),
+            },
+          ],
+        });
 
       // Act
       const certificates = await service.listCertificates();
 
       // Assert
       expect(certificates).toEqual([
-        {
-          arn: CERTIFICATE_ARN,
-          id: CERTIFICATE_ID,
-          domainName: 'www.example.net',
-          status: 'ISSUED',
-          type: 'AMAZON_ISSUED',
-          isInUse: true,
-          renewalEligibility: 'ELIGIBLE',
-          keyAlgorithm: 'RSA_2048',
-        },
         {
           arn: `${ARN_PREFIX}second`,
           id: 'second',
@@ -76,6 +74,18 @@ describe('createAcmService', () => {
           isInUse: false,
           renewalEligibility: null,
           keyAlgorithm: null,
+          createdAt: '2026-12-02T10:00:00.000Z',
+        },
+        {
+          arn: CERTIFICATE_ARN,
+          id: CERTIFICATE_ID,
+          domainName: 'www.example.net',
+          status: 'ISSUED',
+          type: 'AMAZON_ISSUED',
+          isInUse: true,
+          renewalEligibility: 'ELIGIBLE',
+          keyAlgorithm: 'RSA_2048',
+          createdAt: '2026-12-01T10:00:00.000Z',
         },
       ]);
       expect(
