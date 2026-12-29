@@ -1,15 +1,16 @@
 import ExpandableSection from '@cloudscape-design/components/expandable-section';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 
 import './collapsible-section.css';
 import { OptionalLabel } from './OptionalLabel';
+import { useSectionState } from './use-section-state';
 
 interface SubSectionProps {
   header: string;
   isOptional?: boolean;
   description?: string;
   startsOpen?: boolean;
-  /** Keeps the part open over a wrong field. */
+  /** Opens the part, because the message is in it. */
   hasError?: boolean;
   children: ReactNode;
 }
@@ -23,12 +24,12 @@ export function SubSection({
   hasError = false,
   children,
 }: SubSectionProps) {
-  const [isOpen, setIsOpen] = useState(startsOpen);
+  const [isOpen, setIsOpen] = useSectionState({ startsOpen, hasError });
   return (
     <ExpandableSection
       headerText={isOptional ? <OptionalLabel>{header}</OptionalLabel> : header}
       headerDescription={description}
-      expanded={isOpen || hasError}
+      expanded={isOpen}
       onChange={({ detail }) => setIsOpen(detail.expanded)}
     >
       <div className="agentcore-subsection">{children}</div>

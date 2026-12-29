@@ -1,8 +1,9 @@
 import ExpandableSection from '@cloudscape-design/components/expandable-section';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 
 import './collapsible-section.css';
 import { OptionalLabel } from './OptionalLabel';
+import { useSectionState } from './use-section-state';
 
 interface CollapsibleSectionProps {
   header: string;
@@ -14,6 +15,8 @@ interface CollapsibleSectionProps {
   startsOpen?: boolean;
   /** Opens the section, because the message is in it. */
   hasError?: boolean;
+  /** Opens the section when it becomes true, for example with the first entry. */
+  opensWhen?: boolean;
   children: ReactNode;
 }
 
@@ -26,9 +29,10 @@ export function CollapsibleSection({
   actions,
   startsOpen = true,
   hasError = false,
+  opensWhen,
   children,
 }: CollapsibleSectionProps) {
-  const [isOpen, setIsOpen] = useState(startsOpen);
+  const [isOpen, setIsOpen] = useSectionState({ startsOpen, hasError, opensWhen });
   return (
     <ExpandableSection
       variant="container"
@@ -36,7 +40,7 @@ export function CollapsibleSection({
       headerCounter={count === undefined ? undefined : `(${count})`}
       headerDescription={description}
       headerActions={actions}
-      expanded={isOpen || hasError}
+      expanded={isOpen}
       onChange={({ detail }) => setIsOpen(detail.expanded)}
     >
       <div className="agentcore-section">{children}</div>

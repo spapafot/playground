@@ -7,11 +7,11 @@ import RadioGroup, { type RadioGroupProps } from '@cloudscape-design/components/
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tiles from '@cloudscape-design/components/tiles';
 import Toggle from '@cloudscape-design/components/toggle';
-import { useState } from 'react';
 
 import { InfoLink } from '../../../../components/InfoLink';
 import { type AuthorizerInput, formatAdvertisedScopes } from '../../components/jwt-authorizer';
 import { KindEntries } from '../../components/KindEntries';
+import { useSectionState } from '../../components/use-section-state';
 import { SERVER_PROTOCOL_OPTIONS } from '../runtime-format';
 import type { ServerProtocol } from '../runtime-types';
 import './agent-form.css';
@@ -227,10 +227,13 @@ export function InboundAuthSection({
   onChange,
   offersQuickCreate,
 }: FieldsProps & { offersQuickCreate: boolean }) {
-  const [showsPorts, setShowsPorts] = useState(false);
   const { authorizer, serverProtocol } = values;
   const hasTokens = authorizer.type === 'CUSTOM_JWT';
   const hasPortError = hasErrors([errors?.serverPort, errors?.serverPath, errors?.allowedPorts]);
+  const [showsPorts, setShowsPorts] = useSectionState({
+    startsOpen: false,
+    hasError: hasPortError,
+  });
 
   function changeProtocol(protocol: ServerProtocol): void {
     onChange({
@@ -285,7 +288,7 @@ export function InboundAuthSection({
         {!runsOnInstances(values) && (
           <ExpandableSection
             headerText="Additional configurations"
-            expanded={showsPorts || hasPortError}
+            expanded={showsPorts}
             onChange={({ detail }) => setShowsPorts(detail.expanded)}
           >
             <PortFields values={values} errors={errors} onChange={onChange} />

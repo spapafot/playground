@@ -41,8 +41,6 @@ export function FileSystemsSection({
   return (
     <>
       <CollapsibleSection
-        // A new file system has to be seen, so the section opens with the first one
-        key={fileSystems.length > 0 ? 'filled' : 'empty'}
         header="Filesystem configuration"
         isOptional
         description={`Set a persistent storage directory to retain files in the runtime session stop and resume cycles. Select session storage to have your data automatically persisted in S3-backed managed session storage, mount your own S3 bucket or connect an existing filesystem from Elastic File System, S3 files. ${FILE_SYSTEM_LIMITS} The emulator keeps filesystems, but mounts none.`}
@@ -57,12 +55,13 @@ export function FileSystemsSection({
             </Button>
           )
         }
-        startsOpen={fileSystems.length > 0}
-        hasError={false}
+        startsOpen={false}
+        // A new file system has to be seen
+        opensWhen={fileSystems.length > 0}
       >
         <FileSystemsTable fileSystems={fileSystems} variant="embedded" onRemove={removeButton} />
       </CollapsibleSection>
-      {isAdding && (
+      {isAdding && canAdd && (
         <AddFileSystemPanel
           others={fileSystems}
           offersBuckets={offersBuckets}
