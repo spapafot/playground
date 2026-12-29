@@ -81,6 +81,54 @@ describe('stacks', () => {
     expect(stacks[1]?.deletedTime).toBe(UPDATED.toISOString());
   });
 
+  it('should leave only the stacks that hold a resource of a type', async () => {
+    const functionResource = { LogicalResourceId: 'Fn', ResourceType: 'AWS::Lambda::Function' };
+    const summary = { StackStatus: 'CREATE_COMPLETE', CreationTime: CREATED } as const;
+    cloudFormation.on(ListStacksCommand).resolves({
+      StackSummaries: [
+        { ...summary, StackId: 'queue-only', StackName: 'queue-only' },
+        { ...summary, StackId: 'resize', StackName: 'resize' },
+        { ...summary, StackId: 'emptied', StackName: 'emptied' },
+        { ...summary, StackId: 'failed', StackName: 'failed', StackStatus: 'CREATE_FAILED' },
+        { ...summary, StackId: 'gone', StackName: 'gone', StackStatus: 'DELETE_COMPLETE' },
+      ],
+    });
+    cloudFormation
+      .on(ListStackResourcesCommand)
+      .resolves({
+        StackResourceSummaries: [
+          { ...functionResource, ResourceStatus: 'CREATE_COMPLETE', LastUpdatedTimestamp: CREATED },
+        ],
+      })
+      .on(ListStackResourcesCommand, { StackName: 'queue-only' })
+      .resolves({
+        StackResourceSummaries: [
+          {
+            LogicalResourceId: 'Queue',
+            ResourceType: 'AWS::SQS::Queue',
+            ResourceStatus: 'CREATE_COMPLETE',
+            LastUpdatedTimestamp: CREATED,
+          },
+        ],
+      })
+      .on(ListStackResourcesCommand, { StackName: 'emptied' })
+      .resolves({
+        StackResourceSummaries: [
+          { ...functionResource, ResourceStatus: 'DELETE_COMPLETE', LastUpdatedTimestamp: CREATED },
+        ],
+      })
+      .on(ListStackResourcesCommand, { StackName: 'failed' })
+      .resolves({
+        StackResourceSummaries: [
+          { ...functionResource, ResourceStatus: 'CREATE_FAILED', LastUpdatedTimestamp: CREATED },
+        ],
+      });
+
+    const stacks = await service.listStacksWith('AWS::Lambda::Function');
+
+    expect(stacks.map(({ name }) => name)).toEqual(['resize']);
+  });
+
   it('should count neither deleted nor nested stacks', async () => {
     cloudFormation.on(ListStacksCommand).resolves({
       StackSummaries: [

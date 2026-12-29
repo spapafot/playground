@@ -132,6 +132,37 @@ describeLive('EC2 shared endpoints against the emulator', () => {
     ]);
   });
 
+  it('should find the instance types with the wanted attributes', async () => {
+    const search = async (body: object) => {
+      const response = await liveApp().request('/api/ec2/instance-types/search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      expect(response.status).toBe(200);
+      return ((await response.json()) as { instanceTypes: string[] }).instanceTypes;
+    };
+
+    const found = await search({
+      architecture: 'x86_64',
+      cpuManufacturer: 'intel',
+      vcpus: { min: 2, max: 2 },
+      memoryGiB: { min: 4, max: 4 },
+    });
+    const withStorage = await search({ storageGb: { min: 100, max: 200 } });
+    const none = await search({ vcpus: { min: 100000 } });
+
+    const { instanceTypes } = await getJson<InstanceTypeList>('/api/ec2/instance-types');
+    const byName = new Map(instanceTypes.map((type) => [type.instanceType, type]));
+    expect(found).toContain('t3.medium');
+    expect(found.map((name) => byName.get(name))).toEqual(
+      found.map(() => expect.objectContaining({ vcpus: 2, memoryGiB: 4, currentGeneration: true })),
+    );
+    expect(withStorage.length).toBeGreaterThan(0);
+    for (const name of withStorage) expect(byName.get(name)?.storageGb).toBeGreaterThan(0);
+    expect(none).toEqual([]);
+  });
+
   it('should report an instance count for the dashboard', async () => {
     const { services } = await getJson<{
       services: Array<{ id: string; resourceCount: number | null }>;

@@ -65,6 +65,8 @@ const STATUS_BY_ERROR_NAME = new Map<string, ApiError['status']>([
   ['ConflictException', 409],
   // Secrets Manager answers 400 for a duplicate secret name
   ['ResourceExistsException', 409],
+  // Parameter Store answers 400 for a taken parameter name
+  ['ParameterAlreadyExists', 409],
   // RDS names this one without "s", so the AlreadyExistsFault pattern below misses it
   ['SubscriptionAlreadyExistFault', 409],
   // KMS answers 400 for a taken alias and for a change the key's state does not allow (a key
@@ -86,6 +88,13 @@ const STATUS_BY_ERROR_NAME = new Map<string, ApiError['status']>([
   ['WAFAssociatedItemException', 409],
   ['WAFNonexistentItemException', 404],
   ['WAFUnavailableEntityException', 404],
+  // Step Functions answers 400 for these
+  ['StateMachineDoesNotExist', 404],
+  ['ExecutionDoesNotExist', 404],
+  ['StateMachineAlreadyExists', 409],
+  ['StateMachineDeleting', 409],
+  ['ExecutionAlreadyExists', 409],
+  ['ExecutionNotRedrivable', 409],
 ]);
 
 // RDS faults that collide with the resource's current state (InvalidDBInstanceStateFault,

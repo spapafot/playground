@@ -4,7 +4,7 @@ import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tabs from '@cloudscape-design/components/tabs';
 import { useCallback, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
 import { LoadingState } from '../../../components/LoadingState';
@@ -63,6 +63,11 @@ export function SecretPage() {
         backText="Go to Secrets"
       />
     );
+  }
+
+  // A link can name the secret by its ARN. The dialogs refresh the secret by its name
+  if (secret && secret.name !== name) {
+    return <Navigate to={secretsManagerPaths.secret(secret.name, activeTab)} replace />;
   }
 
   function renderContent() {

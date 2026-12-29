@@ -7,6 +7,7 @@ import {
   transitGatewayAttachmentPaths,
   transitGatewayPaths,
   VPC_SEARCH_PARAMS,
+  vpcPaths,
 } from '../vpc-paths';
 import { MODIFY_SEGMENT, MODIFY_TITLE } from './transit-gateway-pages';
 import type { TransitGatewaySummary } from './transit-gateways-api';
@@ -55,6 +56,12 @@ export function useTransitGatewayActions(
             [VPC_SEARCH_PARAMS.transitGatewayId]: gateway.transitGatewayId,
           }),
         ),
+    },
+    {
+      id: 'create-flow-log',
+      text: 'Create flow log',
+      getDisabledReason: getNotAvailableReason,
+      onSelect: (gateway) => navigate(vpcPaths.createFlowLog([gateway.transitGatewayId])),
     },
     {
       ...manageTagsAction<TransitGatewaySummary>(

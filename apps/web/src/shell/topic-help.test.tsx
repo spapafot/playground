@@ -116,6 +116,7 @@ describe('topic help', () => {
     'bedrock',
     'bedrock-agentcore',
     'cloudwatch',
+    'acm',
     'cognito',
     'dynamodb',
     'ec2',
@@ -129,6 +130,7 @@ describe('topic help', () => {
     'secretsmanager',
     'sns',
     'sqs',
+    'stepfunctions',
     'vpc',
     'cloudformation',
   ])('should have a text for every Info topic of %s', async (serviceId) => {

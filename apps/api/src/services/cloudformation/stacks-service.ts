@@ -18,6 +18,7 @@ import {
   UpdateTerminationProtectionCommand,
 } from '@aws-sdk/client-cloudformation';
 import { assertLoadedPolicy, assertLoadedState } from '../shared/loaded-state.js';
+import { readEach } from '../shared/read-each.js';
 import {
   isRepeatedRequestError,
   stackNotFoundError,
@@ -37,6 +38,8 @@ import {
 import { type TemplateInput, toAwsTemplate } from './template-source.js';
 
 const DELETE_COMPLETE = 'DELETE_COMPLETE';
+/** The statuses of a resource that does not exist. */
+const ABSENT_STATUSES = new Set([DELETE_COMPLETE, 'CREATE_FAILED']);
 /** Enough for some hundred resources. The newest events come first. */
 const MAX_EVENTS = 2000;
 /** The reason of the event that begins an operation. */
@@ -173,6 +176,17 @@ export function createStacksService(getClient: () => CloudFormationClient) {
       stacks.push(...(page.StackSummaries ?? []).map(toStackSummary));
     }
     return stacks;
+  }
+
+  /** The stacks that hold a resource of a type, not one that was deleted or never came to be. */
+  async function listStacksWith(resourceType: string): Promise<StackSummaryDto[]> {
+    const stacks = (await listStacks()).filter(({ status }) => status !== DELETE_COMPLETE);
+    const matches = await readEach(stacks, async ({ id }) =>
+      (await listResources(id)).some(
+        ({ type, status }) => type === resourceType && !ABSENT_STATUSES.has(status),
+      ),
+    );
+    return stacks.filter((_stack, index) => matches[index]);
   }
 
   async function countStacks(): Promise<number> {
@@ -340,6 +354,7 @@ export function createStacksService(getClient: () => CloudFormationClient) {
     listEvents,
     listResources,
     listStacks,
+    listStacksWith,
     rollbackStack,
     setTerminationProtection,
     updateStack,

@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
+import { CertificateArn } from '../../../components/CertificateArn';
 import { CopyableValue } from '../../../components/CopyableValue';
 import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
 import { JsonBlock } from '../../../components/JsonBlock';
@@ -73,11 +74,7 @@ function detailItems(domain: DomainNameDetail) {
     },
     {
       label: 'ACM certificate',
-      value: domain.certificateArn ? (
-        <CopyableValue label="Certificate ARN" value={domain.certificateArn} />
-      ) : (
-        EMPTY_VALUE
-      ),
+      value: <CertificateArn arn={domain.certificateArn} />,
     },
     {
       label: 'API Gateway domain name',
@@ -105,13 +102,11 @@ function mutualTlsItems(domain: DomainNameDetail) {
     { label: 'Truststore version', value: mutualTls.truststoreVersion ?? EMPTY_VALUE },
     {
       label: 'Ownership verification certificate',
-      value: ownershipVerificationCertificateArn ? (
-        <CopyableValue
+      value: (
+        <CertificateArn
           label="Ownership verification certificate ARN"
-          value={ownershipVerificationCertificateArn}
+          arn={ownershipVerificationCertificateArn}
         />
-      ) : (
-        EMPTY_VALUE
       ),
     },
   ];

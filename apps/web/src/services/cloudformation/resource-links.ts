@@ -17,6 +17,8 @@ import { resourceHref } from '../resource-pages';
 import { s3Paths } from '../s3/s3-paths';
 import { snsPaths } from '../sns/sns-paths';
 import { sqsPaths } from '../sqs/sqs-paths';
+import { ssmPaths } from '../ssm/ssm-paths';
+import { stepFunctionsPaths } from '../stepfunctions/stepfunctions-paths';
 import {
   egressOnlyGatewayPaths,
   endpointPaths,
@@ -49,6 +51,14 @@ function functionPart(toHref: (functionName: string, qualifier: string) => strin
   });
 }
 
+/** "stateMachine:orders:3" or "stateMachine:orders:live": a version or an alias. */
+function stateMachinePart(toHref: (name: string, qualifier: string) => string): FindPage {
+  return afterArnPart(':stateMachine:', (resource) => {
+    const [name = '', qualifier = ''] = resource.split(':');
+    return toHref(name, qualifier);
+  });
+}
+
 /** "loadbalancer/app/<name>/<id>" and "targetgroup/<name>/<id>". */
 function nameInPath(part: string, toHref: (name: string) => string): FindPage {
   return afterArnPart(part, (path) => toHref(path.split('/')[0] ?? ''));
@@ -75,6 +85,7 @@ const PAGES = new Map<string, FindPage>(
     'AWS::ApiGateway::UsagePlan': apigatewayPaths.usagePlan,
     'AWS::AutoScaling::AutoScalingGroup': ec2Paths.autoScalingGroup,
     'AWS::Bedrock::Guardrail': afterArnPart(':guardrail/', safeguardsPaths.guardrail),
+    'AWS::CertificateManager::Certificate': (arn) => resourceHref(arn),
     'AWS::CloudFormation::Stack': (stackId) => cloudformationPaths.stack(stackId),
     'AWS::CloudWatch::Alarm': cloudwatchPaths.alarm,
     'AWS::CloudWatch::Dashboard': cloudwatchPaths.dashboard,
@@ -121,8 +132,12 @@ const PAGES = new Map<string, FindPage>(
     'AWS::SNS::Subscription': snsPaths.subscription,
     'AWS::SNS::Topic': snsPaths.topic,
     'AWS::SQS::Queue': (url) => sqsPaths.queue(lastSegment(url, '/')),
+    'AWS::SSM::Parameter': (name) => ssmPaths.parameter(name),
     'AWS::Scheduler::ScheduleGroup': eventbridgePaths.scheduleGroup,
     'AWS::SecretsManager::Secret': (arn) => resourceHref(arn),
+    'AWS::StepFunctions::StateMachine': (arn) => resourceHref(arn),
+    'AWS::StepFunctions::StateMachineAlias': stateMachinePart(stepFunctionsPaths.alias),
+    'AWS::StepFunctions::StateMachineVersion': stateMachinePart(stepFunctionsPaths.version),
   } satisfies Record<string, FindPage>),
 );
 

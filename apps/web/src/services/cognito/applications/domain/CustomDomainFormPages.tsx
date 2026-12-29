@@ -10,6 +10,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { CertificateActions } from '../../../../components/CertificateActions';
 import { CertificateSelect } from '../../../../components/CertificateSelect';
 import { dialogFailure } from '../../../../components/dialog-failure';
 import { NotFoundState } from '../../../../components/NotFoundState';
@@ -46,6 +47,7 @@ function CertificateField({
       // The ARN also names a certificate that is no longer in ACM, which the list cannot show
       constraintText={certificateArn ?? undefined}
       errorText={errorText}
+      secondaryControl={<CertificateActions />}
       stretch
     >
       <CertificateSelect

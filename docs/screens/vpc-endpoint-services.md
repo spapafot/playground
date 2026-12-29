@@ -2,7 +2,7 @@
 
 Services that other VPCs reach through an endpoint, on Network or Gateway Load Balancers. The side nav item is "Endpoint services" in the section "PrivateLink and Lattice", below "Endpoints". It is built without a capture, from console conventions and the AWS PrivateLink guide, which names the fields and actions. Lists, forms, details pages and delete dialogs work as described in `vpc-gateways.md` "What the pages share".
 
-Left out: the tab "Allow principals" and the tab "Notifications" (the emulator answers 501), "Monitoring" (the emulator publishes no metrics for a service), and "Service Regions" with "Modify supported Regions" (Playground has one Region).
+Left out: the tab "Allow principals" (it opens a service to other accounts, and Playground has one), the tab "Notifications" (the emulator answers 501), "Monitoring" (the emulator publishes no metrics for a service), and "Service Regions" with "Modify supported Regions" (Playground has one Region).
 
 ## Endpoint services
 

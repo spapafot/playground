@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { describeLive } from '../../test/live-emulator.js';
+import type { FlowLogSummary } from './flow-logs/flow-logs-service.js';
 import type { TransitGatewayAttachmentDetail } from './transit-gateway-attachments/attachments-service.js';
 import type {
   TransitGatewayRouteTableDetail,
@@ -116,6 +117,47 @@ describeLive('transit gateways (live)', () => {
     });
     expect(changed.encryptionState).toMatch(/^enabl/);
     expect((await live.send('vpc/transit-gateways/tgw-0123abcd')).status).toBe(404);
+  });
+
+  it('should create a flow log for a transit gateway that writes log files', async () => {
+    const id = await createGateway();
+    const bucket = live.name();
+    await live.send('s3/buckets', 'POST', { name: bucket });
+    live.onCleanup(async () => {
+      await live.send(`s3/buckets/${bucket}/empty`, 'POST');
+      await live.send(`s3/buckets/${bucket}`, 'DELETE');
+    });
+
+    const created = await live.send<{ flowLogIds: string[] }>('vpc/flow-logs', 'POST', {
+      resourceIds: [id],
+      maxAggregationInterval: 60,
+      destination: {
+        type: 's3',
+        bucketArn: `arn:aws:s3:::${bucket}/tgw/`,
+        hiveCompatiblePartitions: false,
+        perHourPartition: false,
+      },
+      logFormat: '${resource-type} ${tgw-id} ${log-status}',
+    });
+
+    expect(created.status).toBe(201);
+    const flowLogId = created.body.flowLogIds[0] ?? '';
+    live.onCleanup(() => live.send(`vpc/flow-logs/${flowLogId}`, 'DELETE'));
+    const { body } = await live.send<{ flowLogs: FlowLogSummary[] }>(
+      `vpc/flow-logs?resourceId=${id}`,
+    );
+    expect(body.flowLogs).toMatchObject([
+      { flowLogId, resourceId: id, trafficType: null, maxAggregationInterval: 60 },
+    ]);
+    const day = new Date().toISOString().slice(0, 10).replaceAll('-', '/');
+    const prefix = `tgw/AWSLogs/000000000000/vpcflowlogs/us-east-1/${day}/`;
+    await waitUntil(async () => {
+      const { body: listing } = await live.send<{ objects: unknown[] }>(
+        `s3/buckets/${bucket}/objects?prefix=${encodeURIComponent(prefix)}`,
+      );
+      return listing.objects.length > 0;
+    }, 'a log file');
+    expect((await live.send(`vpc/flow-logs/${flowLogId}`, 'DELETE')).status).toBe(204);
   });
 
   it('should attach a VPC and move the attachment to another subnet of the zone', async () => {

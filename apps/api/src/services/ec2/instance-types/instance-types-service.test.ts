@@ -2,6 +2,7 @@ import {
   DescribeInstanceTypeOfferingsCommand,
   DescribeInstanceTypesCommand,
   EC2Client,
+  GetInstanceTypesFromInstanceRequirementsCommand,
   type _InstanceType,
   type InstanceTypeOffering,
 } from '@aws-sdk/client-ec2';
@@ -266,5 +267,85 @@ describe('EC2 instance types routes', () => {
       instanceTypes: [{ instanceType: 't3.micro', source: 'catalog' }],
       counts: { offered: 1, fromCatalog: 1, fromEmulator: 0 },
     });
+  });
+});
+
+describe('POST /search', () => {
+  const routes = createInstanceTypesRoutes(createTestContext());
+
+  function searches() {
+    return ec2Mock
+      .commandCalls(GetInstanceTypesFromInstanceRequirementsCommand)
+      .map((call) => call.args[0].input);
+  }
+
+  it('should search every page with the given limits', async () => {
+    // Arrange
+    ec2Mock
+      .on(GetInstanceTypesFromInstanceRequirementsCommand)
+      .resolvesOnce({ InstanceTypes: [{ InstanceType: 't3.medium' }], NextToken: 'next' })
+      .resolves({ InstanceTypes: [{ InstanceType: 'c5.large' }] });
+
+    // Act
+    const response = await callRoutes(routes, '/search', 'POST', {
+      architecture: 'x86_64',
+      cpuManufacturer: 'intel',
+      vcpus: { min: 2, max: 2 },
+      memoryGiB: { min: 0.5, max: 4 },
+      storageGb: { min: 100 },
+      networkGbps: { max: 12.5 },
+    });
+
+    // Assert
+    expect(response).toEqual({ status: 200, body: { instanceTypes: ['t3.medium', 'c5.large'] } });
+    expect(searches()).toHaveLength(2);
+    expect(searches()[0]).toMatchObject({
+      ArchitectureTypes: ['x86_64'],
+      InstanceRequirements: {
+        VCpuCount: { Min: 2, Max: 2 },
+        MemoryMiB: { Min: 512, Max: 4096 },
+        CpuManufacturers: ['intel'],
+        TotalLocalStorageGB: { Min: 100 },
+        NetworkBandwidthGbps: { Max: 12.5 },
+        BurstablePerformance: 'included',
+      },
+    });
+  });
+
+  it('should search all architectures without limits when nothing is asked for', async () => {
+    // Arrange
+    ec2Mock.on(GetInstanceTypesFromInstanceRequirementsCommand).resolves({});
+
+    // Act
+    const response = await callRoutes(routes, '/search', 'POST', {});
+
+    // Assert
+    expect(response.body).toEqual({ instanceTypes: [] });
+    expect(searches()[0]).toMatchObject({
+      ArchitectureTypes: expect.arrayContaining(['x86_64', 'arm64']),
+      InstanceRequirements: { VCpuCount: { Min: 0 }, MemoryMiB: { Min: 0 } },
+    });
+    expect(searches()[0]?.InstanceRequirements?.TotalLocalStorageGB).toBeUndefined();
+  });
+
+  it.each([{ vcpus: { min: 2_147_483_648 } }, { memoryGiB: { max: 2_097_152 } }])(
+    'should refuse the number of %j, which the emulator cannot read',
+    async (search) => {
+      // Act
+      const response = await callRoutes(routes, '/search', 'POST', search);
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(searches()).toHaveLength(0);
+    },
+  );
+
+  it('should refuse a minimum above the maximum', async () => {
+    // Act
+    const response = await callRoutes(routes, '/search', 'POST', { vcpus: { min: 8, max: 2 } });
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(searches()).toHaveLength(0);
   });
 });

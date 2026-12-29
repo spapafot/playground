@@ -11,6 +11,7 @@ import { RdsDatabasesSection } from '../rds-databases/RdsDatabasesSection';
 import { MonitoringToolsSection } from '../settings/MonitoringToolsSection';
 import { CodeSigningSection } from '../code-signing/CodeSigningSection';
 import { FileSystemsSection } from '../settings/FileSystemsSection';
+import { StateMachinesSection } from '../settings/StateMachinesSection';
 import { lambdaPaths, SUBTAB_SEARCH_PARAM, type ConfigurationSectionId } from '../lambda-paths';
 import type { FunctionDetail } from '../lambda-types';
 import { EnvironmentVariablesSection } from './EnvironmentVariablesSection';
@@ -42,6 +43,7 @@ const SECTIONS: { id: ConfigurationSectionId; text: string }[] = [
   { id: 'asyncInvoke', text: 'Asynchronous invocation' },
   { id: 'codeSigning', text: 'Code signing' },
   { id: 'fileSystems', text: 'File systems' },
+  { id: 'stateMachines', text: 'State machines' },
 ];
 const DEFAULT_SECTION: ConfigurationSectionId = 'general';
 /**
@@ -99,6 +101,8 @@ function SectionContent({
       return <CodeSigningSection functionName={functionDetail.functionName} />;
     case 'fileSystems':
       return <FileSystemsSection functionDetail={functionDetail} readOnly={readOnly} />;
+    case 'stateMachines':
+      return <StateMachinesSection functionName={functionDetail.functionName} />;
     case 'concurrency':
       return <ConcurrencySection functionName={functionDetail.functionName} />;
     case 'envVars':

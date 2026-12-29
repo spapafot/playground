@@ -26,6 +26,7 @@ import {
   formatTrafficType,
   roleNameOf,
 } from './flow-log-format';
+import { resourceKindOf } from './flow-log-resources';
 import type { FlowLogSummary } from './flow-logs-api';
 import { useDeleteFlowLog, useFlowLogs } from './flow-logs-queries';
 
@@ -40,6 +41,8 @@ function DestinationLink({ flowLog }: { flowLog: FlowLogSummary }) {
   }
   return <>{destination}</>;
 }
+
+const TRAFFIC_TYPE_COLUMN_ID = 'trafficType';
 
 const COLUMNS: TableProps.ColumnDefinition<FlowLogSummary>[] = [
   {
@@ -58,7 +61,7 @@ const COLUMNS: TableProps.ColumnDefinition<FlowLogSummary>[] = [
     isRowHeader: true,
   },
   {
-    id: 'trafficType',
+    id: TRAFFIC_TYPE_COLUMN_ID,
     header: 'Filter',
     minWidth: 100,
     cell: (flowLog) => formatTrafficType(flowLog.trafficType),
@@ -118,6 +121,9 @@ const COLUMNS: TableProps.ColumnDefinition<FlowLogSummary>[] = [
   },
 ];
 
+/** The flow logs of a transit gateway have no traffic type. */
+const TRANSIT_GATEWAY_COLUMNS = COLUMNS.filter(({ id }) => id !== TRAFFIC_TYPE_COLUMN_ID);
+
 interface DeleteFlowLogModalProps {
   flowLog: FlowLogSummary;
   onDismiss: () => void;
@@ -158,17 +164,18 @@ function searchTexts(flowLog: FlowLogSummary): string[] {
   ].filter((text) => text !== null);
 }
 
-/** The "Flow logs" tab of a VPC, a subnet or a network interface: its own flow logs only. */
+/** The "Flow logs" tab of a VPC, a subnet, a network interface or a transit gateway: its own only. */
 export function FlowLogsTab({ resourceId }: { resourceId: string }) {
   const navigate = useNavigate();
   const flowLogs = useFlowLogs(resourceId);
+  const { isTransitGateway } = resourceKindOf([resourceId]);
   const openCreate = () => navigate(vpcPaths.createFlowLog([resourceId]));
   return (
     <ResourceTable
       title="Flow logs"
       variant="container"
       query={flowLogs}
-      columnDefinitions={COLUMNS}
+      columnDefinitions={isTransitGateway ? TRANSIT_GATEWAY_COLUMNS : COLUMNS}
       getKey={(flowLog) => flowLog.flowLogId}
       getName={(flowLog) => flowLog.flowLogId}
       getSearchTexts={searchTexts}

@@ -44,7 +44,8 @@ export type ConfigurationSectionId =
   | 'concurrency'
   | 'asyncInvoke'
   | 'codeSigning'
-  | 'fileSystems';
+  | 'fileSystems'
+  | 'stateMachines';
 
 function functionPath(functionName: string): string {
   return `${FUNCTIONS_PATH}/${encodeURIComponent(functionName)}`;
@@ -69,6 +70,8 @@ function withTab(path: string, tab?: FunctionTabId, section?: ConfigurationSecti
 export const lambdaPaths = {
   dashboard: DASHBOARD_PATH,
   searchFunctions: `${FUNCTIONS_PATH}?${SEARCH_SEARCH_PARAM}=`,
+
+  applications: `${LAMBDA_BASE_PATH}/applications`,
 
   layers: LAYERS_PATH,
   createLayer: `${LAYERS_PATH}/create`,

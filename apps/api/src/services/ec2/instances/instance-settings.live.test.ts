@@ -203,6 +203,33 @@ describeLive('EC2 instance settings (live)', () => {
     expect((await getDetail(linuxId)).placementGroupName).toBeNull();
   });
 
+  it('should change the CPU options of a stopped instance only', async () => {
+    // Arrange: the test before this one stopped the instance
+    const before = await getDetail(linuxId);
+
+    // Act
+    const refused = await send(`/${linuxId}/cpu-options`, 'PUT', {
+      coreCount: 3,
+      threadsPerCore: 1,
+    });
+    const changed = await send(`/${linuxId}/cpu-options`, 'PUT', {
+      coreCount: 1,
+      threadsPerCore: 1,
+    });
+    const after = await getDetail(linuxId);
+    const running = await send(`/${windowsId}/cpu-options`, 'PUT', {
+      coreCount: 1,
+      threadsPerCore: 1,
+    });
+
+    // Assert
+    expect(before.cpuOptions).toEqual({ coreCount: 1, threadsPerCore: 2 });
+    expect(refused.status).toBe(HTTP_BAD_REQUEST);
+    expect(changed.status).toBe(HTTP_NO_CONTENT);
+    expect(after).toMatchObject({ vcpus: 1, cpuOptions: { coreCount: 1, threadsPerCore: 1 } });
+    expect(running.status).toBeGreaterThanOrEqual(HTTP_BAD_REQUEST);
+  });
+
   it('should tie a stopped instance to a Dedicated Host', async () => {
     // Arrange: an instance of its own, because the tenancy cannot go back from host
     const instanceId = await launch(LINUX_IMAGE, 't3.micro');

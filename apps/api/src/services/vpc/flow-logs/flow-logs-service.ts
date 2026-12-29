@@ -2,6 +2,7 @@ import {
   CreateFlowLogsCommand,
   type CreateFlowLogsCommandInput,
   DeleteFlowLogsCommand,
+  type DestinationFileFormat,
   type EC2Client,
   type FlowLog,
   type FlowLogsResourceType,
@@ -19,13 +20,15 @@ export const TRAFFIC_TYPES = ['ACCEPT', 'REJECT', 'ALL'] as const satisfies Traf
 /** Seconds; EC2 takes no others. */
 export const AGGREGATION_INTERVALS = [60, 600] as const;
 
-/** The emulator writes no files for a flow log in the other format, Parquet. */
-const FILE_FORMAT = 'plain-text';
+/** Of the log files in S3; EC2 takes no others. */
+export const FILE_FORMATS = ['plain-text', 'parquet'] as const satisfies DestinationFileFormat[];
+
 const HTTP_BAD_REQUEST = 400;
 const RESOURCE_TYPES: ReadonlyArray<readonly [idPrefix: string, type: FlowLogsResourceType]> = [
   ['vpc-', 'VPC'],
   ['subnet-', 'Subnet'],
   ['eni-', 'NetworkInterface'],
+  ['tgw-', 'TransitGateway'],
 ];
 
 export interface FlowLogSummary {
@@ -58,15 +61,17 @@ export type FlowLogDestination =
       type: 's3';
       /** The bucket's ARN, with a folder when there is one. */
       bucketArn: string;
+      fileFormat: (typeof FILE_FORMATS)[number];
       hiveCompatiblePartitions: boolean;
       perHourPartition: boolean;
     };
 
 export interface CreateFlowLogInput {
   name?: string;
-  /** All of one kind: VPCs, subnets or network interfaces. */
+  /** All of one kind, such as subnets. */
   resourceIds: string[];
-  trafficType: (typeof TRAFFIC_TYPES)[number];
+  /** Left out for transit gateways: EC2 refuses one there. */
+  trafficType?: (typeof TRAFFIC_TYPES)[number];
   maxAggregationInterval: (typeof AGGREGATION_INTERVALS)[number];
   destination: FlowLogDestination;
   /** The default format when left out. */
@@ -98,6 +103,10 @@ export function resourceTypeOf(resourceId: string): FlowLogsResourceType | undef
   return RESOURCE_TYPES.find(([prefix]) => resourceId.startsWith(prefix))?.[1];
 }
 
+export function isTransitGateway(resourceId: string): boolean {
+  return resourceTypeOf(resourceId) === 'TransitGateway';
+}
+
 export async function listFlowLogs(
   client: EC2Client,
   resourceId?: string,
@@ -125,7 +134,7 @@ function toDestinationInput(
     LogDestinationType: 's3',
     LogDestination: destination.bucketArn,
     DestinationOptions: {
-      FileFormat: FILE_FORMAT,
+      FileFormat: destination.fileFormat,
       HiveCompatiblePartitions: destination.hiveCompatiblePartitions,
       PerHourPartition: destination.perHourPartition,
     },

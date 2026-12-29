@@ -1,5 +1,6 @@
 import type { TableProps } from '@cloudscape-design/components/table';
 
+import { CertificateArn } from '../../../components/CertificateArn';
 import { RouterLink } from '../../../components/RouterLink';
 import { formatValue } from '../../ec2/ec2-format';
 import { COLUMN_WIDTHS } from '../components/column-widths';
@@ -50,7 +51,7 @@ const COLUMNS: TableProps.ColumnDefinition<CustomerGatewaySummary>[] = [
   {
     id: 'certificateArn',
     header: 'Certificate ARN',
-    cell: (gateway) => formatValue(gateway.certificateArn),
+    cell: (gateway) => <CertificateArn arn={gateway.certificateArn} />,
   },
 ];
 const ACTIONS = customerGatewayActions();

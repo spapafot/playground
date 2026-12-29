@@ -228,7 +228,7 @@ describeLive('EC2 network interface settings against the emulator', () => {
     // Act
     const responses = [
       await send(`/${networkInterfaceId}/ip-addresses`, 'PUT', { assignIpv6Count: 1 }),
-      await send(`/${networkInterfaceId}/ipv6-prefixes`, 'POST', { count: 1 }),
+      await send(`/${networkInterfaceId}/ipv6-prefixes`, 'PUT', { assign: { count: 1 } }),
       await send(`/${networkInterfaceId}`, 'PATCH', {
         idleTimeouts: { tcpEstablished: 600, udp: 45 },
       }),
@@ -249,6 +249,35 @@ describeLive('EC2 network interface settings against the emulator', () => {
       udpStream: 90,
       udp: 45,
     });
+  });
+
+  it('should take IPv6 addresses and prefixes away, and put others in their place', async () => {
+    // Arrange
+    const networkInterfaceId = await createInterface();
+    await send(`/${networkInterfaceId}/ip-addresses`, 'PUT', { assignIpv6Count: 2 });
+    await send(`/${networkInterfaceId}/ipv6-prefixes`, 'PUT', { assign: { count: 2 } });
+    const before = await getInterface(networkInterfaceId);
+    const [address = '', keptAddress = ''] = before.ipv6Addresses;
+    const [prefix = '', keptPrefix = ''] = before.ipv6Prefixes;
+    const named = `${ipv6Prefix}d`;
+
+    // Act
+    const statuses = [
+      await send(`/${networkInterfaceId}/ip-addresses`, 'PUT', {
+        unassignIpv6: [address],
+        assignIpv6: [named],
+      }),
+      await send(`/${networkInterfaceId}/ipv6-prefixes`, 'PUT', { unassign: [prefix] }),
+      // Gone already: the page shows an older state
+      await send(`/${networkInterfaceId}/ip-addresses`, 'PUT', { unassignIpv6: [address] }),
+      await send(`/${networkInterfaceId}/ipv6-prefixes`, 'PUT', { unassign: [prefix] }),
+    ].map((response) => response.status);
+
+    // Assert
+    expect(statuses).toEqual([HTTP_NO_CONTENT, HTTP_NO_CONTENT, HTTP_CONFLICT, HTTP_CONFLICT]);
+    const after = await getInterface(networkInterfaceId);
+    expect([...after.ipv6Addresses].sort()).toEqual([keptAddress, named].sort());
+    expect(after.ipv6Prefixes).toEqual([keptPrefix]);
   });
 
   it('should give a moved address and its Elastic IP address back when a later part is refused', async () => {

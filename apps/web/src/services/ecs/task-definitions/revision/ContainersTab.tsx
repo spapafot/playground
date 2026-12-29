@@ -6,7 +6,11 @@ import Table from '@cloudscape-design/components/table';
 import type { ReactNode } from 'react';
 
 import { EmptyState } from '../../../../components/EmptyState';
+import { RouterLink } from '../../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../../config';
+import { resourceHref } from '../../../resource-pages';
+import { secretsManagerPaths } from '../../../secretsmanager/secretsmanager-paths';
+import { ssmPaths } from '../../../ssm/ssm-paths';
 import { formatCpuUnits, formatMemoryMib } from '../task-definitions-format';
 import type { ContainerDefinition } from '../task-definitions-types';
 
@@ -39,6 +43,40 @@ function textOrEmpty(value: string | number | undefined): string {
   return value === undefined || value === '' ? EMPTY_VALUE : String(value);
 }
 
+/**
+ * An environment variable reads a secret by its ARN, and a parameter by its ARN or its name. The
+ * name can end in ":<version or label>".
+ */
+function ValueSource({ valueFrom }: { valueFrom: string | undefined }) {
+  if (!valueFrom) return EMPTY_VALUE;
+  const href = valueFrom.startsWith('arn:')
+    ? resourceHref(valueFrom)
+    : ssmPaths.parameter(valueFrom.split(':')[0] ?? '');
+  return href ? <RouterLink href={href}>{valueFrom}</RouterLink> : valueFrom;
+}
+
+function EnvironmentVariables({ environment = [], secrets = [] }: ContainerDefinition) {
+  if (environment.length + secrets.length === 0) return EMPTY_VALUE;
+  return (
+    <>
+      {environment.map(({ name, value }) => (
+        <div key={name}>{`${name}=${value ?? ''}`}</div>
+      ))}
+      {secrets.map(({ name, valueFrom }) => (
+        <div key={name}>
+          {name} (from <ValueSource valueFrom={valueFrom} />)
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** The secret with the credentials, by its ARN or its name. */
+function RegistryCredentials({ secret }: { secret: string | undefined }) {
+  if (!secret) return EMPTY_VALUE;
+  return <RouterLink href={secretsManagerPaths.secret(secret)}>{secret}</RouterLink>;
+}
+
 function ContainerDetails({ container }: { container: ContainerDefinition }) {
   const logConfiguration = container.logConfiguration;
   const healthCheck = container.healthCheck;
@@ -48,12 +86,7 @@ function ContainerDetails({ container }: { container: ContainerDefinition }) {
       items={[
         {
           label: 'Environment variables',
-          value: lines([
-            ...(container.environment ?? []).map((pair) => `${pair.name}=${pair.value ?? ''}`),
-            ...(container.secrets ?? []).map(
-              (secret) => `${secret.name} (from ${secret.valueFrom})`,
-            ),
-          ]),
+          value: <EnvironmentVariables {...container} />,
         },
         {
           label: 'Environment files',
@@ -119,7 +152,9 @@ function ContainerDetails({ container }: { container: ContainerDefinition }) {
         },
         {
           label: 'Private registry',
-          value: textOrEmpty(container.repositoryCredentials?.credentialsParameter),
+          value: (
+            <RegistryCredentials secret={container.repositoryCredentials?.credentialsParameter} />
+          ),
         },
       ]}
     />

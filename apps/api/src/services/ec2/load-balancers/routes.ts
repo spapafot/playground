@@ -2,7 +2,12 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { Ec2Context } from '../ec2-context.js';
-import { certificateSourceShape, hasOneCertificate, listenerSchema } from './listener-schemas.js';
+import {
+  certificateSourceShape,
+  hasOneCertificate,
+  listenerCertificateSchema,
+  listenerSchema,
+} from './listener-schemas.js';
 import { createListenersRoutes } from './listeners-routes.js';
 import { createLoadBalancerSettingsRoutes } from './load-balancer-settings-routes.js';
 import { createLoadBalancersService } from './load-balancers-service.js';
@@ -234,6 +239,16 @@ export function createLoadBalancersRoutes(clients: Ec2Context) {
       validate('json', classicListenerSchema),
       async (context) => {
         await classic.addListener(context.req.valid('param').name, context.req.valid('json'));
+        return context.body(null, 204);
+      },
+    )
+    .put(
+      '/classic/:name/listeners/:port/certificate',
+      validate('param', classicPortParam),
+      validate('json', listenerCertificateSchema),
+      async (context) => {
+        const { name, port } = context.req.valid('param');
+        await classic.changeListenerCertificate(name, port, context.req.valid('json'));
         return context.body(null, 204);
       },
     )

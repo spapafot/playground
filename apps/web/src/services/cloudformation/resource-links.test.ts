@@ -52,6 +52,27 @@ describe('stackResourceHref', () => {
     ],
     ['AWS::EC2::VPC', 'vpc-1', '/vpc/vpcs/vpc-1'],
     ['AWS::EC2::SecurityGroup', 'sg-1', '/ec2/security-groups/sg-1'],
+    [
+      'AWS::CertificateManager::Certificate',
+      `arn:aws:acm:${ACCOUNT}:certificate/1234`,
+      '/acm/certificates/1234',
+    ],
+    ['AWS::SSM::Parameter', '/shop/url', '/ssm/parameters/%2Fshop%2Furl/overview'],
+    [
+      'AWS::StepFunctions::StateMachine',
+      `arn:aws:states:${ACCOUNT}:stateMachine:orders`,
+      '/stepfunctions/state-machines/orders',
+    ],
+    [
+      'AWS::StepFunctions::StateMachineVersion',
+      `arn:aws:states:${ACCOUNT}:stateMachine:orders:3`,
+      '/stepfunctions/state-machines/orders/versions/3',
+    ],
+    [
+      'AWS::StepFunctions::StateMachineAlias',
+      `arn:aws:states:${ACCOUNT}:stateMachine:orders:live`,
+      '/stepfunctions/state-machines/orders/aliases/live',
+    ],
     ['AWS::CloudFormation::Stack', STACK_ID, cloudformationPaths.stack(STACK_ID)],
   ])('should lead a resource of the type %s to its page', (type, physicalId, expected) => {
     expect(href(type, physicalId)).toBe(expected);

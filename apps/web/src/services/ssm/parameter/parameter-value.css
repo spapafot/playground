@@ -1,0 +1,5 @@
+/* A value can have several lines and no spaces to break at. */
+.ssm-parameter-value {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

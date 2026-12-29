@@ -93,6 +93,7 @@ function ServerCertificateField({
       value={draft.serverCertificateArn}
       errorText={errors.serverCertificateArn}
       onChange={(serverCertificateArn) => onChange({ serverCertificateArn })}
+      showsActions
     />
   );
 }

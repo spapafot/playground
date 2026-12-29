@@ -20,7 +20,7 @@ import { ec2Paths } from '../ec2-paths';
 import { yesNo } from '../volumes/volume-format';
 import { AmiActions } from './AmiActions';
 import { AmiDetails } from './AmiDetails';
-import { isOwnImage } from './ami-rules';
+import { isDisabledImage, isOwnImage, LAUNCH_DISABLED_REASON } from './ami-rules';
 import { isImagePending, useImage } from './images-queries';
 
 function optionalYesNo(value: boolean | null): string {
@@ -70,7 +70,8 @@ export function AmiDetailPage() {
               <AmiActions image={data} onDeregistered={() => navigate(ec2Paths.amis)} />
               <Button
                 variant="primary"
-                disabled={isImagePending(data)}
+                disabled={isImagePending(data) || isDisabledImage(data)}
+                disabledReason={isDisabledImage(data) ? LAUNCH_DISABLED_REASON : undefined}
                 onClick={() => navigate(ec2Paths.launchInstance({ imageId: data.imageId }))}
               >
                 Launch instance from AMI

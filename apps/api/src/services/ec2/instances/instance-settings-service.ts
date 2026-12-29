@@ -4,6 +4,7 @@ import {
   GetPasswordDataCommand,
   ModifyInstanceAttributeCommand,
   ModifyInstanceCapacityReservationAttributesCommand,
+  ModifyInstanceCpuOptionsCommand,
   ModifyInstanceCreditSpecificationCommand,
   ModifyInstanceMaintenanceOptionsCommand,
   ModifyInstanceNetworkPerformanceOptionsCommand,
@@ -54,6 +55,12 @@ export interface HostnameOptionsInput {
   hostnameType?: (typeof HOSTNAME_TYPES)[number];
   resourceNameDnsARecord?: boolean;
   resourceNameDnsAaaaRecord?: boolean;
+}
+
+/** EC2 changes both together, on a stopped instance. */
+export interface CpuOptionsInput {
+  coreCount: number;
+  threadsPerCore: number;
 }
 
 export type CapacityReservationInput =
@@ -164,6 +171,17 @@ export function createInstanceSettingsService(getClient: () => EC2Client) {
     );
   }
 
+  /** Leaves nested virtualization out, which keeps its stored setting. */
+  async function setCpuOptions(instanceId: string, options: CpuOptionsInput): Promise<void> {
+    await getClient().send(
+      new ModifyInstanceCpuOptionsCommand({
+        InstanceId: instanceId,
+        CoreCount: options.coreCount,
+        ThreadsPerCore: options.threadsPerCore,
+      }),
+    );
+  }
+
   async function setHostnameOptions(
     instanceId: string,
     options: HostnameOptionsInput,
@@ -197,6 +215,7 @@ export function createInstanceSettingsService(getClient: () => EC2Client) {
     setMaintenanceOptions,
     setPlacement,
     setCapacityReservation,
+    setCpuOptions,
     setHostnameOptions,
     setBandwidthWeighting,
   };

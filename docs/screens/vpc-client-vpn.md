@@ -18,7 +18,7 @@ Client VPN endpoints let single computers connect to a VPC with OpenVPN. The sid
 **Standard:**
 
 - **Client VPN endpoint settings:** "Name - optional", "Description - optional", "Endpoint IP address type" and "Traffic IP address type" ("IPv4", "Dual-stack"), "Client IPv4 CIDR" (placeholder `10.100.0.0/22`).
-- **Authentication:** "Server certificate ARN", the checkbox "Use mutual authentication" (checked at the start) with "Client certificate ARN", and the checkbox "Use user-based authentication" with "SAML provider ARN".
+- **Authentication:** "Server certificate ARN" (with refresh, "Request certificate" and "Import certificate", as in the other certificate fields), the checkbox "Use mutual authentication" (checked at the start) with "Client certificate ARN", and the checkbox "Use user-based authentication" with "SAML provider ARN".
 - **Connection logging:** "Enable log details on client connections" with "CloudWatch Logs log group name" (a select of the log groups) and "CloudWatch Logs log stream name - optional".
 - **Client connect handler:** "Enable client connect handler" with "Client connect handler ARN" (a select of the functions whose name begins with `AWSClientVPN-`).
 - **Other parameters:** "DNS server 1 IP address - optional", "DNS server 2 IP address - optional", "Transport protocol" ("UDP", "TCP"), "Enable split-tunnel", "VPC ID - optional", "Security group IDs - optional", "VPN port" (443, 1194), "Session timeout hours" (8, 10, 12, 24), "Disconnect on session timeout", "Enable client login banner" with "Client login banner text", "Client Route Enforcement".
@@ -42,7 +42,7 @@ The fields of Standard, without the IP address types, the client CIDR, the authe
 
 ## Details
 
-- **Details:** Client VPN endpoint ID, State, Description, DNS name, Client IPv4 CIDR, Endpoint IP address type, Traffic IP address type, VPC ID, Server certificate ARN, Authentication ("Mutual authentication", "Federated authentication"), Client certificate ARN, SAML provider ARN, Connection logging, CloudWatch Logs log group (a link), CloudWatch Logs log stream, Client connect handler ARN (a link to the function), DNS servers, Transport protocol, VPN port, Split-tunnel, Session timeout hours, Disconnect on session timeout, Client login banner, Client Route Enforcement, Creation time.
+- **Details:** Client VPN endpoint ID, State, Description, DNS name, Client IPv4 CIDR, Endpoint IP address type, Traffic IP address type, VPC ID, Server certificate ARN, Authentication ("Mutual authentication", "Federated authentication"), Client certificate ARN, SAML provider ARN, Connection logging, CloudWatch Logs log group (a link), CloudWatch Logs log stream, Client connect handler ARN (a link to the function), DNS servers, Transport protocol, VPN port, Split-tunnel, Session timeout hours, Disconnect on session timeout, Client login banner, Client Route Enforcement, Creation time. Certificate ARNs link to their pages in ACM.
 - **Tab "Target network associations":** Association ID, Subnet ID, VPC ID, State, Security groups. "Associate target network" opens a dialog with "VPC" (text once the endpoint has one) and "Choose a subnet to associate". Action "Disassociate target network".
 - **Tab "Security groups":** the applied groups as links, with "Apply security groups", which opens a dialog with "Security group IDs". A chosen group that was deleted meanwhile stays as a token with its ID, and the field warns "<group> no longer exists. Remove it." It is disabled until the endpoint has a VPC ("Associate a target network first.").
 - **Tab "Authorization rules":** Destination CIDR, Access group ID ("All users" without one), State, Description. "Add authorization rule" opens a dialog with "Destination network to enable access", "Grant access to" ("Allow access to all users", "Allow access to users in a specific access group"), "Access group ID" and "Description - optional". Action "Remove authorization rule".
@@ -62,7 +62,7 @@ The fields of Standard, without the IP address types, the client CIDR, the authe
 - An endpoint needs a client IPv4 CIDR block, so the type IPv6 is not offered.
 - Enabling the self-service portal creates no portal and no URL, and an endpoint for a transit gateway gets no attachment. Neither is offered.
 - Left out: "Active Directory authentication" (Playground has no Directory Service to choose a directory from), "Enable device posture" and authorization policies. The emulator stores the last two without a check and accepts no client connections, so they would have no effect.
-- Certificate revocation lists cannot be imported or exported.
+- Left out: importing and exporting a certificate revocation list. The emulator keeps the list, but no client can connect.
 - The emulator accepts a certificate that is not issued, and the ARN of a SAML provider or function that does not exist.
 - A new endpoint is "Pending associate". The first target network makes it "Available", sets its VPC, applies the default security group and adds a route to the VPC.
 - Two subnets of one Availability Zone, and a subnet of another VPC, are refused.

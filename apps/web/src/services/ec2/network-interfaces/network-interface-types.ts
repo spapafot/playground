@@ -96,9 +96,16 @@ export interface IpAddressChange {
   unassignIpv4: string[];
   assignIpv4: string[];
   assignIpv4Count: number;
+  unassignIpv6: string[];
   assignIpv6: string[];
   assignIpv6Count: number;
   allowReassignment: boolean;
+}
+
+/** The IPv6 prefixes to take away and to add; the API applies all or none. */
+export interface Ipv6PrefixChange {
+  unassign: string[];
+  assign?: PrefixAssignment;
 }
 
 export interface DetachInput {
