@@ -210,6 +210,39 @@ describe('parseZoneFile', () => {
       ]);
     });
 
+    it('should drop a backslash that a string of Route 53 would keep', () => {
+      // Arrange
+      const zoneFile = [
+        '$TTL 60',
+        'k._domainkey TXT "v=DKIM1\\; k=rsa\\; p=AAAA"',
+        'plain TXT v=DKIM1\\;\\ k=rsa',
+        '@ CAA 0 iodef "mailto:a\\@example.com"',
+        'sip NAPTR 100 50 "s" "SIP+D2U" "!^(.*)$!sip:\\\\1\\@example.com!" .',
+      ].join('\n');
+
+      // Act and assert
+      expect(read(zoneFile)).toEqual([
+        'k._domainkey.shop.test TXT 60 "v=DKIM1; k=rsa; p=AAAA"',
+        'plain.shop.test TXT 60 "v=DKIM1; k=rsa"',
+        'shop.test CAA 60 0 iodef "mailto:a@example.com"',
+        'sip.shop.test NAPTR 60 100 50 "s" "SIP+D2U" "!^(.*)$!sip:\\\\1@example.com!" .',
+      ]);
+    });
+
+    it('should keep an escaped dot of a name in a value', () => {
+      expect(read('www 60 CNAME first\\.last.example.com.')).toEqual([
+        'www.shop.test CNAME 60 first\\.last.example.com.',
+      ]);
+    });
+
+    it('should take a line that is there twice once', () => {
+      expect(
+        read(
+          'a 60 A 203.0.113.1\na 60 A 203.0.113.2\na 60 A 203.0.113.1\nw 60 CNAME a\nw 60 CNAME a',
+        ),
+      ).toEqual(['a.shop.test A 60 203.0.113.1|203.0.113.2', 'w.shop.test CNAME 60 a.shop.test.']);
+    });
+
     it('should join a long number that is split over several words', () => {
       expect(read('sub 60 DS 12345 13 2 ( 123456789ABCDEF\n 67890 )')).toEqual([
         'sub.shop.test DS 60 12345 13 2 123456789ABCDEF67890',
@@ -236,6 +269,7 @@ describe('parseZoneFile', () => {
       ['$TTL soon', '1: soon is not a TTL.'],
       ['$ORIGIN', '1: $ORIGIN has no value.'],
       ['@ 60 TXT "\\999"', '1: \\999 is not a character. The highest number is 255.'],
+      ['@ 60 TXT "\\1"', '1: \\1 is not a character. Write three digits, or \\\\ for a backslash.'],
     ])('should refuse %j with its line', (zoneFile, problem) => {
       expect(problemsOf(zoneFile)).toEqual([problem]);
     });
@@ -263,6 +297,23 @@ describe('parseZoneFile', () => {
     expect(skippedCount).toBe(3);
   });
 
+  it('should skip the NS and SOA records of the zone itself also when they have no TTL', () => {
+    // Arrange
+    const zoneFile = [
+      '@ IN SOA ns1.example.com. host.example.com. 1 7200 900 1209600 86400',
+      '@ IN NS ns1.example.com.',
+      'www 300 IN A 203.0.113.1',
+    ].join('\n');
+
+    // Act
+    const { records, problems, skippedCount } = parseZoneFile(zoneFile, ZONE);
+
+    // Assert
+    expect(problems).toEqual([]);
+    expect(records.map(({ name }) => name)).toEqual(['www.shop.test']);
+    expect(skippedCount).toBe(2);
+  });
+
   it('should name every line with a problem and still read the others', () => {
     // Act
     const { records, problems } = parseZoneFile(
@@ -275,13 +326,28 @@ describe('parseZoneFile', () => {
     expect(records.map(({ name }) => name)).toEqual(['a.shop.test', 'c.shop.test']);
   });
 
-  it('should refuse more records than one change can hold', () => {
-    // Arrange
-    const zoneFile = Array.from({ length: 1001 }, (_item, index) => `n${index} 60 A 203.0.113.1`);
+  describe('the size of one change', () => {
+    const lines = (count: number, toLine: (index: number) => string) =>
+      Array.from({ length: count }, (_item, index) => toLine(index)).join('\n');
+    const twoValues = (index: number) => `n${index} 60 A 203.0.113.1\nn${index} 60 A 203.0.113.2`;
+    /** 200 characters with the quotation marks. */
+    const text = (index: number) => `n${index} 60 TXT "${'x'.repeat(198)}"`;
 
-    // Act and assert
-    expect(problemsOf(zoneFile.join('\n'))).toEqual([
-      '1: The zone file has 1001 records. Import up to 1000 at a time.',
-    ]);
+    it('should take as many values and characters as Route 53 does', () => {
+      expect(problemsOf(lines(500, twoValues))).toEqual([]);
+      expect(problemsOf(lines(160, text))).toEqual([]);
+    });
+
+    it('should refuse more values, also when they belong to fewer records', () => {
+      expect(problemsOf(lines(501, twoValues))).toEqual([
+        '1: The zone file has 1002 values. Import up to 1000 at a time.',
+      ]);
+    });
+
+    it('should refuse more characters', () => {
+      expect(problemsOf(`${lines(160, text)}\nwww 60 A 203.0.113.1`)).toEqual([
+        '1: The values of the zone file have 32011 characters. Import up to 32000 at a time.',
+      ]);
+    });
   });
 });

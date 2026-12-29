@@ -165,10 +165,10 @@ The description, the tags, and for a private hosted zone its VPCs and "Public DN
 
 - "Zone file", "Paste the contents of your zone file below.", a text field, and "If the hosted zone already contains records that appear in the zone file, the import process fails, and no records are created. Enter multiple records on separate lines."
 - "Record preview for `<zone>` (n)" with Record name, Type, Value/Route traffic to and TTL (seconds), which follows the text. Empty: "This table displays records based on the contents of your zone file."
-- "Cancel", "Import". All records are created in one change, up to 1000.
-- **What is read** (convention): names relative to the hosted zone or to `$ORIGIN`, `@`, a line without a name, `$TTL`, TTLs with units ("1h30m"), the class IN before or after the TTL, comments, parentheses over several lines, and quoted strings. Lines with the same name and type become one record.
-- **What is changed:** a name in a value gets its origin and a dot at the end. Text without quotation marks gets them. A special character written as a decimal number, as zone files do, becomes the octal number of Route 53.
-- **What is skipped:** the NS and SOA records of the hosted zone itself.
+- "Cancel", "Import". All records are created in one change, which takes up to 1000 values and 32,000 characters.
+- **What is read** (convention): names relative to the hosted zone or to `$ORIGIN`, `@`, a line without a name, `$TTL`, TTLs with units ("1h30m"), the class IN before or after the TTL, comments, parentheses over several lines, and quoted strings. Lines with the same name and type become one record, and a line that is there twice counts once.
+- **What is changed:** a name in a value gets its origin and a dot at the end. Text without quotation marks gets them. A special character written as a decimal number, as zone files do, becomes the octal number of Route 53. In a string, a backslash stays only before a quotation mark, a backslash and a number: `\;` becomes `;`.
+- **What is skipped:** the NS and SOA records of the hosted zone itself, also when they have no TTL.
 - **What is refused,** with the number of the line: `$INCLUDE`, `$GENERATE`, another class, a type that Route 53 doesn't have, a name outside of the hosted zone, two TTLs for one name and type, a record without a TTL, and a value that doesn't fit its type.
 
 ## Test record
@@ -246,6 +246,7 @@ In the side nav under "IP-based routing". Built without a capture.
 - **No DNS server.** A name resolves only inside of the emulator and with `TestDNSAnswer`.
 - **Names** come back in lower case, and every character but letters, digits, `-`, `_` and `.` as `\ooo`. Playground shows them readable and sends them readable.
 - **A delete isn't compared with the stored values.** In AWS a wrong value is refused. The API of Playground compares them itself.
+- **One change** takes up to 1000 values (`Number of records limit of 1000 exceeded`) and 32,000 characters in them (`RDATA character limit of 32000 exceeded`).
 - **Values:** the emulator accepts a CAA record without quotation marks and an HTTPS record without a priority, so the form checks them. It checks the values of the other types and its reason is shown as it is. The same value twice is accepted.
 - **TXT:** each string needs quotation marks and can have up to 255 characters. Quoting, several strings and blanks come back as they were sent.
 - **Policies:** the records of one name and type need the same policy, and weighted ones the same TTL. In AWS a record with another TTL changes that of all; the emulator refuses it. The primary record of a failover needs a health check, or an alias that evaluates its target.

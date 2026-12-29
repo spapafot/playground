@@ -17,8 +17,9 @@ export interface ParsedZoneFile {
   skippedCount: number;
 }
 
-/** What Route 53 takes in one change. */
-const MAX_RECORDS_PER_CHANGE = 1000;
+/** What Route 53 takes in one change. A record counts once for each of its values. */
+const MAX_VALUES_PER_CHANGE = 1000;
+const MAX_CHARACTERS_PER_CHANGE = 32_000;
 const MAX_BYTE = 255;
 const CLASS_PATTERN = /^(IN|CH|HS|CS)$/i;
 const TTL_PATTERN = /^(\d+|(\d+[smhdw])+)$/i;
@@ -60,7 +61,15 @@ function readTtl(token: Token): number {
   return seconds;
 }
 
-function quote(text: string): string {
+/**
+ * A string in quotation marks. In a zone file a backslash makes the next character stand for
+ * itself, such as the semicolon in "v=DKIM1\; k=rsa". Route 53 needs it only before a quotation
+ * mark and a backslash, and keeps every other one as a part of the text.
+ */
+function toQuotedString(word: string): string {
+  const text = word.replace(/\\(\d{3}|[^])/g, (escape: string, code: string) =>
+    code.length === 3 || '"\\'.includes(code) ? escape : code,
+  );
   return text.startsWith('"') ? text : `"${text}"`;
 }
 
@@ -82,6 +91,12 @@ function toAbsoluteName(name: string, origin: string): string {
  */
 function convertEscapes({ text, line }: Token, isName = false): string {
   return text.replace(/\\(\d{3}|[^])/g, (escape: string, code: string) => {
+    if (/^\d$/.test(code)) {
+      throw new ZoneFileError(
+        line,
+        `${escape} is not a character. Write three digits, or \\\\ for a backslash.`,
+      );
+    }
     if (code.length === 1) return escape;
     const value = Number(code);
     if (value > MAX_BYTE) {
@@ -98,7 +113,7 @@ function toRecordName(absoluteName: string): string {
 }
 
 function toValue(type: RecordType, words: readonly string[], origin: string): string {
-  if (type === 'TXT' || type === 'SPF') return words.map(quote).join(' ');
+  if (type === 'TXT' || type === 'SPF') return words.map(toQuotedString).join(' ');
   const joinedFrom = JOINED_FROM[type];
   if (joinedFrom !== undefined) {
     return [...words.slice(0, joinedFrom), words.slice(joinedFrom).join('')].join(' ');
@@ -106,7 +121,7 @@ function toValue(type: RecordType, words: readonly string[], origin: string): st
   return words
     .map((word, index) => {
       if (index === NAME_POSITIONS[type]) return toAbsoluteName(word, origin);
-      return QUOTED_POSITIONS[type]?.includes(index) ? quote(word) : word;
+      return QUOTED_POSITIONS[type]?.includes(index) ? toQuotedString(word) : word;
     })
     .join(' ');
 }
@@ -126,13 +141,15 @@ class ZoneFileReader {
   private defaultTtl: number | null = null;
   private lastTtl: number | null = null;
   private lastOwner: string | null = null;
+  /** The NS and SOA records of the zone itself, so far. */
+  skippedCount = 0;
 
   constructor(zoneName: string) {
     this.zoneName = zoneName.replace(/\.$/, '').toLowerCase();
     this.origin = `${this.zoneName}.`;
   }
 
-  /** The record of an entry, or null for a directive. */
+  /** The record of an entry, or null for a directive and for a record that is skipped. */
   read(entry: Entry): Line | null {
     const [first] = entry.tokens;
     if (first?.text.startsWith('$') && !entry.hasNoOwner) {
@@ -171,7 +188,7 @@ class ZoneFileReader {
     return owner;
   }
 
-  private readRecord(entry: Entry): Line {
+  private readRecord(entry: Entry): Line | null {
     const name = this.readOwner(entry);
     const words = entry.hasNoOwner ? [...entry.tokens] : entry.tokens.slice(1);
     const explicitTtl = this.readTtlAndClass(words);
@@ -189,6 +206,11 @@ class ZoneFileReader {
         entry.line,
         `The name ${name} is not in the hosted zone ${this.zoneName}.`,
       );
+    }
+    // Before its TTL and its value are checked: they don't matter for a record that isn't imported
+    if (isZoneRecord({ name, type }, { name: this.zoneName })) {
+      this.skippedCount += 1;
+      return null;
     }
     if (words.length === 0) throw new ZoneFileError(entry.line, `The ${type} record has no value.`);
     const ttl = explicitTtl ?? this.defaultTtl ?? this.lastTtl;
@@ -263,6 +285,8 @@ function addLine(records: Map<string, NewRecord>, line: Line): void {
       `The ${line.type} records of ${line.name} need the same TTL. A line above has ${existing.ttl}.`,
     );
   }
+  // DNS has no record twice, and Route 53 refuses it
+  if (existing?.values.includes(line.value)) return;
   const values = existing ? [...existing.values, line.value] : record.values;
   // On its own the value has a message without a number that would count inside of the record
   const message =
@@ -272,41 +296,46 @@ function addLine(records: Map<string, NewRecord>, line: Line): void {
   records.set(key, { ...record, values });
 }
 
+/** Why Route 53 would refuse all of the records in one change. */
+function checkSize(records: readonly NewRecord[]): string | undefined {
+  const values = records.flatMap((record) => record.values);
+  if (values.length > MAX_VALUES_PER_CHANGE) {
+    return `The zone file has ${values.length} values. Import up to ${MAX_VALUES_PER_CHANGE} at a time.`;
+  }
+  const characterCount = values.reduce((sum, value) => sum + value.length, 0);
+  return characterCount > MAX_CHARACTERS_PER_CHANGE
+    ? `The values of the zone file have ${characterCount} characters. Import up to ${MAX_CHARACTERS_PER_CHANGE} at a time.`
+    : undefined;
+}
+
 /**
  * Reads the records of a zone file (RFC 1035) for a hosted zone. A line that can't be read is a
  * problem with its number, and the rest is still read, so that all problems show at once.
  */
 export function parseZoneFile(zoneFile: string, zoneName: string): ParsedZoneFile {
-  const records = new Map<string, NewRecord>();
+  const recordsByKey = new Map<string, NewRecord>();
   const problems: ZoneFileProblem[] = [];
-  let skippedCount = 0;
   let entries: Entry[];
   try {
     entries = readEntries(zoneFile);
   } catch (error) {
-    return { records: [], problems: [toProblem(error)], skippedCount };
+    return { records: [], problems: [toProblem(error)], skippedCount: 0 };
   }
   const reader = new ZoneFileReader(zoneName);
   for (const entry of entries) {
     try {
       const line = reader.read(entry);
       if (!line) continue;
-      if (isZoneRecord(line, { name: zoneName })) {
-        skippedCount += 1;
-      } else if (line.type === 'SOA') {
+      if (line.type === 'SOA') {
         throw new ZoneFileError(line.line, 'Only the hosted zone itself has an SOA record.');
-      } else {
-        addLine(records, line);
       }
+      addLine(recordsByKey, line);
     } catch (error) {
       problems.push(toProblem(error));
     }
   }
-  if (records.size > MAX_RECORDS_PER_CHANGE) {
-    problems.push({
-      line: 1,
-      message: `The zone file has ${records.size} records. Import up to ${MAX_RECORDS_PER_CHANGE} at a time.`,
-    });
-  }
-  return { records: [...records.values()], problems, skippedCount };
+  const records = [...recordsByKey.values()];
+  const sizeProblem = checkSize(records);
+  if (sizeProblem) problems.push({ line: 1, message: sizeProblem });
+  return { records, problems, skippedCount: reader.skippedCount };
 }
