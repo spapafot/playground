@@ -12,18 +12,14 @@ import { useMemo, useState } from 'react';
 
 import { EmptyState } from '../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { RouterLink, useFollowLink } from '../../../components/RouterLink';
+import { useFollowLink } from '../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../components/TablePreferences';
 import { EMPTY_VALUE } from '../../../config';
 import { matchCountText } from '../../../utils/match-count';
 import { DeleteStateMachineModal } from '../DeleteStateMachineModal';
 import { PAGINATION_LABELS } from '../pagination-labels';
-import {
-  EXECUTION_STATUSES,
-  formatTime,
-  stateMachineStatusLabel,
-  stateMachineTypeLabel,
-} from '../stepfunctions-format';
+import { CREATION_DATE_COLUMN, STATE_MACHINE_COLUMNS } from '../state-machine-columns';
+import { EXECUTION_STATUSES } from '../stepfunctions-format';
 import { stepFunctionsPaths } from '../stepfunctions-paths';
 import { isDeleting, useExecutionCounts, useStateMachines } from '../stepfunctions-queries';
 import type { ExecutionCounts, ExecutionStatus, StateMachineSummary } from '../stepfunctions-types';
@@ -47,32 +43,6 @@ const FILTER_COLUMNS = [
   { colspan: { default: 12, s: 8 } },
   { colspan: { default: 12, s: 4 } },
 ] as const;
-
-const CREATION_DATE_COLUMN: TableProps.ColumnDefinition<StateMachineSummary> = {
-  id: 'createdAt',
-  header: 'Creation date',
-  cell: ({ createdAt }) => formatTime(createdAt),
-  sortingField: 'createdAt',
-};
-const COLUMNS: TableProps.ColumnDefinition<StateMachineSummary>[] = [
-  {
-    id: 'name',
-    header: 'Name',
-    cell: ({ name }) => (
-      <RouterLink href={stepFunctionsPaths.stateMachine(name)}>{name}</RouterLink>
-    ),
-    sortingField: 'name',
-    isRowHeader: true,
-  },
-  {
-    id: 'type',
-    header: 'Type',
-    cell: ({ type }) => stateMachineTypeLabel(type),
-    sortingField: 'type',
-  },
-  CREATION_DATE_COLUMN,
-  { id: 'status', header: 'Status', cell: ({ status }) => stateMachineStatusLabel(status) },
-];
 
 /** An Express state machine keeps no list of its executions, so there is nothing to count. */
 function countColumns(
@@ -153,7 +123,11 @@ export function StateMachinesPage() {
         {...collectionProps}
         items={items}
         variant="full-page"
-        columnDefinitions={showsCounts ? [...COLUMNS, ...countColumns(counts.data)] : COLUMNS}
+        columnDefinitions={
+          showsCounts
+            ? [...STATE_MACHINE_COLUMNS, ...countColumns(counts.data)]
+            : STATE_MACHINE_COLUMNS
+        }
         trackBy="name"
         selectionType="single"
         stickyHeader

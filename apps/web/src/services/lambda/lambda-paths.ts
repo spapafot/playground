@@ -44,7 +44,8 @@ export type ConfigurationSectionId =
   | 'concurrency'
   | 'asyncInvoke'
   | 'codeSigning'
-  | 'fileSystems';
+  | 'fileSystems'
+  | 'stateMachines';
 
 function functionPath(functionName: string): string {
   return `${FUNCTIONS_PATH}/${encodeURIComponent(functionName)}`;

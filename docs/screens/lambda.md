@@ -303,6 +303,12 @@ Request ID: <request id>
 - Two columns: a left vertical nav (about 230 px) titled h3 "Configuration", and the selected section's container(s) on the right. The active item is blue with a blue bar on its left.
 - Nav items in order: General configuration, Triggers, Permissions, Destinations, Function URL, Environment variables, Tags, VPC, RDS databases, Monitoring and operations tools, Concurrency and recursion detection, Asynchronous invocation, Code signing, File systems, State machines. (The first capture set lost Environment variables, VPC, RDS databases, Concurrency and recursion detection and Asynchronous invocation because GetFunctionConfiguration was denied.)
 
+### State machines (built without a capture)
+
+- Container h2 "State machines" + Info, "The Step Functions state machines whose definition calls this function.", with refresh and "Create state machine" (the create page of Step Functions).
+- Table: "Name" (link to Step Functions), "Type", "Creation date", "Status". Empty: "No state machines", "No state machine calls this function."
+- A state machine counts when one of its tasks names the function, also with a version or an alias and inside of a Parallel or Map state. A name that is only known at run time does not count.
+
 ### General configuration
 
 - Container h2 "General configuration" + Info, action "Edit" (opens Edit basic settings).
@@ -628,13 +634,13 @@ Built without a capture, from console conventions. "Layers" is a link of the sid
 
 ## Left out of Playground
 
-- Side nav: "Applications" and "Related AWS resources" (Playground has no CloudFormation or Step Functions console), "Replicas" (the emulator makes no Lambda@Edge replicas), and the external links "Documentation" and "Serverless workshops".
+- Side nav: "Applications", "Replicas" (the emulator makes no Lambda@Edge replicas), and the external links "Documentation" and "Serverless workshops".
 - Create function: "Container image".
 - Function overview: "Export to Infrastructure Composer".
 - Code tab: the VS Code shell (activity bar, Search, Run and Debug, Extensions, Amazon Q, Terminal, Code reference log), "Open in Visual Studio Code", Code storage mode / S3 location.
 - Test tab: "Generate with AWS assistant".
 - Monitor: the CloudWatch dashboard toolbar (alarm recommendations, AI investigation, Explore related), the Recursive invocations widget and X-Ray (list under "Playground Monitor tab").
-- Configuration: State machines (Playground has no Step Functions console), AWS CloudTrail data events, Application Signals, Lambda Insights, the RDS Proxy step.
+- Configuration: AWS CloudTrail data events, Application Signals, Lambda Insights, the RDS Proxy step.
 - Edit environment variables: helpers for encryption in transit. Add trigger: every source not supported by the emulator.
 - Service icons are built with the official AWS icons: Lambda icon in the function box, SQS icon in the SQS trigger box, SQS icon in the Triggers table SQS rows and in the Add trigger SQS source option.
 - The access-denied alerts, the AWS assistant and Console-to-Code drawers, the help panel.

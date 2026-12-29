@@ -98,6 +98,16 @@ export function useStateMachines(): UseQueryResult<StateMachineSummary[], ApiErr
   });
 }
 
+/** The state machines whose definition calls a Lambda function. */
+export function useStateMachinesOfFunction(
+  functionName: string,
+): UseQueryResult<StateMachineSummary[], ApiError> {
+  return useQuery<StateMachineSummary[], ApiError>({
+    queryKey: [...stepFunctionsKeys.stateMachines, { functionName }],
+    queryFn: () => stepFunctionsApi.listStateMachinesOfFunction(functionName),
+  });
+}
+
 /** Reads the executions of every state machine, so only when the user asks for it. */
 export function useExecutionCounts(isEnabled: boolean): UseQueryResult<ExecutionCounts, ApiError> {
   return useQuery<ExecutionCounts, ApiError>({

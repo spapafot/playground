@@ -177,6 +177,10 @@ export const help: ServiceHelp = {
       The databases that this function is connected to, with the proxy it uses. The connection
       consists of the VPC settings of the function and the rules of the security groups.
     `,
+    'State machines': `
+      A state machine of Step Functions calls functions and other services in steps, with retries,
+      branches and waits. The list has the state machines with a task that calls this function.
+    `,
     'Logging configuration': `
       Choose the format of the logs (text or JSON), the lowest level to keep and the log group. With
       JSON, CloudWatch can filter the logs by their fields.

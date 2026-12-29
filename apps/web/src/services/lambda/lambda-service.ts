@@ -2,6 +2,7 @@ import Badge from '@cloudscape-design/components/badge';
 import { createElement, lazy } from 'react';
 
 import { SERVICE_ICONS } from '../../components/service-icons';
+import { stepFunctionsPaths } from '../stepfunctions/stepfunctions-paths';
 import type { Breadcrumb, RouteParams, ServiceDefinition } from '../types';
 import {
   functionBreadcrumbs,
@@ -108,6 +109,18 @@ export const lambdaService: ServiceDefinition = {
     },
     { type: 'divider' },
     { type: 'link', text: 'Network connectors', href: lambdaPaths.networkConnectors },
+    { type: 'divider' },
+    {
+      type: 'section',
+      text: 'Related AWS resources',
+      items: [
+        {
+          type: 'link',
+          text: 'Step Functions state machines',
+          href: stepFunctionsPaths.stateMachines,
+        },
+      ],
+    },
     { type: 'divider' },
     { type: 'link', text: 'Search functions by name', href: lambdaPaths.searchFunctions },
   ],

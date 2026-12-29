@@ -423,6 +423,16 @@ export function rolePermissions(usage: RoleUsage): RolePermission[] {
   ]);
 }
 
+/** Whether a task of the definition calls the function, with or without a version or an alias. */
+export function callsFunction(definition: string, functionName: string, account: Account): boolean {
+  const [functionArn = ''] = functionResources(functionName, account);
+  return statesOf(parseDefinition(definition)).some(
+    (state) =>
+      state.Type === 'Task' &&
+      taskPermissions(state, account).some(({ resources }) => resources.includes(functionArn)),
+  );
+}
+
 export function toStatements(permissions: readonly RolePermission[]): PermissionStatement[] {
   return permissions
     .filter(({ isGenerated }) => isGenerated)

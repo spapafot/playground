@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { type RoleUsage, rolePermissions, toStatements } from './role-permissions.js';
+import {
+  callsFunction,
+  type RoleUsage,
+  rolePermissions,
+  toStatements,
+} from './role-permissions.js';
 
 const LAMBDA_PREFIX = 'arn:aws:lambda:us-east-1:000000000000:function:';
 const OPTIMIZED = 'arn:aws:states:::';
@@ -290,5 +295,31 @@ describe('rolePermissions', () => {
 
   it('should give no permission for a definition that is no JSON', () => {
     expect(rolePermissions(usage({}, { definition: '{"StartAt"' }))).toEqual([]);
+  });
+});
+
+describe('callsFunction', () => {
+  const account = { region: 'us-east-1', accountId: '000000000000' };
+  const calls = (state: Record<string, unknown>) =>
+    callsFunction(usage({ First: state }).definition, 'pay', account);
+  const invoke = (FunctionName: string) => ({
+    Type: 'Task',
+    Resource: `${OPTIMIZED}lambda:invoke`,
+    Arguments: { FunctionName },
+  });
+
+  it('should find a function by its name and its ARN, also inside of a Map', () => {
+    expect(calls(invoke('pay'))).toBe(true);
+    expect(calls(invoke(`${LAMBDA_PREFIX}pay:live`))).toBe(true);
+    expect(calls({ Type: 'Task', Resource: `${LAMBDA_PREFIX}pay` })).toBe(true);
+    expect(
+      calls({ Type: 'Map', ItemProcessor: { StartAt: 'A', States: { A: invoke('pay') } } }),
+    ).toBe(true);
+  });
+
+  it('should not take another function or a name of the run time for it', () => {
+    expect(calls(invoke('pay-later'))).toBe(false);
+    expect(calls(invoke('{% $states.input.name %}'))).toBe(false);
+    expect(calls({ Type: 'Pass' })).toBe(false);
   });
 });

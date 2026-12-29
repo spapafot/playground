@@ -269,6 +269,33 @@ describeLive('Step Functions against the emulator', () => {
     expect(execution.status, execution.cause ?? '').toBe('SUCCEEDED');
   });
 
+  it('should find the state machines that call a function', async () => {
+    // Arrange
+    const name = uniqueName(PREFIX);
+    const definition = JSON.stringify({
+      StartAt: 'Call',
+      States: {
+        Call: {
+          Type: 'Task',
+          Resource: 'arn:aws:states:::lambda:invoke',
+          Parameters: { FunctionName: `${name}:live` },
+          End: true,
+        },
+      },
+    });
+    await createStateMachine(name, await createRole(name), { definition });
+    const find = async (functionName: string) =>
+      (
+        await readJson<{ stateMachines: Array<{ name: string }> }>(
+          await send('GET', api(`/state-machines?functionName=${functionName}`)),
+        )
+      ).stateMachines.map((stateMachine) => stateMachine.name);
+
+    // Act and assert
+    expect(await find(name)).toEqual([name]);
+    expect(await find(`${name}-other`)).toEqual([]);
+  });
+
   it('should answer the findings of Step Functions for a definition', async () => {
     // Act
     const check = async (definition: string) =>

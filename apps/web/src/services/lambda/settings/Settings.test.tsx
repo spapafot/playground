@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { stateMachineSummary } from '../../stepfunctions/stepfunctions-test-data';
 import {
   ACCOUNT_ID,
   createFunctionDetail,
@@ -474,6 +475,36 @@ describe('Tags', () => {
     // Assert
     expect(await screen.findByText('Tag keys can\'t start with "aws:".')).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', TAGS_URL)).toHaveLength(0);
+  });
+});
+
+describe('StateMachinesSection', () => {
+  const STATE_MACHINES_URL = `/api/stepfunctions/state-machines?functionName=${FUNCTION_NAME}`;
+
+  it('should list the state machines that call the function', async () => {
+    mockApi({
+      ...apiRoutes(),
+      [STATE_MACHINES_URL]: { body: { stateMachines: [stateMachineSummary('checkout')] } },
+    });
+
+    renderApp(`${BASE_PATH}?tab=configure&subtab=stateMachines`);
+
+    expect(await screen.findByRole('link', { name: 'checkout' })).toHaveAttribute(
+      'href',
+      '/stepfunctions/state-machines/checkout',
+    );
+    expect(screen.getByRole('link', { name: 'Create state machine' })).toHaveAttribute(
+      'href',
+      '/stepfunctions/create-state-machine',
+    );
+  });
+
+  it('should say that no state machine calls the function', async () => {
+    mockApi({ ...apiRoutes(), [STATE_MACHINES_URL]: { body: { stateMachines: [] } } });
+
+    renderApp(`${BASE_PATH}?tab=configure&subtab=stateMachines`);
+
+    expect(await screen.findByText('No state machine calls this function.')).toBeVisible();
   });
 });
 

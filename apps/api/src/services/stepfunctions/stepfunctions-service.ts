@@ -21,6 +21,7 @@ import { changedSinceOpenedError } from '../shared/loaded-state.js';
 import { saveTags, type TagMap, type TagsChange } from '../shared/save-tags.js';
 import { withReportedRollback } from '../shared/reported-rollback.js';
 import { deleteLogGroup, ensureLogGroup, logGroupNameOf } from './log-groups.js';
+import { callsFunction } from './role-permissions.js';
 import {
   conflictError,
   readEach,
@@ -162,21 +163,28 @@ export async function countStateMachines(context: StepFunctionsContext): Promise
   return (await listItems(context)).length;
 }
 
+/** All state machines, or those that call `functionName`, a Lambda function. */
 export async function listStateMachines(
   context: StepFunctionsContext,
+  { functionName }: { functionName?: string } = {},
 ): Promise<StateMachineSummaryDto[]> {
   const items = await listItems(context);
+  const account = { region: context.region, accountId: await context.getAccountId() };
   // The list has no status, and a state machine with running executions stays in it after a delete
   const stateMachines = await readEach(items, async (item) => {
     const described = await unlessGone(() =>
       context.sfn().send(
         new DescribeStateMachineCommand({
           stateMachineArn: item.stateMachineArn,
-          includedData: 'METADATA_ONLY',
+          includedData: functionName === undefined ? 'METADATA_ONLY' : 'ALL_DATA',
         }),
       ),
     );
-    return described && toSummary(item, described.status ?? 'ACTIVE');
+    if (!described) return null;
+    const isWanted =
+      functionName === undefined ||
+      callsFunction(described.definition ?? '', functionName, account);
+    return isWanted ? toSummary(item, described.status ?? 'ACTIVE') : null;
   });
   return stateMachines.filter((stateMachine) => stateMachine !== null);
 }

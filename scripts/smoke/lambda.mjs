@@ -70,6 +70,7 @@ const codeMarker = `smoke-marker-${suffix}`;
 const statementId = `lc-lw-a-smoke-sns-${suffix}`;
 const topicArn = `arn:aws:sns:${REGION}:${ACCOUNT_ID}:lc-lw-a-smoke-topic-${suffix}`;
 const durableFunction = `lc-lambda-smoke-durable-${suffix}`;
+const stateMachineName = `lc-lambda-smoke-machine-${suffix}`;
 const shareableEventName = 'smoke-shared';
 // IoT rule names take letters, digits and underscores only
 const iotRuleName = `lc_lambda_smoke_${suffix.replace(/-/g, '_')}`;
@@ -635,6 +636,43 @@ async function checkSideNavigationPages(page) {
   }
 }
 
+async function checkStateMachines(page, functionName) {
+  log('Configuration: the state machines that call the function');
+  await page.goto(
+    `${BASE_URL}/lambda/functions/${functionName}?tab=configure&subtab=stateMachines`,
+  );
+  await expectText(page, 'No state machine calls this function.');
+  const definition = JSON.stringify({
+    StartAt: 'Call',
+    States: {
+      Call: {
+        Type: 'Task',
+        Resource: 'arn:aws:states:::lambda:invoke',
+        Parameters: { FunctionName: functionName },
+        End: true,
+      },
+    },
+  });
+  const roleResponse = await api('POST', '/stepfunctions/service-roles', {
+    roleName: stateMachineName,
+    stateMachineName,
+    definition,
+  });
+  const { role } = await roleResponse.json();
+  await api('POST', '/stepfunctions/state-machines', {
+    name: stateMachineName,
+    type: 'STANDARD',
+    definition,
+    roleArn: role.arn,
+    logging: { level: 'OFF', includesExecutionData: false, logGroupName: null },
+    isTracingEnabled: false,
+    kmsKeyId: null,
+  });
+  await page.getByRole('button', { name: 'Refresh state machines' }).click();
+  await page.getByRole('link', { name: stateMachineName }).waitFor();
+  await screenshot(page, 'state-machines');
+}
+
 async function deleteFunctionThroughDialog(page, functionName) {
   log(`Delete function ${functionName}`);
   await page.goto(`${BASE_URL}/lambda/functions/${functionName}`);
@@ -745,6 +783,8 @@ async function cleanUp(iam) {
     'DELETE',
     `/lambda/functions/${nodeFunction}/shareable-test-events/${shareableEventName}`,
   ).catch(() => {});
+  await api('DELETE', `/stepfunctions/state-machines/${stateMachineName}`).catch(() => {});
+  await api('DELETE', `/stepfunctions/service-roles/${stateMachineName}`).catch(() => {});
   for (const functionName of [nodeFunction, pythonFunction, durableFunction]) {
     await rememberRoleOf(functionName).catch(() => {});
     await api('DELETE', `/lambda/functions/${functionName}`).catch(() => {});
@@ -819,6 +859,7 @@ async function run(iam) {
     await publishVersionAndAlias(page, nodeFunction);
     await checkVersionPage(page, nodeFunction);
     await checkDurableExecutions(page);
+    await checkStateMachines(page, nodeFunction);
     await checkSideNavigationPages(page);
     await deleteFunctionThroughDialog(page, nodeFunction);
     await deleteFunctionThroughDialog(page, pythonFunction);

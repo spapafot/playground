@@ -29,6 +29,7 @@ import {
   setTagsSchema,
   startExecutionSchema,
   stateMachineParams,
+  stateMachinesQuery,
   stopExecutionSchema,
   updateAliasSchema,
   updateStateMachineSchema,
@@ -101,8 +102,8 @@ function createRoleRoutes(context: StepFunctionsContext) {
 
 function createStateMachineRoutes(context: StepFunctionsContext) {
   return new Hono()
-    .get('/state-machines', async (c) =>
-      c.json({ stateMachines: await listStateMachines(context) }),
+    .get('/state-machines', validate('query', stateMachinesQuery), async (c) =>
+      c.json({ stateMachines: await listStateMachines(context, c.req.valid('query')) }),
     )
     .post('/state-machines', validate('json', createStateMachineSchema), async (c) =>
       c.json({ stateMachine: await createStateMachine(context, c.req.valid('json')) }, 201),
