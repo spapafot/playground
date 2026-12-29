@@ -89,6 +89,7 @@ describe('stacks', () => {
         { ...summary, StackId: 'queue-only', StackName: 'queue-only' },
         { ...summary, StackId: 'resize', StackName: 'resize' },
         { ...summary, StackId: 'emptied', StackName: 'emptied' },
+        { ...summary, StackId: 'failed', StackName: 'failed', StackStatus: 'CREATE_FAILED' },
         { ...summary, StackId: 'gone', StackName: 'gone', StackStatus: 'DELETE_COMPLETE' },
       ],
     });
@@ -114,6 +115,12 @@ describe('stacks', () => {
       .resolves({
         StackResourceSummaries: [
           { ...functionResource, ResourceStatus: 'DELETE_COMPLETE', LastUpdatedTimestamp: CREATED },
+        ],
+      })
+      .on(ListStackResourcesCommand, { StackName: 'failed' })
+      .resolves({
+        StackResourceSummaries: [
+          { ...functionResource, ResourceStatus: 'CREATE_FAILED', LastUpdatedTimestamp: CREATED },
         ],
       });
 

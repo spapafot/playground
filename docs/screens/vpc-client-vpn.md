@@ -18,7 +18,7 @@ Client VPN endpoints let single computers connect to a VPC with OpenVPN. The sid
 **Standard:**
 
 - **Client VPN endpoint settings:** "Name - optional", "Description - optional", "Endpoint IP address type" and "Traffic IP address type" ("IPv4", "Dual-stack"), "Client IPv4 CIDR" (placeholder `10.100.0.0/22`).
-- **Authentication:** "Server certificate ARN", the checkbox "Use mutual authentication" (checked at the start) with "Client certificate ARN", and the checkbox "Use user-based authentication" with "SAML provider ARN".
+- **Authentication:** "Server certificate ARN" (with refresh, "Request certificate" and "Import certificate", as in the other certificate fields), the checkbox "Use mutual authentication" (checked at the start) with "Client certificate ARN", and the checkbox "Use user-based authentication" with "SAML provider ARN".
 - **Connection logging:** "Enable log details on client connections" with "CloudWatch Logs log group name" (a select of the log groups) and "CloudWatch Logs log stream name - optional".
 - **Client connect handler:** "Enable client connect handler" with "Client connect handler ARN" (a select of the functions whose name begins with `AWSClientVPN-`).
 - **Other parameters:** "DNS server 1 IP address - optional", "DNS server 2 IP address - optional", "Transport protocol" ("UDP", "TCP"), "Enable split-tunnel", "VPC ID - optional", "Security group IDs - optional", "VPN port" (443, 1194), "Session timeout hours" (8, 10, 12, 24), "Disconnect on session timeout", "Enable client login banner" with "Client login banner text", "Client Route Enforcement".

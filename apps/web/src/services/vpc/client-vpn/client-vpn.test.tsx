@@ -181,6 +181,23 @@ describe('Client VPN endpoints list', () => {
 describe('Create Client VPN endpoint', () => {
   const SUBMIT = { name: 'Create Client VPN endpoint' };
 
+  it('should offer to request and import a certificate, and to load the list again', async () => {
+    mockApi(LOOKUPS);
+
+    renderApp(`${LIST_PATH}/create`);
+
+    // Once for the server and the client certificate, which share the list
+    expect(await screen.findByRole('button', { name: 'Refresh certificates' })).toBeEnabled();
+    expect(screen.getByRole('link', { name: /^Request certificate/ })).toHaveAttribute(
+      'target',
+      '_blank',
+    );
+    expect(screen.getByRole('link', { name: /^Import certificate/ })).toHaveAttribute(
+      'href',
+      '/acm/certificates/import',
+    );
+  });
+
   it('should name every missing field and create a standard endpoint', async () => {
     // Arrange
     const user = userEvent.setup();

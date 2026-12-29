@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import Button from '@cloudscape-design/components/button';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
@@ -33,43 +34,52 @@ export function StateMachinesSection({ functionName }: { functionName: string })
       />
     );
   }
+  const { stateMachines = [], unreadableNames = [] } = data ?? {};
   return (
-    <Table
-      items={data ?? []}
-      columnDefinitions={STATE_MACHINE_COLUMNS}
-      sortingDisabled
-      trackBy="name"
-      loading={isPending}
-      loadingText="Loading state machines"
-      ariaLabels={{ tableLabel: 'State machines' }}
-      header={
-        <Header
-          variant="h2"
-          counter={data && `(${data.length})`}
-          info={<InfoLink topic="State machines" />}
-          description="The Step Functions state machines whose definition calls this function."
-          actions={
-            <SpaceBetween direction="horizontal" size="xs">
-              <Button
-                iconName="refresh"
-                ariaLabel="Refresh state machines"
-                loading={isFetching && !isPending}
-                onClick={() => void refetch()}
-              />
-              <CreateStateMachineButton />
-            </SpaceBetween>
-          }
-        >
-          State machines
-        </Header>
-      }
-      empty={
-        <EmptyState
-          title="No state machines"
-          description="No state machine calls this function."
-          action={<CreateStateMachineButton />}
-        />
-      }
-    />
+    <SpaceBetween size="l">
+      {unreadableNames.length > 0 && (
+        <Alert type="warning" header="Not every state machine could be checked">
+          The definition of these state machines is encrypted with a KMS key that can't be used:{' '}
+          {unreadableNames.join(', ')}.
+        </Alert>
+      )}
+      <Table
+        items={stateMachines}
+        columnDefinitions={STATE_MACHINE_COLUMNS}
+        sortingDisabled
+        trackBy="name"
+        loading={isPending}
+        loadingText="Loading state machines"
+        ariaLabels={{ tableLabel: 'State machines' }}
+        header={
+          <Header
+            variant="h2"
+            counter={data && `(${stateMachines.length})`}
+            info={<InfoLink topic="State machines" />}
+            description="The Step Functions state machines whose definition calls this function."
+            actions={
+              <SpaceBetween direction="horizontal" size="xs">
+                <Button
+                  iconName="refresh"
+                  ariaLabel="Refresh state machines"
+                  loading={isFetching && !isPending}
+                  onClick={() => void refetch()}
+                />
+                <CreateStateMachineButton />
+              </SpaceBetween>
+            }
+          >
+            State machines
+          </Header>
+        }
+        empty={
+          <EmptyState
+            title="No state machines"
+            description="No state machine calls this function."
+            action={<CreateStateMachineButton />}
+          />
+        }
+      />
+    </SpaceBetween>
   );
 }

@@ -28,6 +28,7 @@ import type {
   StartedExecution,
   StartExecutionInput,
   StateMachineDetail,
+  StateMachinesOfFunction,
   StateMachineSummary,
   StopExecutionInput,
   SyncExecution,
@@ -101,8 +102,8 @@ export function useStateMachines(): UseQueryResult<StateMachineSummary[], ApiErr
 /** The state machines whose definition calls a Lambda function. */
 export function useStateMachinesOfFunction(
   functionName: string,
-): UseQueryResult<StateMachineSummary[], ApiError> {
-  return useQuery<StateMachineSummary[], ApiError>({
+): UseQueryResult<StateMachinesOfFunction, ApiError> {
+  return useQuery<StateMachinesOfFunction, ApiError>({
     queryKey: [...stepFunctionsKeys.stateMachines, { functionName }],
     queryFn: () => stepFunctionsApi.listStateMachinesOfFunction(functionName),
   });

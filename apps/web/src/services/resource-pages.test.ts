@@ -93,6 +93,9 @@ describe('resourceHref', () => {
     `${STATES_PREFIX}:express:orders:order-17:4b5a6978`,
     `${STATES_PREFIX}:mapRun:orders/Each:4b5a6978`,
     'arn:aws:cloudformation:us-east-1:000000000000:changeSet/shop-1/0f1e2d3c',
+    // A resource with the same name can exist here
+    'arn:aws:ssm:eu-west-1:000000000000:parameter/shop/url',
+    'arn:aws:sqs:us-east-1:123456789012:orders',
     'not an arn',
   ])('should have no page for %s', (arn) => {
     expect(resourceHref(arn)).toBeNull();

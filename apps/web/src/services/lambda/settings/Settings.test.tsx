@@ -484,7 +484,9 @@ describe('StateMachinesSection', () => {
   it('should list the state machines that call the function', async () => {
     mockApi({
       ...apiRoutes(),
-      [STATE_MACHINES_URL]: { body: { stateMachines: [stateMachineSummary('checkout')] } },
+      [STATE_MACHINES_URL]: {
+        body: { stateMachines: [stateMachineSummary('checkout')], unreadableNames: [] },
+      },
     });
 
     renderApp(`${BASE_PATH}?tab=configure&subtab=stateMachines`);
@@ -499,8 +501,26 @@ describe('StateMachinesSection', () => {
     );
   });
 
+  it('should name the state machines that could not be checked', async () => {
+    mockApi({
+      ...apiRoutes(),
+      [STATE_MACHINES_URL]: {
+        body: { stateMachines: [stateMachineSummary('checkout')], unreadableNames: ['locked'] },
+      },
+    });
+
+    renderApp(`${BASE_PATH}?tab=configure&subtab=stateMachines`);
+
+    expect(await screen.findByText('Not every state machine could be checked')).toBeVisible();
+    expect(screen.getByText(/KMS key that can't be used: locked\./)).toBeVisible();
+    expect(screen.getByRole('link', { name: 'checkout' })).toBeVisible();
+  });
+
   it('should say that no state machine calls the function', async () => {
-    mockApi({ ...apiRoutes(), [STATE_MACHINES_URL]: { body: { stateMachines: [] } } });
+    mockApi({
+      ...apiRoutes(),
+      [STATE_MACHINES_URL]: { body: { stateMachines: [], unreadableNames: [] } },
+    });
 
     renderApp(`${BASE_PATH}?tab=configure&subtab=stateMachines`);
 

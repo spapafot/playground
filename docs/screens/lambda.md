@@ -37,7 +37,7 @@ Capture limitations, not features: every admin page shows a green flash `The tes
 - Route `/lambda/applications`. h1 "Applications (n)" + Info, "The CloudFormation stacks that hold a Lambda function.", refresh and "Create stack" (the create page of CloudFormation).
 - Columns: "Name" (opens the tab "Resources" of the stack), "Description", "Status", "Last modified". Search over the name, the description and the status.
 - Empty: "No applications", "There are no applications to display.", with "Create stack".
-- An application is each stack that has a resource of the type `AWS::Lambda::Function` now, nested stacks included. A SAM template gives such resources too. A stack that is created shows up when its creation ends, because the emulator lists its resources only then.
+- An application is each stack with a function (`AWS::Lambda::Function`) that exists, nested stacks included. A SAM template gives such resources too. A stack that is being created shows up as soon as its function is there.
 - Left out: the page of one application with its "Monitoring" tab, and "Create application". The page of the stack takes its place.
 
 ## Functions list
@@ -316,6 +316,7 @@ Request ID: <request id>
 - Container h2 "State machines" + Info, "The Step Functions state machines whose definition calls this function.", with refresh and "Create state machine" (the create page of Step Functions).
 - Table: "Name" (link to Step Functions), "Type", "Creation date", "Status". Empty: "No state machines", "No state machine calls this function."
 - A state machine counts when one of its tasks names the function, also with a version or an alias and inside of a Parallel or Map state. A name that is only known at run time does not count.
+- A state machine whose definition is encrypted with a KMS key that is disabled or deleted can't be checked. A warning above the table, "Not every state machine could be checked", names it.
 
 ### General configuration
 

@@ -47,6 +47,7 @@ describe('RevisionPage', () => {
                 { name: 'PASSWORD', valueFrom: `${secretArn}:password::` },
                 { name: 'URL', valueFrom: parameterArn },
                 { name: 'TOKEN', valueFrom: '/shop/token' },
+                { name: 'OLD_TOKEN', valueFrom: '/shop/token:3' },
               ],
               repositoryCredentials: { credentialsParameter: 'registry-login' },
             },
@@ -67,6 +68,7 @@ describe('RevisionPage', () => {
     );
     expect(hrefOf(parameterArn)).toBe('/ssm/parameters/%2Fshop%2Furl/overview');
     expect(hrefOf('/shop/token')).toBe('/ssm/parameters/%2Fshop%2Ftoken/overview');
+    expect(hrefOf('/shop/token:3')).toBe('/ssm/parameters/%2Fshop%2Ftoken/overview');
     expect(hrefOf('registry-login')).toBe('/secretsmanager/secret/registry-login');
   });
 

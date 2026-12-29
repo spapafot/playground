@@ -1,3 +1,4 @@
+import { DEFAULT_ACCOUNT_ID, DEFAULT_REGION } from '../config';
 import { acmPaths } from './acm/acm-paths';
 import { apigatewayPaths } from './apigateway/apigateway-paths';
 import { cloudformationPaths } from './cloudformation/cloudformation-paths';
@@ -18,6 +19,7 @@ import { parameterNameFromArn, ssmPaths } from './ssm/ssm-paths';
 import { stepFunctionsPaths } from './stepfunctions/stepfunctions-paths';
 
 const SERVICE_SEGMENT = 2;
+const REGION_SEGMENT = 3;
 const ACCOUNT_SEGMENT = 4;
 const RESOURCE_SEGMENT = 5;
 const SECRET_ARN_LENGTH = 7;
@@ -120,8 +122,20 @@ const PAGES = new Map<string, FindPage>(
   } satisfies Record<string, FindPage>),
 );
 
-/** The Playground page of the resource behind an ARN, or null when Playground has none. */
+/** The emulator has one Region and one account. IAM has none of the former, and AWS policies "aws". */
+function isOfEmulator(arn: string): boolean {
+  const [region = '', accountId = ''] = arn.split(':').slice(REGION_SEGMENT, RESOURCE_SEGMENT);
+  return (
+    ['', DEFAULT_REGION].includes(region) && ['', 'aws', DEFAULT_ACCOUNT_ID].includes(accountId)
+  );
+}
+
+/**
+ * The Playground page of the resource behind an ARN, or null when Playground has none. A resource
+ * of another Region or account has none either: its name could be that of another resource here.
+ */
 export function resourceHref(arn: string): string | null {
+  if (!isOfEmulator(arn)) return null;
   const findPage = PAGES.get(arn.split(':')[SERVICE_SEGMENT] ?? '');
   return findPage ? findPage(arn, resourceNameFromArn(arn)) : null;
 }

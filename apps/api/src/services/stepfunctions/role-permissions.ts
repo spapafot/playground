@@ -29,6 +29,7 @@ type Account = Pick<RoleUsage, 'region' | 'accountId'>;
 /** The arguments of a task. A value that is only known when the state runs is left out. */
 type Arguments = Record<string, unknown>;
 
+const INVOKE_FUNCTION = 'lambda:InvokeFunction';
 const OPTIMIZED_PREFIX = 'arn:aws:states:::';
 const SDK_PREFIX = `${OPTIMIZED_PREFIX}aws-sdk:`;
 /** The random end that Secrets Manager gives the ARN of each secret. */
@@ -89,7 +90,7 @@ const ACTIONS_BY_SDK_CALL: Record<string, string[]> = {
     'dynamodb:PutItem',
     'dynamodb:UpdateItem',
   ],
-  'lambda:invoke': ['lambda:InvokeFunction'],
+  'lambda:invoke': [INVOKE_FUNCTION],
   's3:copyObject': ['s3:GetObject', 's3:PutObject'],
   's3:deleteObjects': ['s3:DeleteObject'],
   's3:headBucket': ['s3:ListBucket'],
@@ -260,7 +261,7 @@ function resourcesOf(service: string, taskArguments: Arguments, account: Account
 }
 
 const OPTIMIZED_ACTIONS: Record<string, string> = {
-  'lambda:invoke': 'lambda:InvokeFunction',
+  'lambda:invoke': INVOKE_FUNCTION,
   'sqs:sendMessage': 'sqs:SendMessage',
   'sns:publish': 'sns:Publish',
   'dynamodb:getItem': 'dynamodb:GetItem',
@@ -283,7 +284,7 @@ function taskPermissions(state: JsonObject, account: Account): RolePermission[] 
   const resource = fixedText(state.Resource);
   if (resource === null) return [];
   if (LAMBDA_FUNCTION_PATTERN.test(resource)) {
-    return [generated(['lambda:InvokeFunction'], functionResources(resource, account))];
+    return [generated([INVOKE_FUNCTION], functionResources(resource, account))];
   }
   // An activity needs no permission: its workers ask Step Functions for the tasks
   if (!resource.startsWith(OPTIMIZED_PREFIX)) return [];
@@ -429,7 +430,10 @@ export function callsFunction(definition: string, functionName: string, account:
   return statesOf(parseDefinition(definition)).some(
     (state) =>
       state.Type === 'Task' &&
-      taskPermissions(state, account).some(({ resources }) => resources.includes(functionArn)),
+      taskPermissions(state, account).some(
+        ({ actions, resources }) =>
+          actions.includes(INVOKE_FUNCTION) && resources.includes(functionArn),
+      ),
   );
 }
 

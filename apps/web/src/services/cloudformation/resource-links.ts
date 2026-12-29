@@ -18,6 +18,7 @@ import { s3Paths } from '../s3/s3-paths';
 import { snsPaths } from '../sns/sns-paths';
 import { sqsPaths } from '../sqs/sqs-paths';
 import { ssmPaths } from '../ssm/ssm-paths';
+import { stepFunctionsPaths } from '../stepfunctions/stepfunctions-paths';
 import {
   egressOnlyGatewayPaths,
   endpointPaths,
@@ -47,6 +48,14 @@ function functionPart(toHref: (functionName: string, qualifier: string) => strin
   return afterArnPart(':function:', (resource) => {
     const [functionName = '', qualifier = ''] = resource.split(':');
     return toHref(functionName, qualifier);
+  });
+}
+
+/** "stateMachine:orders:3" or "stateMachine:orders:live": a version or an alias. */
+function stateMachinePart(toHref: (name: string, qualifier: string) => string): FindPage {
+  return afterArnPart(':stateMachine:', (resource) => {
+    const [name = '', qualifier = ''] = resource.split(':');
+    return toHref(name, qualifier);
   });
 }
 
@@ -127,6 +136,8 @@ const PAGES = new Map<string, FindPage>(
     'AWS::Scheduler::ScheduleGroup': eventbridgePaths.scheduleGroup,
     'AWS::SecretsManager::Secret': (arn) => resourceHref(arn),
     'AWS::StepFunctions::StateMachine': (arn) => resourceHref(arn),
+    'AWS::StepFunctions::StateMachineAlias': stateMachinePart(stepFunctionsPaths.alias),
+    'AWS::StepFunctions::StateMachineVersion': stateMachinePart(stepFunctionsPaths.version),
   } satisfies Record<string, FindPage>),
 );
 

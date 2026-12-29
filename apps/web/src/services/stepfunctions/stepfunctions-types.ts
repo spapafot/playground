@@ -10,6 +10,12 @@ export interface StateMachineSummary {
   createdAt: string | null;
 }
 
+export interface StateMachinesOfFunction {
+  stateMachines: StateMachineSummary[];
+  /** Those that could not be checked, because the KMS key of their definition can't be used. */
+  unreadableNames: string[];
+}
+
 export interface LoggingSettings {
   level: LogLevel;
   includesExecutionData: boolean;

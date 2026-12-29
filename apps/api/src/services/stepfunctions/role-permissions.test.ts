@@ -317,6 +317,18 @@ describe('callsFunction', () => {
     ).toBe(true);
   });
 
+  it('should not take a task that only reads or changes the function for a call', () => {
+    const manage = (action: string) => ({
+      Type: 'Task',
+      Resource: `arn:aws:states:::aws-sdk:lambda:${action}`,
+      Arguments: { FunctionName: 'pay' },
+    });
+
+    expect(calls(manage('getFunction'))).toBe(false);
+    expect(calls(manage('deleteFunction'))).toBe(false);
+    expect(calls(manage('invoke'))).toBe(true);
+  });
+
   it('should not take another function or a name of the run time for it', () => {
     expect(calls(invoke('pay-later'))).toBe(false);
     expect(calls(invoke('{% $states.input.name %}'))).toBe(false);

@@ -63,6 +63,16 @@ describe('stackResourceHref', () => {
       `arn:aws:states:${ACCOUNT}:stateMachine:orders`,
       '/stepfunctions/state-machines/orders',
     ],
+    [
+      'AWS::StepFunctions::StateMachineVersion',
+      `arn:aws:states:${ACCOUNT}:stateMachine:orders:3`,
+      '/stepfunctions/state-machines/orders/versions/3',
+    ],
+    [
+      'AWS::StepFunctions::StateMachineAlias',
+      `arn:aws:states:${ACCOUNT}:stateMachine:orders:live`,
+      '/stepfunctions/state-machines/orders/aliases/live',
+    ],
     ['AWS::CloudFormation::Stack', STACK_ID, cloudformationPaths.stack(STACK_ID)],
   ])('should lead a resource of the type %s to its page', (type, physicalId, expected) => {
     expect(href(type, physicalId)).toBe(expected);

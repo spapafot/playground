@@ -21,6 +21,7 @@ import {
   createStateMachine,
   getStateMachine,
   listStateMachines,
+  listStateMachinesOfFunction,
   setStateMachineTags,
   updateStateMachine,
   validateDefinition,
@@ -96,6 +97,61 @@ describe('listStateMachines', () => {
         createdAt: '2026-12-01T10:00:00.000Z',
       },
     ]);
+  });
+});
+
+describe('listStateMachinesOfFunction', () => {
+  it('should name a state machine whose key cannot be used, and check the others', async () => {
+    // Arrange
+    const { context, mocks } = test;
+    const definition = JSON.stringify({
+      StartAt: 'Pay',
+      States: {
+        Pay: {
+          Type: 'Task',
+          Resource: 'arn:aws:states:::lambda:invoke',
+          Parameters: { FunctionName: 'pay' },
+          End: true,
+        },
+      },
+    });
+    const lockedArn = `${TEST_MACHINE_ARN}-locked`;
+    const item = { type: 'STANDARD' as const, creationDate: STORED.creationDate };
+    mocks.sfn.on(ListStateMachinesCommand).resolves({
+      stateMachines: [
+        { ...item, name: 'orders-locked', stateMachineArn: lockedArn },
+        { ...item, name: 'orders', stateMachineArn: TEST_MACHINE_ARN },
+      ],
+    });
+    mocks.sfn
+      .on(DescribeStateMachineCommand, { stateMachineArn: TEST_MACHINE_ARN })
+      .resolves({ ...STORED, definition })
+      .on(DescribeStateMachineCommand, { stateMachineArn: lockedArn })
+      .rejects(awsError('KmsInvalidStateException'));
+
+    // Act
+    const found = await listStateMachinesOfFunction(context, 'pay');
+
+    // Assert
+    expect(found.stateMachines.map(({ name }) => name)).toEqual(['orders']);
+    expect(found.unreadableNames).toEqual(['orders-locked']);
+  });
+
+  it('should fail when Step Functions does', async () => {
+    const { context, mocks } = test;
+    mocks.sfn.on(ListStateMachinesCommand).resolves({
+      stateMachines: [
+        {
+          name: 'orders',
+          stateMachineArn: TEST_MACHINE_ARN,
+          type: 'STANDARD',
+          creationDate: STORED.creationDate,
+        },
+      ],
+    });
+    mocks.sfn.on(DescribeStateMachineCommand).rejects(awsError('InternalFailure'));
+
+    await expect(listStateMachinesOfFunction(context, 'pay')).rejects.toThrow();
   });
 });
 

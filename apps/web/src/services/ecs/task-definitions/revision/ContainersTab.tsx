@@ -43,12 +43,15 @@ function textOrEmpty(value: string | number | undefined): string {
   return value === undefined || value === '' ? EMPTY_VALUE : String(value);
 }
 
-/** An environment variable reads a secret by its ARN, and a parameter by its ARN or its name. */
+/**
+ * An environment variable reads a secret by its ARN, and a parameter by its ARN or its name. The
+ * name can end in ":<version or label>".
+ */
 function ValueSource({ valueFrom }: { valueFrom: string | undefined }) {
   if (!valueFrom) return EMPTY_VALUE;
   const href = valueFrom.startsWith('arn:')
     ? resourceHref(valueFrom)
-    : ssmPaths.parameter(valueFrom);
+    : ssmPaths.parameter(valueFrom.split(':')[0] ?? '');
   return href ? <RouterLink href={href}>{valueFrom}</RouterLink> : valueFrom;
 }
 
