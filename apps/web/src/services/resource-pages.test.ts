@@ -32,6 +32,10 @@ describe('resourceHref', () => {
       '/ecr/private-registry/repositories/team%2Fweb',
     ],
     [`${PREFIX}:event-bus/orders`, '/eventbridge/event-buses/orders'],
+    [
+      'arn:aws:cloudformation:us-east-1:000000000000:stack/shop/0f1e2d3c',
+      '/cloudformation/stacks/arn%3Aaws%3Acloudformation%3Aus-east-1%3A000000000000%3Astack%2Fshop%2F0f1e2d3c',
+    ],
   ])('should lead %s to its page', (arn, href) => {
     expect(resourceHref(arn)).toBe(href);
   });
@@ -40,6 +44,7 @@ describe('resourceHref', () => {
     'arn:aws:kinesis:us-east-1:000000000000:stream/clicks',
     `${PREFIX}:rule/nightly`,
     'arn:aws:kms:us-east-1:000000000000:alias/orders',
+    'arn:aws:cloudformation:us-east-1:000000000000:changeSet/shop-1/0f1e2d3c',
     'not an arn',
   ])('should have no page for %s', (arn) => {
     expect(resourceHref(arn)).toBeNull();

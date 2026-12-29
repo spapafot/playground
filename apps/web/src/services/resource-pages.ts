@@ -1,3 +1,4 @@
+import { cloudformationPaths } from './cloudformation/cloudformation-paths';
 import { cloudwatchPaths } from './cloudwatch/cloudwatch-paths';
 import { dynamodbPaths } from './dynamodb/dynamodb-paths';
 import { ecrPaths } from './ecr/ecr-paths';
@@ -77,6 +78,8 @@ const PAGES = new Map<string, FindPage>(
       if (arn.includes(':api-destination/')) return eventbridgePaths.apiDestination(name);
       return arn.includes(':connection/') ? eventbridgePaths.connection(name) : null;
     },
+    // The ID of a stack is its ARN, which also finds a stack that was deleted
+    cloudformation: (arn) => (arn.includes(':stack/') ? cloudformationPaths.stack(arn) : null),
   } satisfies Record<string, FindPage>),
 );
 
