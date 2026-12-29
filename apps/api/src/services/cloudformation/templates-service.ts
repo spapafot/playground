@@ -7,8 +7,10 @@ import {
   type TemplateStage,
 } from '@aws-sdk/client-cloudformation';
 import { withMissingStack } from './cloudformation-errors.js';
+import { readTransforms } from './template-text.js';
 
 const INTERFACE_METADATA = 'AWS::CloudFormation::Interface';
+const TRANSFORM_CAPABILITY = 'CAPABILITY_AUTO_EXPAND';
 
 export interface TemplateParameterDto {
   key: string;
@@ -37,6 +39,7 @@ export interface TemplateSummaryDto {
   capabilities: string[];
   capabilitiesReason: string | null;
   resourceTypes: string[];
+  /** Without a macro that the template calls only by a short name. */
   transforms: string[];
 }
 
@@ -128,11 +131,33 @@ export function createTemplatesService(getClient: () => CloudFormationClient) {
     return { body: response.TemplateBody ?? '', stages: response.StagesAvailable ?? [] };
   }
 
+  /**
+   * The emulator summarizes the template of a stack as its transforms have left it. An update with
+   * this template runs them again and needs their capability, which the summary leaves out. The
+   * two stages of the template differ only when it has transforms.
+   */
+  async function addTransforms(
+    stackId: string,
+    summary: TemplateSummaryDto,
+  ): Promise<TemplateSummaryDto> {
+    const [original, processed] = await Promise.all([
+      getTemplate({ stackId }, 'Original'),
+      getTemplate({ stackId }, 'Processed'),
+    ]);
+    if (original.body === processed.body) return summary;
+    return {
+      ...summary,
+      capabilities: [...new Set([...summary.capabilities, TRANSFORM_CAPABILITY])],
+      transforms: [...new Set([...summary.transforms, ...readTransforms(original.body)])],
+    };
+  }
+
   async function summarizeTemplate(source: TemplateSummarySource): Promise<TemplateSummaryDto> {
-    const summary = await withMissingStack(() =>
+    const response = await withMissingStack(() =>
       getClient().send(new GetTemplateSummaryCommand(toSummaryInput(source))),
     );
-    return toTemplateSummary(summary);
+    const summary = toTemplateSummary(response);
+    return source.kind === 'stack' ? addTransforms(source.stackId, summary) : summary;
   }
 
   return { getTemplate, summarizeTemplate };

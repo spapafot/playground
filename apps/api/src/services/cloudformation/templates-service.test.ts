@@ -88,7 +88,7 @@ describe('summarizeTemplate', () => {
       DeclaredTransforms: ['AWS::Serverless-2016-10-31'],
     });
 
-    const summary = await service.summarizeTemplate({ kind: 'stack', stackId: STACK_ID });
+    const summary = await service.summarizeTemplate({ kind: 'body', body: 'Resources: {}' });
 
     expect(summary.parameterGroups).toEqual([{ label: 'Basics', keys: ['Stage'] }]);
     expect(summary.parameters[0]?.label).toBe('Which stage?');
@@ -96,6 +96,50 @@ describe('summarizeTemplate', () => {
       capabilities: ['CAPABILITY_IAM'],
       capabilitiesReason: 'The role needs it',
       transforms: ['AWS::Serverless-2016-10-31'],
+    });
+  });
+
+  describe('of a stack', () => {
+    const source = { kind: 'stack' as const, stackId: STACK_ID };
+
+    function answerTemplates(original: string, processed: string) {
+      cloudFormation
+        .on(GetTemplateSummaryCommand, { StackName: STACK_ID })
+        .resolves({ Capabilities: ['CAPABILITY_IAM'] })
+        .on(GetTemplateCommand, { StackName: STACK_ID, TemplateStage: 'Original' })
+        .resolves({ TemplateBody: original })
+        .on(GetTemplateCommand, { StackName: STACK_ID, TemplateStage: 'Processed' })
+        .resolves({ TemplateBody: processed });
+    }
+
+    it('should add the transforms and the capability that they need', async () => {
+      answerTemplates('Transform: AWS::Serverless-2016-10-31\nResources: {}', '{"Resources":{}}');
+
+      const summary = await service.summarizeTemplate(source);
+
+      expect(summary).toMatchObject({
+        capabilities: ['CAPABILITY_IAM', 'CAPABILITY_AUTO_EXPAND'],
+        transforms: ['AWS::Serverless-2016-10-31'],
+      });
+    });
+
+    it('should ask for the capability also when the transforms have no readable name', async () => {
+      answerTemplates('{Transform: MyMacro, Resources: {}}', '{"Resources":{}}');
+
+      const summary = await service.summarizeTemplate(source);
+
+      expect(summary).toMatchObject({
+        capabilities: ['CAPABILITY_IAM', 'CAPABILITY_AUTO_EXPAND'],
+        transforms: [],
+      });
+    });
+
+    it('should ask for no more without a transform', async () => {
+      answerTemplates('Resources: {}', 'Resources: {}');
+
+      const summary = await service.summarizeTemplate(source);
+
+      expect(summary).toMatchObject({ capabilities: ['CAPABILITY_IAM'], transforms: [] });
     });
   });
 
