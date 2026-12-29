@@ -12,7 +12,7 @@ import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../shell/notifications';
-import { suggestRoleName } from '../components/service-role';
+import { suggestName } from '../components/suggested-names';
 import { useReportUpdateFailure } from '../components/update-failure';
 import {
   describeHarness,
@@ -34,7 +34,7 @@ function EditHarnessForm({ harness }: { harness: Harness }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportFailure = useReportUpdateFailure(`harness ${harness.name}`);
-  const [defaultRoleName] = useState(() => suggestRoleName(ROLE_NAME_PREFIX));
+  const [defaultRoleName] = useState(() => suggestName(ROLE_NAME_PREFIX));
   const {
     state: opened,
     opened: openedValues,
@@ -76,10 +76,10 @@ function EditHarnessForm({ harness }: { harness: Harness }) {
   return (
     <form onSubmit={submit} noValidate>
       <Form
-        header={<Header variant="h1">Edit {harness.name}</Header>}
+        header={<Header variant="h1">Update {harness.name}</Header>}
         actions={
           <FormActions
-            submitLabel="Save changes"
+            submitLabel="Update Harness"
             isSubmitting={updateHarness.isPending}
             onCancel={() => navigate(detailsPath)}
           />
@@ -100,7 +100,7 @@ function EditHarnessForm({ harness }: { harness: Harness }) {
   );
 }
 
-/** Built without a capture. */
+/** "Update" of a harness. Built without a capture, from the sections of the create page. */
 export function EditHarnessPage() {
   const { harnessId = '' } = useParams();
   const query = useHarness(harnessId);

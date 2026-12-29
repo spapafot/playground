@@ -180,6 +180,7 @@ export function toObjectRows(listing: ObjectListing, prefix: string): ObjectRow[
       size: object.size,
       lastModified: object.lastModified,
       storageClass: object.storageClass,
+      restore: object.restore,
     }));
   return [...toFolderRows(listing.folders, prefix), ...fileRows];
 }
@@ -200,6 +201,7 @@ export function toVersionRow(version: ObjectVersion, prefix: string): FileRow {
     size: version.size,
     lastModified: version.lastModified,
     storageClass: version.storageClass,
+    restore: version.restore,
     version: {
       id: version.versionId,
       isLatest: version.isLatest,
@@ -255,6 +257,6 @@ export function toFileRow(object: ObjectDetail, versionId: string | undefined): 
     lastModified: object.lastModified,
     storageClass: object.storageClass,
     version: versionId ? { id: versionId, isLatest: false, isDeleteMarker: false } : undefined,
-    isRestored: object.restore !== null && !object.restore.isOngoing,
+    restore: object.restore,
   };
 }

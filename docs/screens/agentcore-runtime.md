@@ -76,21 +76,32 @@ Route `/bedrock-agentcore/agents/create`, side navigation closed. Breadcrumbs "A
 - Container **"Agent source"**:
   - "Source type" as tiles: "S3 Source" (default) and "ECR Container".
   - "S3 configuration": "Upload to S3" or "Choose from an existing S3 bucket" (default, as in the capture).
-  - S3: the warning about the Region of the bucket, "Language runtime version" (Python 3.14 to 3.10, Node.js 22; default Python 3.14), one row with "S3 URI" (`s3://bucket/`), "Object version", "View" and "Browse S3", then "Agent entry point" (one or two parts).
+  - Choose from an existing S3 bucket: the warning about the Region of the bucket, "Language runtime version" (Python 3.14 to 3.10, Node.js 22; default Python 3.14), one row with "S3 URI" (`s3://bucket/`), "Object version", "View" and "Browse S3", then "Agent entry point" (one or two parts).
+  - Upload to S3: the same warning, "Language runtime version", one row with "Destination folder" (`s3://bucket/`), "View" and "Browse S3", then "Upload agent file to destination folder" with "Choose file" and "File size must not exceed 250MB.", and "Agent entry point".
+  - ECR Container: "Image URI", "The location of the container image to use for your agent.", placeholder "Enter image URI", with "View" (the repository in Amazon ECR) and "Browse images" beside it.
   - "Object version" is a select with the versions of the object. It is disabled until the URI names an object. "View" opens the object in S3.
-- Expandable container **"Permissions"**, "Configure IAM permissions for resource access and encryption.": tiles "Create default role" (default, "Role name" filled in with `AmazonBedrockAgentCoreRuntimeDefaultServiceRole-<5 characters>`) and "Use another role". On every AgentCore form a new role is created with the save and deleted again when the service refuses the save, so a second try starts over. It stays when a browser or a harness got the same role meanwhile. A role that could not be deleted, or that may exist after a lost answer, is named in the message.
+- Expandable container **"Permissions"**, "Configure IAM permissions for resource access and encryption.":
+  - "IAM permissions", "To access other AWS services and resources you need an IAM role. Choose a role with the right permissions."
+  - Tile "Create default role" (default): "A new role will be created with the necessary permissions." and "Role name", filled in with `AmazonBedrockAgentCoreRuntimeDefaultServiceRole-<5 characters>`, "Maximum 64 characters. Use alphanumeric and +=,.@-_ characters."
+  - Tile "Use another role": a select without a visible label, placeholder "Choose an existing role", of the roles of the account, those that trust `bedrock-agentcore.amazonaws.com` first, a refresh button and "Create new role" (opens IAM in a new tab).
+  - (convention) On every AgentCore form a new role is created with the save and deleted again when the service refuses the save, so a second try starts over. It stays when a browser or a harness got the same role meanwhile. A role that could not be deleted, or that may exist after a lost answer, is named in the message.
 - Expandable container **"Inbound Auth"**:
   - "Protocol": "HTTP" (default), "MCP", "A2A", "AG-UI", each with its port and path. Another protocol changes the port and the path below, but not one that was typed.
   - "Inbound Auth Type": "Use IAM permissions" (default) or "Use JSON Web Tokens (JWT)".
   - "JWT schema configuration" as tiles: "Quick create configurations with Cognito (recommended)" or "Use existing Identity provider configurations" (default, as in the capture). "Update agent" does not have it.
+  - The limits of a token: audiences, clients ("E.g. Client-name-1") and scopes ("E.g. Client-scope-1") are lists of texts. "Custom claims" has the columns "Name" ("E.g. Client-name-1"), "String type", "Operator" and "Value" ("E.g. string-1") with "Add claim". "Allowed gateways" has rows of "ARN" or "Workload Identity", the text, and a bin, with "Add gateway" and "Add up to <n> more gateways" (10 at most).
   - An existing provider: "Discovery URL" with Info, the info alert "Specify at least one of the JWT additional configurations below.", and "JWT Authorization Configuration" with the checkboxes "Allowed audiences", "Allowed clients" (checked at first), "Allowed scopes", "Custom claims" and "Allowed gateways". Each shows its fields while it is checked. The only one that is checked is disabled, as in the capture.
-  - Expandable "Additional configurations" (closed) with "Port configuration - _new_": "Port" (8000 to 12000), "Path" with "/" before it, and the checkbox "Enable remote access".
-- Expandable container **"Filesystem configuration - optional"** (closed until there is one) with "Add filesystem" and the columns "Filesystem type", "Mount path", "Source", "Action"; empty "No filesystems added."
+  - Expandable "Additional configurations" (closed) with "Port configuration - _new_": "Port" (8000 to 12000), "Path" with "/" before it, and the toggle "Enable remote access". It adds rows of "Port" or "Port range", the text ("Enter port value") and a bin, with "Add port" and "You can add up to <n> more ports or port ranges." (5 at most). The first row holds the port of the agent.
+- Expandable container **"Filesystem configuration - optional"** (closed until there is one) with "Add filesystem" and the columns "Filesystem type", "Mount path", "Source", "Action"; empty "No filesystems added." "Add filesystem" opens a panel over the right side of the page, below the top bar, with "Cancel" and "Save". While it or a panel of the other AgentCore forms is open, the form behind it can't be used, so nothing that the panel holds is lost or saved in the wrong place. The console leaves the form usable:
+  - "Choose where your agent stores files across sessions."
+  - "Filesystem type" with the limits per type: "Managed session storage - _preview_", "S3 bucket - _new_" (disabled for platform version V1: "Requires runtime platform version V2."), "S3 files", "Elastic File System (EFS)", each with a description.
+  - "Mount path" with "/mnt/" before it, "Enter mount path", and the valid characters with "Character count: <n>/195".
 - Expandable container **"Advanced configurations"**, "Configure security, environment variables and virtual machine lifecycle.":
   - "Security", "Select a security type": "Public" (default) or "VPC (Virtual Private Cloud)", which adds "VPC", "Subnets" and "Security groups" (1 to 16 each), each with a refresh button.
-  - "Environment variables": "Key" / "Value", "Add new variable", "You can add up to <n> more variables out of 50."
+  - "Environment variables": "Key" / "Value - optional", both "Enter value", "Add new variable", "You can add up to <n> more variables out of 50."
   - "Lifecycle configurations": "Session idle timeout" (15 minutes) and "Runtime lifecycle" (8 hours), each a number with a unit, 1 minute to 14 days. The first cannot be longer than the second.
 - Info alert about the default endpoint, then "Cancel" and "Create runtime". The form has no tags, as the console: they are on the page of the agent.
+- **Instances** has "Capacity provider" ("Choose capacity provider", refresh, "View", and a link to create one) and no "Additional configurations", no "Security" and no "Filesystem configuration": the capacity provider has its own network. What was entered there before is not saved. An agent that runs on instances already keeps what it has stored.
 - A container that holds a wrong field opens and stays open until the field is right.
 - On success: flash "Agent <name> created." and the agent's details page, which refreshes until the status leaves "Creating".
 
@@ -100,15 +111,12 @@ Playground adds a sentence where the emulator does less: under "ECR Container", 
 
 Built from console conventions:
 
-- **Upload to S3:** "Agent zip file" and "S3 bucket" in place of the row with the S3 URI. The save uploads the file to `<agent name>/<random ID>/<file name>`, so that it replaces no file of an older version. After the upload the form shows the file as one of an existing bucket: when the agent is refused, the next save does not upload it again.
+- **Upload to S3:** the save uploads the file to `<destination folder>/<agent name>/<random ID>/<file name>`, so that it replaces no file of an older version. After the upload the form shows the file as one of an existing bucket: when the agent is refused, the next save does not upload it again.
 - **Quick create:** the save creates a user pool with a prefix domain, a resource server and an app client for machine-to-machine authentication (`POST /api/cognito/user-pools/setup`), and puts the pool's discovery URL and the client into the agent. When the agent is refused, the pool is deleted again. After a lost answer it stays, and the message names it. Deleting the agent does not delete the pool.
-- **ECR Container:** "Container image URI", placeholder "Enter or choose an image URI", constraint "Format: <account id>.dkr.ecr.<region>.amazonaws.com/<repository>:<tag>". The suggestions are the account's tagged ECR images (`GET /api/bedrock-agentcore/container-images`), each with its repository and push date.
-- **Instances:** "Capacity provider" (select), see `agentcore-capacity-providers.md`.
-- **Use another role:** the roles of the account, those that trust `bedrock-agentcore.amazonaws.com` first.
-- **Audiences, scopes and gateways:** lists like the captured one of the clients. A gateway is chosen from the account's gateways or typed as an ARN or a workload identity.
-- **Custom claims:** "Claim name", "Value type" ("String", "String array"), "Match operator" ("Equals", or "Contains" and "Contains any of" for an array) and "Match value".
-- **Enable remote access:** "Allowed ports", filled in with the port of the agent, up to 5 ports or ranges.
-- **Add filesystem:** a dialog with "Filesystem type" ("Session storage", "S3 bucket", "S3 Files", "EFS"), the bucket with an optional prefix or the "Access point ARN", and "Mount path" (`/mnt/<one folder>`). The limits per type are those of the section's description.
+- **Browse images:** a dialog with the account's tagged ECR images (`GET /api/bedrock-agentcore/container-images`), each with its push date.
+- **Allowed gateways:** the field of an ARN suggests the account's gateways.
+- **Custom claims:** the operators "Equals", or "Contains" and "Contains any of" for a string array.
+- **Add filesystem:** the fields of an S3 bucket (the bucket and an optional prefix), and "Access point ARN" for the other two types. AWS can also browse the access points.
 - The messages of wrong fields, and the units "minutes" and "hours" besides "seconds".
 
 ## Agent details (built without a capture)
@@ -118,7 +126,7 @@ Route `/bedrock-agentcore/agents/<agent runtime id>` (`?version=<n>` for an olde
 - Title (h1) the agent name; actions "Delete", "Update agent", "Test agent" (primary).
 - An older version shows an info alert "You are viewing version <n>. Version <latest> is the latest version." with the button "View latest version".
 - Container "Agent details", with a "Version" select in its header (the versions that the service lists, the latest first and marked "(latest)", each with its date), key-value pairs in 3 columns: "Name", "Agent runtime ID", "Agent runtime ARN" (copy), "Status", "Version", "Description", "Service role" (copy), "Workload identity ARN" (copy), "Created", "Last updated".
-- Container "Runtime configuration": "Container image URI" (copy), or "Code" (copy), "Object version", "Language runtime version" and "Agent entry point"; "Network mode" and, for a VPC, "Subnets" and "Security groups"; "Runtime platform version", "Protocol", "Port", "Path", "Remote access" (the ports, or "Disabled"), "Session idle timeout", "Runtime lifecycle"; "Capacity provider" (link); "Inbound Auth" ("IAM permissions" or "JSON Web Tokens (JWT)" with its URL, audiences, clients, scopes, required claims and gateways).
+- Container "Runtime configuration": "Image URI" (copy), or "Code" (copy), "Object version", "Language runtime version" and "Agent entry point"; "Network mode" and, for a VPC, "Subnets" and "Security groups"; "Runtime platform version", "Protocol", "Port", "Path", "Remote access" (the ports, or "Disabled"), "Session idle timeout", "Runtime lifecycle"; "Capacity provider" (link); "Inbound Auth" ("IAM permissions" or "JSON Web Tokens (JWT)" with its URL, audiences, clients, scopes, required claims and gateways).
 - Table "Environment variables" (count): "Key", "Value"; empty "No environment variables" / "This version has no environment variables.".
 - Table "Filesystems" (count) with the columns of the form, only for an agent that has some.
 - Table "Endpoints" (count), description "The DEFAULT endpoint always serves the latest version.":
@@ -127,8 +135,8 @@ Route `/bedrock-agentcore/agents/<agent runtime id>` (`?version=<n>` for an olde
   - "Add endpoint" modal: "Endpoint name" (placeholder "Enter endpoint name", the agent name rule), "Description - optional" ("Up to 256 characters."), "Version" (select, latest first); "Cancel", "Add endpoint"; flash "Endpoint <name> added."
   - "Edit" modal "Edit endpoint <name>": "Version", "Description - optional"; "Cancel", "Save changes"; flash "Endpoint <name> updated." Only a changed field is sent, so a new description does not move the endpoint back to the version it had when the dialog opened. Clearing a stored description shows "A description can be changed but not removed."
   - "Delete" modal "Delete endpoint <name>?": "Delete the endpoint <name>? Clients that call it can no longer reach the agent."; "Cancel", "Delete"; flash "Endpoint <name> deleted."
-- Table "Tags" (count): "Key", "Value", with "Manage tags". The dialog "Manage tags" shows the tags of AWS services for reading, saves only what the user changed, and stays open with the error when a save is refused. Flash "Tags updated."
-- "Delete" (agent): typed confirmation "Delete <name>?", "Delete the agent <name> and all its versions? You can't undo this action.", 'To confirm deletion, type "delete" in the field.', "Delete". When the emulator refuses because the agent still has endpoints besides DEFAULT, the dialog keeps the typed word, shows the warning "This agent has endpoints that must be deleted before the agent can be removed." with the endpoint names, and the button becomes "Delete endpoints and agent". On success: flash "Agent <name> deleted." and the Agents page, where the agent shows "Deleting" until it is gone. The Agents list's "Delete" uses the same dialog.
+- "Tags" (count), a closed section with "Manage tags" and a table with "Key" and "Value". The dialog "Manage tags" shows the tags of AWS services for reading, saves only what the user changed, and stays open with the error when a save is refused. Flash "Tags updated."
+- "Delete" (agent): typed confirmation "Delete <name>?", "Delete the agent <name> and all its versions? You can't undo this action.", 'To confirm deletion, type the agent name or "delete".' (the field of the harness dialog), "Delete". When the emulator refuses because the agent still has endpoints besides DEFAULT, the dialog keeps the typed word, shows the warning "This agent has endpoints that must be deleted before the agent can be removed." with the endpoint names, and the button becomes "Delete endpoints and agent". On success: flash "Agent <name> deleted." and the Agents page, where the agent shows "Deleting" until it is gone. The Agents list's "Delete" uses the same dialog.
 
 ## Update agent (built without a capture)
 
@@ -158,15 +166,20 @@ Route `/bedrock-agentcore/agents/<agent runtime id>/test`. Document title `Test 
 | Overview "Explore all capabilities" / "Read the docs"  | An external documentation link, not a Playground page.                                                               |
 | Delete one version                                     | `DeleteAgentRuntime` with a version works, but the console offers no such action for agents (convention); not built. |
 | Create runtime: "Start with a template"                | The templates are AWS's own code, which Playground does not have.                                                    |
+| Create runtime: "IAM for agents" (preview)             | A preview of AWS that the emulator does not have.                                                                    |
+| Create runtime: "Privileged mode"                      | Not offered: the emulator starts no containers and no instances.                                                     |
+| Create runtime: quick create of a capacity provider    | "Create capacity provider" is a page of its own.                                                                     |
+| Create runtime: browse the access points               | Playground has no Amazon EFS and no S3 Files, so the ARN is typed.                                                   |
+| Create runtime: volumes of a capacity provider         | The emulator starts no instances and mounts nothing. A stored one is listed and can be removed.                      |
 | Create runtime: "VPC security" of an identity provider | Needs a private endpoint in Amazon VPC Lattice, which the emulator does not have.                                    |
-| "Browse S3" for the .zip file                          | Chooses a bucket. The key is typed.                                                                                  |
+| "Browse S3" for the .zip file and the folder           | Chooses a bucket. The key is typed.                                                                                  |
 | Request headers and hooks of an agent                  | No fields; an update keeps what is stored.                                                                           |
 
 ## Emulator behaviour
 
 Probed 2026-11-20 with the JS SDK (release 1.0.533), on top of the write probe in `agentcore.md`:
 
-- **Release 1.0.1111 (probed 2026-12-08):** ECR reports `repositoryUri` as its registry listener (`127.0.0.1:9301/<name>`), which the Container image URI pattern refuses, so Playground builds the suggestions as `<account id>.dkr.ecr.<region>.amazonaws.com/<repository>:<tag>` from the repository ARN.
+- **Release 1.0.1111 (probed 2026-12-08):** ECR reports `repositoryUri` as its registry listener (`127.0.0.1:9301/<name>`), which the image URI pattern refuses, so Playground builds the suggestions as `<account id>.dkr.ecr.<region>.amazonaws.com/<repository>:<tag>` from the repository ARN.
 - **Names:** agent and endpoint names must match `[a-zA-Z][a-zA-Z0-9_]{0,47}` (400 `ValidationException` otherwise). A duplicate agent name answers 409 `ConflictException` ("an agent runtime named <name> already exists"); a duplicate endpoint name 409. The agent runtime id is `<name>-<10 characters>`; endpoint ids are `<name>-<10 characters>` too (DEFAULT: `DEFAULT-<10 characters>`).
 - **Validation on create and update:** the container URI must match the ECR pattern `(([0-9]{12})\.dkr\.ecr\.([a-z0-9-]+)\.amazonaws\.com(\.cn)?|public\.ecr\.aws)/<repository>(:<tag>)?(@<digest>)?`; the image is never pulled. The role must exist and trust `bedrock-agentcore.amazonaws.com`, otherwise 400 "Role validation failed for '<arn>'. Please verify that the role exists and its trust policy allows assumption by this service". Environment variable keys are not checked. Protocols HTTP, MCP, A2A and AGUI are all accepted.
 - **Source:** an agent from code needs an object that exists (400 otherwise) and an entry point of one or two parts. Python code runs when the agent is invoked, also a plain HTTP server on port 8080. A container image and Node.js code answer 424 ("this emulator starts no container", "holds no engine for it").

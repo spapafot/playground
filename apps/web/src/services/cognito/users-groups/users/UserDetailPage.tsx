@@ -17,6 +17,7 @@ import { UserDevicesTable } from './UserDevicesTable';
 import { UserEventHistory } from './UserEventHistory';
 import { UserGroupsTable } from './UserGroupsTable';
 import { UserInformation } from './UserInformation';
+import { UserSessions } from './UserSessions';
 
 /** The user details page (built without a capture, from the spec's convention). */
 export function UserDetailPage() {
@@ -69,6 +70,7 @@ export function UserDetailPage() {
         {loadedUser && pool.data?.deviceConfiguration && (
           <UserDevicesTable poolId={poolId} userName={loadedUser.userName} />
         )}
+        {loadedUser && <UserSessions poolId={poolId} userName={loadedUser.userName} />}
         {loadedUser && pool.data && pool.data.threatProtection.standardAuthMode !== 'OFF' && (
           <UserEventHistory poolId={poolId} userName={loadedUser.userName} />
         )}

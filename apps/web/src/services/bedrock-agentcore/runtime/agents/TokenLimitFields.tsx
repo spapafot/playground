@@ -8,16 +8,22 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { type ReactNode, useId } from 'react';
 
+import { DEFAULT_REGION } from '../../../../config';
+import { KindEntries } from '../../components/KindEntries';
 import { useGateways } from '../../tools/tools-queries';
 import {
   type ClaimDraft,
   countTokenLimits,
   gatewayArn,
+  type GatewayEntry,
+  type GatewayKind,
   type InboundAuthErrors,
   type InboundAuthValues,
+  MAX_ALLOWED_GATEWAYS,
   NEW_CLAIM,
+  NEW_GATEWAY,
   OPERATORS_OF_TYPE,
-  type TokenList,
+  type TextList,
 } from './inbound-auth';
 
 interface TokenLimitFieldsProps {
@@ -27,7 +33,7 @@ interface TokenLimitFieldsProps {
 }
 
 interface ListTexts {
-  list: TokenList;
+  list: TextList;
   label: string;
   description: string;
   entryLabel: string;
@@ -35,7 +41,7 @@ interface ListTexts {
   placeholder: string;
 }
 
-const LISTS_BEFORE_CLAIMS: readonly ListTexts[] = [
+const TEXT_LIMITS: readonly ListTexts[] = [
   {
     list: 'allowedAudiences',
     label: 'Allowed audiences',
@@ -61,18 +67,13 @@ const LISTS_BEFORE_CLAIMS: readonly ListTexts[] = [
       'Allow access only if the token contains at least one of the required scopes configured here',
     entryLabel: 'Scopes',
     addLabel: 'Add scope',
-    placeholder: 'E.g. Scope-1',
+    placeholder: 'E.g. Client-scope-1',
   },
 ];
 
-const GATEWAY_LIST: ListTexts = {
-  list: 'allowedGateways',
-  label: 'Allowed gateways',
-  description:
-    'Allow only specific gateways access to this runtime. Specify the gateway using their ARN or Workload Identity.',
-  entryLabel: 'Gateways',
-  addLabel: 'Add gateway',
-  placeholder: 'Enter a gateway ARN or a workload identity',
+const GATEWAY_KIND_LABELS: Record<GatewayKind, string> = {
+  ARN: 'ARN',
+  WORKLOAD_IDENTITY: 'Workload Identity',
 };
 
 const VALUE_TYPE_LABELS: Record<string, string> = {
@@ -118,12 +119,21 @@ function TokenLimit({
   );
 }
 
-function GatewayInput({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+function GatewayArnInput({
+  value,
+  ariaLabel,
+  onChange,
+}: {
+  value: string;
+  ariaLabel: string;
+  onChange: (value: string) => void;
+}) {
   const { data: gateways = [], isPending, error } = useGateways();
   return (
     <Autosuggest
       value={value}
-      placeholder={GATEWAY_LIST.placeholder}
+      ariaLabel={ariaLabel}
+      placeholder={`E.g. arn:aws:bedrock-agentcore:${DEFAULT_REGION}:...`}
       options={gateways.map(({ id, name }) => ({ value: gatewayArn(id), description: name }))}
       enteredTextLabel={(text) => `Use: "${text}"`}
       empty="No gateways"
@@ -135,8 +145,45 @@ function GatewayInput({ value, onChange }: { value: string; onChange: (value: st
   );
 }
 
+function GatewayEntries({
+  entries,
+  errorText,
+  onChange,
+}: {
+  entries: GatewayEntry[];
+  errorText: string | null | undefined;
+  onChange: (entries: GatewayEntry[]) => void;
+}) {
+  return (
+    <KindEntries
+      entries={entries}
+      onChange={onChange}
+      kindLabels={GATEWAY_KIND_LABELS}
+      newEntry={NEW_GATEWAY}
+      noun="gateway"
+      maxEntries={MAX_ALLOWED_GATEWAYS}
+      remainingText={(remaining) => `Add up to ${remaining} more gateways`}
+      errorText={errorText}
+    >
+      {({ kind, text }, index, onText) => {
+        const ariaLabel = `Gateway ${index + 1}`;
+        return kind === 'ARN' ? (
+          <GatewayArnInput value={text} ariaLabel={ariaLabel} onChange={onText} />
+        ) : (
+          <Input
+            value={text}
+            ariaLabel={ariaLabel}
+            placeholder="Enter workload identity"
+            onChange={({ detail }) => onText(detail.value)}
+          />
+        );
+      }}
+    </KindEntries>
+  );
+}
+
 function ListEntries({
-  texts: { list, entryLabel, addLabel, placeholder },
+  texts: { entryLabel, addLabel, placeholder },
   entries,
   errorText,
   onChange,
@@ -160,16 +207,13 @@ function ListEntries({
         definition={[
           {
             label: entryLabel,
-            control: (entry, index) =>
-              list === 'allowedGateways' ? (
-                <GatewayInput value={entry} onChange={(value) => update(index, value)} />
-              ) : (
-                <Input
-                  value={entry}
-                  placeholder={placeholder}
-                  onChange={({ detail }) => update(index, detail.value)}
-                />
-              ),
+            control: (entry, index) => (
+              <Input
+                value={entry}
+                placeholder={placeholder}
+                onChange={({ detail }) => update(index, detail.value)}
+              />
+            ),
           },
         ]}
         onAddButtonClick={() => onChange([...entries, ''])}
@@ -206,21 +250,24 @@ function ClaimEntries({
       addButtonText="Add claim"
       removeButtonText="Remove"
       isItemRemovable={() => claims.length > 1}
-      additionalInfo="Separate the values of Contains any of with commas."
+      additionalInfo={
+        claims.some(({ operator }) => operator === 'CONTAINS_ANY') &&
+        'Separate the values of Contains any of with commas.'
+      }
       definition={[
         {
-          label: 'Claim name',
+          label: 'Name',
           control: ({ name }, index) => (
             <Input
               value={name}
-              placeholder="E.g. department"
+              placeholder="E.g. Client-name-1"
               onChange={({ detail }) => update(index, { name: detail.value })}
             />
           ),
           errorText: (_claim, index) => errors?.claimNames[index],
         },
         {
-          label: 'Value type',
+          label: 'String type',
           control: ({ valueType }, index) => (
             <Select
               selectedOption={{
@@ -239,7 +286,7 @@ function ClaimEntries({
           ),
         },
         {
-          label: 'Match operator',
+          label: 'Operator',
           control: ({ valueType, operator }, index) => (
             <Select
               selectedOption={{ value: operator, label: OPERATOR_LABELS[operator] ?? operator }}
@@ -251,11 +298,11 @@ function ClaimEntries({
           ),
         },
         {
-          label: 'Match value',
+          label: 'Value',
           control: ({ valueText }, index) => (
             <Input
               value={valueText}
-              placeholder="E.g. engineering"
+              placeholder="E.g. string-1"
               onChange={({ detail }) => update(index, { valueText: detail.value })}
             />
           ),
@@ -270,10 +317,7 @@ function ClaimEntries({
   );
 }
 
-/**
- * "JWT Authorization Configuration". The capture shows the clients open. The fields of the other
- * limits are built without a capture, after the ones of the clients.
- */
+/** "JWT Authorization Configuration": what a token has to say. */
 export function TokenLimitFields({ values, errors, onChange }: TokenLimitFieldsProps) {
   const labelId = useId();
   const isLast = countTokenLimits(values) === 1;
@@ -307,7 +351,7 @@ export function TokenLimitFields({ values, errors, onChange }: TokenLimitFieldsP
         <Box fontWeight="bold" id={labelId}>
           JWT Authorization Configuration
         </Box>
-        {LISTS_BEFORE_CLAIMS.map(listLimit)}
+        {TEXT_LIMITS.map(listLimit)}
         <TokenLimit
           label="Custom claims"
           description="Allow access only if specific claims in the token match predefined string values"
@@ -321,7 +365,19 @@ export function TokenLimitFields({ values, errors, onChange }: TokenLimitFieldsP
             onChange={(customClaims) => onChange({ customClaims })}
           />
         </TokenLimit>
-        {listLimit(GATEWAY_LIST)}
+        <TokenLimit
+          label="Allowed gateways"
+          description="Allow only specific gateways access to this runtime. Specify the gateway using their ARN or Workload Identity."
+          isOn={values.allowedGateways !== null}
+          isLast={isLast}
+          onToggle={(isOn) => onChange({ allowedGateways: isOn ? [NEW_GATEWAY] : null })}
+        >
+          <GatewayEntries
+            entries={values.allowedGateways ?? []}
+            errorText={errors?.lists.allowedGateways}
+            onChange={(allowedGateways) => onChange({ allowedGateways })}
+          />
+        </TokenLimit>
       </SpaceBetween>
     </div>
   );

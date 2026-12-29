@@ -51,7 +51,8 @@ export function TargetBreadcrumbs({ params, defaultItems, render }: RouteChromeP
   return render(withCrumbText(withCrumbText(defaultItems, 1, gateway?.name), 2, target?.name));
 }
 
+/** A bundle comes after "Gateways" and "Configuration bundles". */
 export function BundleBreadcrumbs({ params, defaultItems, render }: RouteChromeProps<Breadcrumb>) {
   const { data } = useConfigurationBundle(params.bundleId ?? '');
-  return render(withCrumbText(defaultItems, 1, data?.name));
+  return render(withCrumbText(defaultItems, 2, data?.name));
 }

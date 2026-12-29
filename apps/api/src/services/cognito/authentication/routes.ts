@@ -15,10 +15,12 @@ import {
   setPasswordPolicy,
 } from './methods-service.js';
 import {
+  getSessionTracking,
   setAccountRecovery,
   setAcrConfiguration,
   setDeviceTracking,
   setMfa,
+  setSessionTracking,
   setSignInFactors,
 } from './sign-in-service.js';
 import {
@@ -100,6 +102,23 @@ export function createAuthenticationRoutes(context: CognitoContext): Hono {
       validate('json', schemas.deviceTracking),
       async (c) => {
         await setDeviceTracking(
+          context.cognito(),
+          c.req.valid('param').poolId,
+          c.req.valid('json'),
+        );
+        return c.body(null, HTTP_NO_CONTENT);
+      },
+    )
+    .get(`${POOL_PATH}/session-tracking`, param, async (c) => {
+      const { poolId } = c.req.valid('param');
+      return c.json({ sessionTracking: await getSessionTracking(context.cognito(), poolId) });
+    })
+    .put(
+      `${POOL_PATH}/session-tracking`,
+      param,
+      validate('json', schemas.sessionTracking),
+      async (c) => {
+        await setSessionTracking(
           context.cognito(),
           c.req.valid('param').poolId,
           c.req.valid('json'),

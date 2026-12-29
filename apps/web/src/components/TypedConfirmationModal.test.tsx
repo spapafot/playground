@@ -85,6 +85,37 @@ describe('TypedConfirmationModal', () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
+  it('should take the other word too, whatever the case', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    render(
+      <TypedConfirmationModal
+        visible
+        title="Delete queue"
+        confirmationText="confirm"
+        otherConfirmationText="Orders"
+        fieldLabel={FIELD_LABEL}
+        confirmLabel="Delete"
+        onConfirm={vi.fn()}
+        onDismiss={vi.fn()}
+      >
+        This cannot be undone.
+      </TypedConfirmationModal>,
+    );
+    const field = screen.getByLabelText(FIELD_LABEL);
+    const confirmButton = screen.getByRole('button', { name: 'Delete' });
+    expect(confirmButton).toBeDisabled();
+
+    // Act and assert
+    for (const word of ['orders', 'confirm']) {
+      await user.clear(field);
+      await user.type(field, word);
+      expect(confirmButton).toBeEnabled();
+    }
+    await user.type(field, 'x');
+    expect(confirmButton).toBeDisabled();
+  });
+
   it('should not confirm on Enter while the typed text does not match', async () => {
     // Arrange
     const user = userEvent.setup();

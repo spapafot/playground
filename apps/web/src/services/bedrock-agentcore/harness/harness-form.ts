@@ -1,5 +1,7 @@
 import { changedFields } from '../../../utils/changed-fields';
+import { type DurationValue, durationToSeconds } from '../../../utils/duration';
 import { type FieldTexts, reapplyFields } from '../../../utils/edited-form';
+import { describeDuration, durationOf } from '../components/durations';
 import {
   describeNetwork,
   type NetworkValues,
@@ -44,18 +46,20 @@ import {
   validateSkills,
 } from './skill-values';
 
-export const ROLE_NAME_PREFIX = 'AmazonBedrockAgentCoreHarnessRole';
-export const NAME_CONSTRAINT =
-  'Up to 40 characters. Start with a letter and use letters, numbers and underscores (_).';
+export const HARNESS_NAME_PREFIX = 'harness_';
+export const ROLE_NAME_PREFIX = 'AmazonBedrockAgentCoreHarnessDefaultServiceRole-';
+export const MAX_SYSTEM_PROMPT_LENGTH = 20_000;
+/** 8 hours. */
+export const MAX_TIMEOUT_SECONDS = 28_800;
 const NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,39}$/;
 const POSITIVE_NUMBER_PATTERN = /^[1-9][0-9]*$/;
 // The values that the service gives a harness without its own
 const DEFAULT_MAX_ITERATIONS = 75;
-const DEFAULT_TIMEOUT_SECONDS = 3600;
+const DEFAULT_TIMEOUT: DurationValue = { amount: '60', unit: 'minutes' };
 
 export const MEMORY_LABELS: Record<HarnessMemoryType, string> = {
-  MANAGED: 'Managed memory',
-  EXISTING: 'Existing memory',
+  MANAGED: 'Managed by Harness',
+  EXISTING: 'Existing Memory resource',
   DISABLED: 'No memory',
 };
 
@@ -76,12 +80,11 @@ export interface HarnessFormValues {
   role: ServiceRoleChoice;
   maxIterations: string;
   maxTokens: string;
-  /** In seconds. */
-  timeout: string;
+  timeout: DurationValue;
 }
 
 export type HarnessFormErrors = Partial<
-  Record<'name' | 'modelId' | 'memoryArn' | 'role' | LimitField, string>
+  Record<'name' | 'modelId' | 'systemPrompt' | 'memoryArn' | 'role' | LimitField, string>
 > & {
   /** One entry per skill. */
   skills?: SkillErrors[];
@@ -92,9 +95,9 @@ export type HarnessFormErrors = Partial<
 
 type LimitField = 'maxIterations' | 'maxTokens' | 'timeout';
 
-export function newHarnessValues(defaultRoleName: string): HarnessFormValues {
+export function newHarnessValues(name: string, defaultRoleName: string): HarnessFormValues {
   return {
-    name: '',
+    name,
     modelId: '',
     otherModel: '',
     systemPrompt: '',
@@ -107,7 +110,7 @@ export function newHarnessValues(defaultRoleName: string): HarnessFormValues {
     role: { mode: 'new', roleName: defaultRoleName },
     maxIterations: String(DEFAULT_MAX_ITERATIONS),
     maxTokens: '',
-    timeout: String(DEFAULT_TIMEOUT_SECONDS),
+    timeout: DEFAULT_TIMEOUT,
   };
 }
 
@@ -128,12 +131,18 @@ export function harnessValuesFrom(harness: Harness): HarnessFormValues {
     role: { mode: 'existing', roleArn: harness.roleArn },
     maxIterations: String(harness.maxIterations ?? ''),
     maxTokens: String(harness.maxTokens ?? ''),
-    timeout: String(harness.timeoutSeconds ?? ''),
+    timeout: durationOf(harness.timeoutSeconds),
   };
 }
 
 export function limitError(text: string): string | undefined {
   return POSITIVE_NUMBER_PATTERN.test(text) ? undefined : 'Enter a whole number of 1 or more.';
+}
+
+function timeoutError(value: DurationValue): string | undefined {
+  const seconds = durationToSeconds(value);
+  if (!seconds) return 'Enter a whole number of 1 or more.';
+  return seconds > MAX_TIMEOUT_SECONDS ? 'Enter at most 480 minutes (8 hours).' : undefined;
 }
 
 /** A skill or hook that `stored` has is not checked. */
@@ -148,7 +157,11 @@ export function validateHarness(
         ? undefined
         : 'Start with a letter and use only letters, numbers and underscores, up to 40 characters.'
       : 'Enter a harness name.',
-    modelId: values.modelId.trim() ? undefined : 'Choose or enter a model.',
+    modelId: values.modelId ? undefined : 'Choose a model.',
+    systemPrompt:
+      values.systemPrompt.length > MAX_SYSTEM_PROMPT_LENGTH
+        ? 'Use up to 20,000 characters.'
+        : undefined,
     memoryArn:
       values.memoryType === 'EXISTING' && !values.memoryArn ? 'Choose a memory.' : undefined,
     skills: validateSkills(values.skills, values.role, stored?.skills),
@@ -157,7 +170,7 @@ export function validateHarness(
     role: serviceRoleError(values.role) ?? undefined,
     maxIterations: limitError(values.maxIterations),
     maxTokens: values.maxTokens ? limitError(values.maxTokens) : undefined,
-    timeout: limitError(values.timeout),
+    timeout: timeoutError(values.timeout),
   };
 }
 
@@ -204,7 +217,7 @@ export function toCreateInput(values: HarnessFormValues): WithRole<CreateHarness
   return {
     name: values.name,
     role: values.role,
-    modelId: values.modelId.trim(),
+    modelId: values.modelId,
     systemPrompt: values.systemPrompt,
     tools: values.toolKeys.map(toTool),
     skills: values.skills.map(toSkill),
@@ -213,7 +226,7 @@ export function toCreateInput(values: HarnessFormValues): WithRole<CreateHarness
     network: toNetwork(values.network),
     maxIterations: Number(values.maxIterations),
     ...(values.maxTokens ? { maxTokens: Number(values.maxTokens) } : {}),
-    timeoutSeconds: Number(values.timeout),
+    timeoutSeconds: durationToSeconds(values.timeout) ?? 0,
   };
 }
 
@@ -239,6 +252,7 @@ export function harnessChanges(
     { memory: toMemory(openedValues), network: toNetwork(openedValues.network) },
     { memory: toMemory(values), network: toNetwork(values.network) },
   );
+  const timeoutSeconds = durationToSeconds(values.timeout);
   const { networkMode, vpc } = opened;
   // A new role may read the skills that the form shows, so they must still be all
   const dependsOnSkills = changed.skills !== undefined || changed.role?.mode === 'new';
@@ -251,7 +265,7 @@ export function harnessChanges(
     ...(network ? { network: { networkMode, vpc } } : {}),
   };
   return {
-    ...(changed.modelId !== undefined ? { modelId: values.modelId.trim() } : {}),
+    ...(changed.modelId !== undefined ? { modelId: values.modelId } : {}),
     ...(changed.systemPrompt !== undefined ? { systemPrompt: values.systemPrompt } : {}),
     ...(tools ? { tools } : {}),
     ...(changed.skills ? { skills: values.skills.map(toSkill) } : {}),
@@ -261,7 +275,10 @@ export function harnessChanges(
     ...(changed.role ? { role: changed.role } : {}),
     ...(changed.maxIterations !== undefined ? { maxIterations: Number(values.maxIterations) } : {}),
     ...(changed.maxTokens !== undefined ? { maxTokens: Number(values.maxTokens) } : {}),
-    ...(changed.timeout !== undefined ? { timeoutSeconds: Number(values.timeout) } : {}),
+    // The same time in another unit is no change
+    ...(timeoutSeconds !== null && timeoutSeconds !== opened.timeoutSeconds
+      ? { timeoutSeconds }
+      : {}),
     ...(Object.keys(loaded).length > 0 ? { loaded } : {}),
   };
 }
@@ -296,11 +313,11 @@ export function describeHarness(values: HarnessFormValues): FieldTexts {
     Memory: MEMORY_LABELS[values.memoryType],
     'Memory resource': values.memoryType === 'EXISTING' ? resourceId(values.memoryArn) : '',
     Skills: values.skills.map((skill) => describeSkill(toSkill(skill))).join('; '),
-    Hooks: values.hooks.map((hook) => describeHook(toHook(hook))).join('; '),
+    'Lifecycle hooks': values.hooks.map((hook) => describeHook(toHook(hook))).join('; '),
     ...describeNetwork(values.network),
     'Service role': describeServiceRole(values.role),
-    'Maximum iterations': values.maxIterations,
-    'Maximum tokens': values.maxTokens,
-    Timeout: values.timeout,
+    'Max iterations': values.maxIterations,
+    'Max tokens': values.maxTokens,
+    'Timeout duration': describeDuration(values.timeout),
   };
 }

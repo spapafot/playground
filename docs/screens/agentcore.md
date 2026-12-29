@@ -46,7 +46,7 @@ Saved console pages of 2026-11-20. Three pages were denied at first and saved ag
 | `21-optimizations-ab-tests.html`        | optimizations ab tests                                                                | `/bedrock-agentcore/optimizations`        |
 | `22-registry.html`                      | registry                                                                              | `/bedrock-agentcore/registry`             |
 
-Feature states, not permission gaps: Observability is not enabled and Insights stores are not enabled; Optimizations Insights is empty; Policy shows an empty policy-engine list; Registry is unavailable in the captured Region (a regional limit). AgentCore create forms were not opened in the console, so every create form is built without a capture.
+Feature states, not permission gaps: Observability is not enabled and Insights stores are not enabled; Optimizations Insights is empty; Policy shows an empty policy-engine list; Registry is unavailable in the captured Region (a regional limit). The first captures had no create form. Those of 2026-12-28 have several; the spec of each area says which of its screens are still built without a capture.
 
 ## Shared chrome
 

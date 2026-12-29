@@ -112,9 +112,10 @@ describe('Create A/B test', () => {
     screen.getByRole('link', { name: (linkName) => linkName.startsWith(name) });
 
   /** Opens the wizard on its second step, with the name of the test data. */
-  async function openVariants(user: UserEvent): Promise<void> {
+  async function openVariants(user: UserEvent, fillDetails?: () => Promise<void>): Promise<void> {
     renderApp(`${PAGE}/ab-tests/create`);
     await screen.findByRole('heading', { level: 1, name: /Define A\/B test details/ });
+    await fillDetails?.();
     fireEvent.change(screen.getByRole('textbox', { name: 'A/B test name' }), {
       target: { value: AB_TEST_NAME },
     });
@@ -254,6 +255,37 @@ describe('Create A/B test', () => {
         isStarted: true,
       },
     ]);
+  });
+
+  it('should link an existing role in the review', async () => {
+    const user = userEvent.setup();
+    mockApi({
+      ...FORM_ROUTES,
+      '/api/bedrock-agentcore/service-roles': {
+        body: {
+          roles: [
+            { name: 'lc-optimizations', arn: ROLE_ARN, servicePrincipals: [], createdAt: null },
+          ],
+        },
+      },
+    });
+    await openVariants(user, async () => {
+      await user.click(screen.getByRole('radio', { name: 'Use an existing service role' }));
+      await choose(user, /Service role/, 'lc-optimizations');
+      await user.click(screen.getByRole('checkbox', { name: /^Enable this A\/B test/ }));
+    });
+    await user.click(screen.getByRole('radio', { name: /^Select from gateway targets/ }));
+    await choose(user, /^Gateway/, GATEWAY_NAME);
+    await choose(user, /^Control target Target/, 'stable');
+    await choose(user, /^Variant target Target/, 'next');
+    await choose(user, /^Control evaluation configuration/, 'lc_live');
+    await choose(user, /^Variant evaluation configuration/, 'lc_live');
+
+    await nextStep(user);
+
+    await screen.findByRole('heading', { level: 1, name: /Review and create/ });
+    expect(screen.getByText('Disable')).toBeVisible();
+    expect(reviewLink('lc-optimizations')).toHaveAttribute('href', '/iam/roles/lc-optimizations');
   });
 
   it('should not offer an evaluation configuration that is disabled', async () => {

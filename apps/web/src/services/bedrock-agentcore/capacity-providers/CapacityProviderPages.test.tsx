@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
@@ -155,7 +155,7 @@ describe('CapacityProviderDetailsPage', () => {
   it('should show the infrastructure, the volumes and the agent versions', async () => {
     mockApi(providerRoutes());
     renderApp(DETAILS_PAGE);
-    expect(await screen.findByText('Linux (x86_64)')).toBeVisible();
+    expect(await screen.findByText('Linux (64-bit x86)')).toBeVisible();
     const crumbs = within(screen.getByRole('navigation', { name: 'Breadcrumbs' }));
     // Cloudscape draws the crumbs a second time to measure them
     expect((await crumbs.findAllByText('lc_gpu'))[0]).toBeInTheDocument();
@@ -180,7 +180,8 @@ describe('CapacityProviderDetailsPage', () => {
     expect(await screen.findByText('Detailed')).toBeVisible();
     expect(screen.getByText('lc-key')).toBeVisible();
     expect(screen.getByText(INSTANCE_PROFILE_ARN)).toBeVisible();
-    expect(screen.getByText('Capacity Reservations only')).toBeVisible();
+    expect(screen.getByText('Use reserved only')).toBeVisible();
+    expect(screen.getByText('Enabled')).toBeVisible();
     expect(screen.getByText(RESERVATION_ID)).toBeVisible();
     expect(screen.getByText('9,000')).toBeVisible();
     expect(screen.getByText('Not encrypted')).toBeVisible();
@@ -189,7 +190,7 @@ describe('CapacityProviderDetailsPage', () => {
         name: `data 20 GiB gp3 5,000 300 MiB/s Encrypted ${KMS_KEY_ARN} ${SNAPSHOT_ID}`,
       }),
     ).toBeVisible();
-    expect(screen.getByText(/does not show: propagated tags, CPU options\./)).toBeVisible();
+    expect(screen.getByText(/does not show: propagated tags\./)).toBeVisible();
   });
 });
 
@@ -207,16 +208,23 @@ describe('CreateCapacityProviderPage', () => {
       }),
     );
     renderApp(`${PAGE}/create`);
-    await user.type(await screen.findByRole('textbox', { name: 'Name' }), 'lc_gpu');
+    const name = await screen.findByRole('textbox', { name: 'Name' });
+    expect(name).toHaveDisplayValue(/^capacity_provider_/);
+    await user.clear(name);
+    await user.type(name, 'lc_gpu');
+    await user.click(button('Remove c6a.large'));
 
     // Act
     await user.click(button('Create capacity provider'));
     expect(screen.getByText('Choose at least one instance type.')).toBeVisible();
-    await user.click(screen.getByRole('radio', { name: 'Linux (x86_64)' }));
-    await user.click(screen.getByRole('button', { name: /Allowed instance types/ }));
-    await user.click(await screen.findByRole('option', { name: /m5\.large/ }));
-    expect(screen.queryByRole('option', { name: /m7g\.large/ })).not.toBeInTheDocument();
-    await user.keyboard('{Escape}');
+    await user.click(button('Choose instance types'));
+    const types = within(screen.getByRole('region', { name: 'Choose instance types' }));
+    // Another operating system would leave the chosen types of this one in the panel
+    expect(screen.getByRole('main')).toHaveAttribute('inert');
+    await user.click(await types.findByRole('checkbox', { name: 'Select m5.large' }));
+    expect(types.getByRole('row', { name: /m5\.large 2 8192 x86_64/ })).toBeVisible();
+    expect(types.queryByRole('row', { name: /m7g\.large/ })).not.toBeInTheDocument();
+    await user.click(types.getByRole('button', { name: 'Choose instance types' }));
     await user.click(screen.getByRole('button', { name: /^VPC/ }));
     await user.click(await screen.findByRole('option', { name: /vpc-a/ }));
     await user.click(screen.getByRole('button', { name: /Subnets/ }));
@@ -225,10 +233,21 @@ describe('CreateCapacityProviderPage', () => {
     await user.click(screen.getByRole('button', { name: /Security groups/ }));
     await user.click(await screen.findByRole('option', { name: /sg-0a/ }));
     await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('radio', { name: /^Select volume_/ }));
+    await user.click(button('Delete'));
+    expect(screen.getByText('No volumes')).toBeVisible();
     await user.click(button('Add volume'));
-    await user.type(screen.getByPlaceholderText('data'), 'data');
-    await user.type(screen.getByPlaceholderText('20'), '20');
-    await user.type(textbox(/^Maximum lifetime/), '7200');
+    const panel = within(screen.getByRole('region', { name: /^Volume: volume_/ }));
+    const volumeName = panel.getByRole('textbox', { name: 'Name' });
+    await user.clear(volumeName);
+    await user.click(panel.getByRole('button', { name: 'Add volume' }));
+    expect(panel.getByText('Enter a name.')).toBeVisible();
+    await user.type(volumeName, 'data');
+    await user.click(panel.getByRole('button', { name: 'Add volume' }));
+    expect(screen.getByRole('row', { name: /data gp3 New volume/ })).toBeVisible();
+    const lifetime = screen.getByRole('spinbutton', { name: 'Instance max lifetime' });
+    await user.clear(lifetime);
+    await user.type(lifetime, '2');
     await user.click(button('Create capacity provider'));
 
     // Assert
@@ -241,30 +260,24 @@ describe('CreateCapacityProviderPage', () => {
         instanceTypes: ['m5.large'],
         subnetIds: ['subnet-0a'],
         securityGroupIds: ['sg-0a'],
-        volumes: [{ name: 'data', sizeGiB: 20, volumeType: 'gp3' }],
+        capacityReservation: { preference: 'none' },
+        volumes: [{ name: 'data', sizeGiB: 14, volumeType: 'gp3', iops: 3000, throughput: 125 }],
+        idleInstanceTimeoutSeconds: 900,
         maxLifetimeSeconds: 7200,
       },
     ]);
   });
 
-  it('should open the additional settings when a value in them is wrong', async () => {
+  it('should open the settings again when a value in them is wrong', async () => {
     // Arrange
     const user = userEvent.setup();
     mockApi(providerRoutes());
     renderApp(`${PAGE}/create`);
-    const section = await screen.findByRole('button', { name: /^Additional settings/ });
+    const section = await screen.findByRole('button', { name: /^Monitoring and root volume/ });
     const isOpen = () => section.getAttribute('aria-expanded');
     expect(isOpen()).toBe('false');
     await user.click(section);
-    const rootVolume = within(screen.getByRole('group', { name: 'Root volume' }));
-    await user.type(rootVolume.getByRole('textbox', { name: /^IOPS/ }), '100');
-    const reservation = within(screen.getByRole('group', { name: 'Capacity Reservation' }));
-    await user.click(reservation.getByRole('button', { name: /^Preference/ }));
-    await user.click(await screen.findByRole('option', { name: 'None' }));
-    await user.type(
-      reservation.getByRole('combobox', { name: /^Capacity Reservation ID/ }),
-      RESERVATION_ID,
-    );
+    await user.type(textbox(/^IOPS/), '100');
     await user.click(section);
     expect(isOpen()).toBe('false');
 
@@ -273,35 +286,57 @@ describe('CreateCapacityProviderPage', () => {
 
     // Assert
     expect(isOpen()).toBe('true');
-    expect(rootVolume.getByText('Enter a whole number from 3,000 to 80,000.')).toBeVisible();
-    expect(reservation.getByText(/^Choose Capacity Reservations only/)).toBeVisible();
+    expect(screen.getByText('Enter a whole number from 3,000 to 80,000.')).toBeVisible();
   });
 
-  it('should send the additional settings', async () => {
+  it('should take the reservation away with the choice to use none', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(providerRoutes());
+    renderApp(`${PAGE}/create`);
+    const choose = async (name: string) => user.click(await screen.findByRole('radio', { name }));
+    const reservation = () =>
+      screen.queryByRole('combobox', { name: 'Capacity Reservation ID - optional' });
+    await choose('Use reserved only');
+    await user.type(reservation()!, RESERVATION_ID);
+
+    // Act and assert
+    await choose('Use on-demand');
+    expect(reservation()).toBeNull();
+    await choose('Use reserved only');
+    expect(reservation()).toHaveValue('');
+  });
+
+  it('should send the settings of the instances and the volumes', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockApi(providerRoutes({ [`POST ${CAPACITY_API.providers}`]: CREATED }));
     renderApp(DUPLICATE_PAGE);
-    await user.click(await screen.findByRole('button', { name: /^Additional settings/ }));
-    const launch = within(screen.getByRole('group', { name: 'Launch settings' }));
-    const reservation = within(screen.getByRole('group', { name: 'Capacity Reservation' }));
-    const rootVolume = within(screen.getByRole('group', { name: 'Root volume' }));
-    const volume = within(screen.getByRole('group', { name: 'Volume data' }));
 
     // Act
-    await user.click(launch.getByRole('button', { name: /^Monitoring/ }));
-    await user.click(await screen.findByRole('option', { name: 'Detailed' }));
-    await user.click(launch.getByRole('combobox', { name: /^SSH key pair/ }));
-    await user.click(await screen.findByRole('option', { name: 'lc-key' }));
-    await user.click(launch.getByRole('combobox', { name: /^IAM instance profile/ }));
+    await user.click(await screen.findByRole('combobox', { name: /^Instance profile/ }));
     await user.click(await screen.findByRole('option', { name: /lc-profile/ }));
-    await user.click(reservation.getByRole('combobox', { name: /^Capacity Reservation ID/ }));
+    await user.click(screen.getByRole('checkbox', { name: /^Use SSH key/ }));
+    await user.click(screen.getByRole('combobox', { name: 'Key pair name' }));
+    await user.click(await screen.findByRole('option', { name: 'lc-key' }));
+    await user.click(screen.getByRole('checkbox', { name: /^Enable nested virtualization/ }));
+    await user.click(screen.getByRole('combobox', { name: /^Capacity Reservation ID/ }));
     expect(screen.queryByRole('option', { name: /lc-over/ })).not.toBeInTheDocument();
     await user.click(await screen.findByRole('option', { name: /lc-reserved/ }));
-    await user.click(rootVolume.getByRole('button', { name: /^Encryption/ }));
+    await user.click(screen.getByRole('button', { name: /^Monitoring and root volume/ }));
+    await user.click(screen.getByRole('button', { name: /^Monitoring Service default/ }));
+    await user.click(await screen.findByRole('option', { name: 'Detailed' }));
+    await user.click(screen.getByRole('button', { name: /^Encryption/ }));
     await user.click(await screen.findByRole('option', { name: 'Not encrypted' }));
-    await user.type(volume.getByRole('textbox', { name: /^Throughput/ }), '300');
-    await user.type(volume.getByRole('textbox', { name: /^Snapshot ID/ }), SNAPSHOT_ID);
+    await user.click(screen.getByRole('radio', { name: 'Select data' }));
+    await user.click(button('Edit'));
+    const panel = within(screen.getByRole('region', { name: 'Volume: data' }));
+    await user.type(panel.getByRole('textbox', { name: 'Throughput' }), '300');
+    await user.click(panel.getByRole('radio', { name: 'Restore from a snapshot' }));
+    await user.click(panel.getByRole('button', { name: 'Save changes' }));
+    expect(panel.getByText('Enter an ID such as snap-0123456789abcdef0.')).toBeVisible();
+    await user.type(panel.getByRole('textbox', { name: 'Snapshot ID' }), SNAPSHOT_ID);
+    await user.click(panel.getByRole('button', { name: 'Save changes' }));
     await user.click(button('Create capacity provider'));
 
     // Assert
@@ -316,6 +351,7 @@ describe('CreateCapacityProviderPage', () => {
       volumes: [
         { name: 'data', sizeGiB: 20, volumeType: 'gp3', throughput: 300, snapshotId: SNAPSHOT_ID },
       ],
+      otherLaunchSettings: { cpuOptions: { nestedVirtualization: 'ENABLED' } },
     });
   });
 
@@ -336,11 +372,15 @@ describe('CreateCapacityProviderPage', () => {
     await user.click(button('Duplicate'));
     await waitFor(() => expect(textbox(/^Name/)).toHaveValue('lc_gpu_copy'));
     expect(
-      screen.getByText(/also gets the settings of lc_gpu .*: propagated tags, CPU options\./),
+      screen.getByText(/also gets the settings of lc_gpu .*: propagated tags\./),
     ).toBeVisible();
-    const volumeName = screen.getByPlaceholderText('data');
+    await user.click(screen.getByRole('radio', { name: 'Select data' }));
+    await user.click(button('Edit'));
+    const panel = within(screen.getByRole('region', { name: 'Volume: data' }));
+    const volumeName = panel.getByRole('textbox', { name: 'Name' });
     await user.clear(volumeName);
     await user.type(volumeName, 'data2');
+    await user.click(panel.getByRole('button', { name: 'Save changes' }));
     await user.click(button('Create capacity provider'));
 
     // Assert
@@ -378,9 +418,31 @@ describe('CreateCapacityProviderPage', () => {
     ]);
   });
 
+  it('should block the form behind an open panel and start each panel anew', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(providerRoutes());
+    renderApp(DUPLICATE_PAGE);
+    await user.click(await screen.findByRole('radio', { name: 'Select data' }));
+
+    // Act
+    await user.click(button('Edit'));
+    const edited = within(screen.getByRole('region', { name: 'Volume: data' }));
+    expect(screen.getByRole('main')).toHaveAttribute('inert');
+    await user.type(edited.getByRole('textbox', { name: 'Name' }), '-changed');
+    await user.click(edited.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('main')).not.toHaveAttribute('inert');
+    await user.click(button('Edit'));
+
+    // Assert
+    const reopened = within(screen.getByRole('region', { name: 'Volume: data' }));
+    expect(reopened.getByRole('textbox', { name: 'Name' })).toHaveValue('data');
+  });
+
   it('should drop only IOPS and throughput with another volume type, and say so', async () => {
     // Arrange
     const user = userEvent.setup();
+    const logged = vi.spyOn(console, 'error');
     const fetchMock = mockApi(
       providerRoutes({
         [CAPACITY_API.provider]: {
@@ -392,13 +454,17 @@ describe('CreateCapacityProviderPage', () => {
     renderApp(DUPLICATE_PAGE);
 
     // Act
-    // The other one belongs to the root volume
-    const [volumeType] = await screen.findAllByRole('button', { name: /Volume type/ });
-    await user.click(volumeType!);
-    await user.click(await screen.findByRole('option', { name: 'st1' }));
+    await user.click(await screen.findByRole('radio', { name: 'Select data' }));
+    await user.click(button('Edit'));
+    const panel = within(screen.getByRole('region', { name: 'Volume: data' }));
+    await user.click(panel.getByRole('button', { name: /^Volume type/ }));
+    await user.click(await screen.findByRole('option', { name: /st1/ }));
     expect(
-      screen.getByText('Removed: 5000 IOPS and 300 MiB/s, which belonged to the type gp3.'),
+      panel.getByText('Removed: 5000 IOPS and 300 MiB/s, which belonged to the type gp3.'),
     ).toBeVisible();
+    // A field that is left out must not leave an empty text without a key behind
+    expect(logged).not.toHaveBeenCalled();
+    await user.click(panel.getByRole('button', { name: 'Save changes' }));
     await user.click(button('Create capacity provider'));
 
     // Assert

@@ -1,0 +1,13 @@
+.agentcore-duration {
+  display: flex;
+  gap: 8px;
+}
+
+.agentcore-duration__amount {
+  flex: 0 1 160px;
+  min-width: 0;
+}
+
+.agentcore-duration__unit {
+  flex: 0 0 120px;
+}

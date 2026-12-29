@@ -24,7 +24,7 @@ interface LifecyclePreviewTableProps {
   hasRuleWithSeveralTags: boolean;
 }
 
-/** The images that the stored policy would expire. */
+/** The images that the stored policy would expire or archive. */
 export function LifecyclePreviewTable({
   repositoryName,
   hasRuleWithSeveralTags,
@@ -59,7 +59,7 @@ export function LifecyclePreviewTable({
         preview?.status === PREVIEW_COMPLETE ? (
           <EmptyState
             title="No matching images"
-            description="The policy would not expire any image of this repository."
+            description="The policy would not expire or archive any image of this repository."
           />
         ) : (
           <EmptyState title="No result" description="The preview did not finish. Run it again." />

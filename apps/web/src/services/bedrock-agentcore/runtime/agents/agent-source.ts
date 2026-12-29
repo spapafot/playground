@@ -1,3 +1,4 @@
+import { parseFolderUri } from '../../components/s3-folder';
 import type { FieldTexts } from '../../../../utils/edited-form';
 import { formatCodeRuntime } from '../runtime-format';
 import type { AgentRuntime, AgentSourceInput, CodeArtifact } from '../runtime-types';
@@ -6,12 +7,11 @@ import type { AgentRuntime, AgentSourceInput, CodeArtifact } from '../runtime-ty
 const CONTAINER_URI_PATTERN =
   /^(([0-9]{12})\.dkr\.ecr\.([a-z0-9-]+)\.amazonaws\.com(\.cn)?|public\.ecr\.aws)\/((?:[a-z0-9]+(?:[._-][a-z0-9]+)*\/)*[a-z0-9]+(?:[._-][a-z0-9]+)*)(?::([^:@]{1,300}))?(?:@(.+))?$/;
 const OBJECT_URI_PATTERN = /^s3:\/\/([a-z0-9][a-z0-9.-]{1,61}[a-z0-9])\/(.*[^/])$/;
+const REPOSITORY_PATTERN = /^\d{12}\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com\/([^:@]+)/;
 const ZIP_FILE_PATTERN = /\.zip$/i;
+const MAX_FILE_BYTES = 250 * 1024 * 1024;
 const MAX_ENTRY_POINT_PARTS = 2;
 const DEFAULT_CODE_RUNTIME = 'PYTHON_3_14';
-
-export const CONTAINER_URI_CONSTRAINT =
-  'Format: <account id>.dkr.ecr.<region>.amazonaws.com/<repository>:<tag>';
 
 export type AgentSourceType = AgentSourceInput['type'];
 
@@ -23,7 +23,8 @@ export interface AgentSourceValues {
   type: AgentSourceType;
   containerUri: string;
   codeOrigin: CodeOrigin;
-  uploadBucket: string;
+  /** The S3 URI of the bucket or folder that the file goes to. */
+  uploadFolder: string;
   uploadFile: File | null;
   codeUri: string;
   codeVersionId: string;
@@ -36,7 +37,7 @@ export interface AgentSourceValues {
 
 export interface AgentSourceErrors {
   containerUri: string | null;
-  uploadBucket: string | null;
+  uploadFolder: string | null;
   uploadFile: string | null;
   codeUri: string | null;
   entryPoint: string | null;
@@ -44,7 +45,7 @@ export interface AgentSourceErrors {
 
 export const NO_SOURCE_ERRORS: AgentSourceErrors = {
   containerUri: null,
-  uploadBucket: null,
+  uploadFolder: null,
   uploadFile: null,
   codeUri: null,
   entryPoint: null,
@@ -62,7 +63,7 @@ export function agentSourceValues(
     type: runtime && !code ? 'CONTAINER' : 'CODE',
     containerUri: runtime?.containerUri ?? '',
     codeOrigin: 'BUCKET',
-    uploadBucket: '',
+    uploadFolder: '',
     uploadFile: null,
     codeUri: code ? codeUri(code) : '',
     codeVersionId: code?.versionId ?? '',
@@ -77,12 +78,17 @@ export function describeAgentSource(values: AgentSourceValues): FieldTexts {
   const isCode = values.type === 'CODE';
   return {
     'Source type': isCode ? 'S3 Source' : 'ECR Container',
-    'Container image URI': isCode ? '' : values.containerUri,
+    'Image URI': isCode ? '' : values.containerUri,
     'S3 URI': isCode ? values.codeUri : '',
     'Object version': isCode ? values.codeVersionId : '',
     'Language runtime version': isCode ? formatCodeRuntime(values.codeRuntime) : '',
     'Agent entry point': isCode ? values.entryPoint : '',
   };
+}
+
+/** The repository of the account that an image URI names, or null for another one. */
+export function parseRepositoryName(containerUri: string): string | null {
+  return REPOSITORY_PATTERN.exec(containerUri.trim())?.[1] ?? null;
 }
 
 /** The object that the S3 URI names, or null while it names none. */
@@ -116,7 +122,7 @@ export function toAgentSource(values: AgentSourceValues): AgentSourceInput {
 }
 
 function containerUriError(uri: string): string | null {
-  if (!uri) return 'Enter a container image URI.';
+  if (!uri) return 'Enter an image URI.';
   if (!CONTAINER_URI_PATTERN.test(uri)) {
     return 'Enter an Amazon ECR image URI such as <account id>.dkr.ecr.<region>.amazonaws.com/<repository>:<tag>.';
   }
@@ -130,6 +136,11 @@ function entryPointError(entryPoint: readonly string[]): string | null {
     : null;
 }
 
+function uploadFileError(file: File | null): string | null {
+  if (!file || !ZIP_FILE_PATTERN.test(file.name)) return 'Choose a .zip file.';
+  return file.size > MAX_FILE_BYTES ? 'Choose a file of up to 250 MB.' : null;
+}
+
 export function validateAgentSource(values: AgentSourceValues): AgentSourceErrors {
   const source = toAgentSource(values);
   if (source.type === 'CONTAINER') {
@@ -138,11 +149,11 @@ export function validateAgentSource(values: AgentSourceValues): AgentSourceError
   const isUpload = values.codeOrigin === 'UPLOAD';
   return {
     containerUri: null,
-    uploadBucket: isUpload && !values.uploadBucket ? 'Choose a bucket.' : null,
-    uploadFile:
-      isUpload && !ZIP_FILE_PATTERN.test(values.uploadFile?.name ?? '')
-        ? 'Choose a .zip file.'
+    uploadFolder:
+      isUpload && !parseFolderUri(values.uploadFolder)
+        ? 'Enter the S3 URI of a bucket or folder, such as s3://bucket/agents/.'
         : null,
+    uploadFile: isUpload ? uploadFileError(values.uploadFile) : null,
     codeUri:
       isUpload || source.key
         ? null
@@ -159,15 +170,16 @@ export interface CodeUpload {
 
 /** The file that the save has to upload first, or null. It gets a folder of its own. */
 export function toCodeUpload(
-  { type, codeOrigin, uploadBucket, uploadFile }: AgentSourceValues,
+  { type, codeOrigin, uploadFolder, uploadFile }: AgentSourceValues,
   agentName: string,
 ): CodeUpload | null {
-  if (type !== 'CODE' || codeOrigin !== 'UPLOAD' || !uploadFile) return null;
+  const destination = parseFolderUri(uploadFolder);
+  if (type !== 'CODE' || codeOrigin !== 'UPLOAD' || !uploadFile || !destination) return null;
   // An older version of the agent can run from a file with the same name
   const folder = crypto.randomUUID();
   return {
-    bucket: uploadBucket,
-    key: `${agentName}/${folder}/${uploadFile.name}`,
+    bucket: destination.bucket,
+    key: `${destination.key}${agentName}/${folder}/${uploadFile.name}`,
     file: uploadFile,
   };
 }

@@ -12,6 +12,7 @@ import type {
   MfaChange,
   PasskeySettings,
   PasswordPolicySettings,
+  SessionTracking,
   SignInFactorsChange,
   SmsChange,
   VerificationMessageSettings,
@@ -48,6 +49,14 @@ export const authenticationApi = {
   setMfa: (poolId: string, changes: MfaChange) => put(poolId, 'mfa', changes),
   setDeviceTracking: (poolId: string, mode: DeviceTrackingMode) =>
     put(poolId, 'device-tracking', { mode }),
+  getSessionTracking: async (poolId: string): Promise<SessionTracking> =>
+    (
+      await request<{ sessionTracking: SessionTracking }>(
+        `${userPoolApiPath(poolId)}/session-tracking`,
+      )
+    ).sessionTracking,
+  setSessionTracking: (poolId: string, changes: Partial<SessionTracking>) =>
+    put(poolId, 'session-tracking', changes),
   setAccountRecovery: (poolId: string, settings: AccountRecoverySettings) =>
     put(poolId, 'account-recovery', settings),
   setAcr: (poolId: string, levels: AcrLevelChanges) => put(poolId, 'acr-configuration', { levels }),

@@ -17,13 +17,13 @@ import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
 import { currentSelection } from '../../components/current-selection';
 import { BoldEmptyState } from '../components/BoldEmptyState';
-import { DeleteResourceModal } from '../components/DeleteResourceModal';
 import { matchesAny, PAGINATION_LABELS } from '../components/table-labels';
 import { utcOffsetLabel } from '../tools-format';
 import { toolsPaths } from '../tools-paths';
-import { useConfigurationBundles, useDeleteConfigurationBundle } from '../tools-queries';
+import { useConfigurationBundles } from '../tools-queries';
 import type { ConfigurationBundleSummary } from '../tools-types';
 import { matchCountText } from '../../../../utils/match-count';
+import { DeleteBundleModal } from './DeleteBundleModal';
 
 function bundleColumns(): TableProps.ColumnDefinition<ConfigurationBundleSummary>[] {
   return [
@@ -52,7 +52,6 @@ function bundleColumns(): TableProps.ColumnDefinition<ConfigurationBundleSummary
 
 export function ConfigurationBundlesTable() {
   const { data: bundles, error, isPending, refetch } = useConfigurationBundles();
-  const deleteBundle = useDeleteConfigurationBundle();
   const navigate = useNavigate();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   // Kept apart from the selection, which the refreshed list can drop before the dialog is done
@@ -144,12 +143,8 @@ export function ConfigurationBundlesTable() {
         }
       />
       {deletingBundle && (
-        <DeleteResourceModal
-          label="configuration bundle"
-          title="Configuration bundle"
-          name={deletingBundle.name}
-          isDeleting={deleteBundle.isPending}
-          deleteResource={() => deleteBundle.mutateAsync(deletingBundle.id)}
+        <DeleteBundleModal
+          bundle={deletingBundle}
           onDismiss={() => setDeletingBundle(null)}
           onDeleted={() => actions.setSelectedItems([])}
         />

@@ -2,7 +2,6 @@ import Button from '@cloudscape-design/components/button';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { TableProps } from '@cloudscape-design/components/table';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 
 import { InfoLink } from '../../../components/InfoLink';
 import { ResourceTable } from '../../../components/ResourceTable';
@@ -56,14 +55,13 @@ const COLUMNS: TableProps.ColumnDefinition<PolicyEngine>[] = [
   },
 ];
 
-export function PolicyEnginesTable() {
-  const navigate = useNavigate();
+export function PolicyEnginesTable({ onCreate }: { onCreate: () => void }) {
   const [deleting, setDeleting] = useState<PolicyEngine | null>(null);
   const [associating, setAssociating] = useState<PolicyEngine | null>(null);
 
   function createButton(variant: 'normal' | 'primary') {
     return (
-      <Button variant={variant} onClick={() => navigate(policyPaths.createEngine)}>
+      <Button variant={variant} onClick={onCreate}>
         Create policy engine
       </Button>
     );

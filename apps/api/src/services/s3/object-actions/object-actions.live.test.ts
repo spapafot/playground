@@ -148,5 +148,7 @@ describeLive('S3 object actions on the emulator', () => {
     expect(archived.body.failed[0]?.message).toMatch(/storage class/);
     expect(restore.body).toEqual(ALL_SUCCEEDED);
     expect((await getObject('ice.txt')).restore).not.toBeNull();
+    const listing = await sendS3<ObjectListing>(`/buckets/${bucket}/objects?prefix=ice`);
+    expect(listing.body.objects[0]?.restore).not.toBeNull();
   });
 });

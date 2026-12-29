@@ -6,6 +6,7 @@ import {
   hasConfigurationErrors,
   validateConfigurationChanges,
 } from './configuration-form';
+import { builtInDescription, evaluatorCategory, formatEvaluatorName } from './evaluations-format';
 import { createConfiguration } from './evaluations-test-data';
 
 const firstOpened = configurationFormValues(createConfiguration());
@@ -20,7 +21,35 @@ const ODD = createConfiguration({
 });
 const odd = configurationFormValues(ODD);
 
+describe('built-in evaluators', () => {
+  it.each([
+    ['Builtin.Correctness', 'TRACE', 'Correctness', 'Response quality evaluators'],
+    ['Builtin.GoalSuccessRate', 'SESSION', 'Goal success rate', 'Task completion evaluators'],
+    ['Builtin.Goal.Accuracy', 'SESSION', 'Goal accuracy', 'Task completion evaluators'],
+    ['Builtin.ToolUse', 'TOOL_CALL', 'Tool use', 'Component level evaluators'],
+    ['Builtin.Harmfulness', 'TRACE', 'Harmfulness', 'Safety evaluators'],
+  ])('should show %s of the level %s as "%s" under "%s"', (id, level, name, category) => {
+    expect(formatEvaluatorName(id)).toBe(name);
+    expect(evaluatorCategory({ id, level })).toBe(category);
+  });
+
+  it('should leave the kind of metric out of a description', () => {
+    const description = 'Response Quality Metric. Evaluates the answer';
+    expect(builtInDescription({ description })).toBe('Evaluates the answer');
+  });
+});
+
 describe('validateConfigurationChanges', () => {
+  it('should ask for a session timeout of up to 60 minutes, but keep a longer stored one', () => {
+    const stored = { ...firstOpened, sessionTimeout: '90' };
+    const edited = { ...stored, description: 'Mine' };
+    expect(validateConfigurationChanges(edited, stored).sessionTimeout).toBeUndefined();
+    const longer = { ...stored, sessionTimeout: '61' };
+    expect(validateConfigurationChanges(longer, stored).sessionTimeout).toBe(
+      'Enter a whole number from 1 to 60.',
+    );
+  });
+
   it('should save a description after odd values were stored elsewhere', () => {
     const values = { ...odd, description: 'Mine' };
     const errors = validateConfigurationChanges(values, firstOpened, odd);
