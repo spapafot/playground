@@ -12,7 +12,7 @@ const REGION_LOCATIONS: Readonly<Record<string, RegionLocation>> = {
 
 /** What the console shows instead of a Region for a service that has one set of resources. */
 export const GLOBAL_REGION_LABEL = 'Global';
-const GLOBAL_SERVICE_IDS: ReadonlySet<string> = new Set(['iam']);
+const GLOBAL_SERVICE_IDS: ReadonlySet<string> = new Set(['iam', 'route53', 'cloudfront']);
 
 export function isGlobalService(serviceId: string | undefined): boolean {
   return serviceId !== undefined && GLOBAL_SERVICE_IDS.has(serviceId);
