@@ -34,6 +34,13 @@ describe('console theme', () => {
     expect(stylesheet).toMatch(new RegExp(`--color-text-badge-green-[a-z0-9]+:${NEUTRAL.white}`));
   });
 
+  it('should write blue badges in blue on light blue', () => {
+    const stylesheet = generateThemeStylesheet({ theme: consoleTheme });
+
+    expect(stylesheet).toMatch(new RegExp(`--color-background-badge-blue-[a-z0-9]+:${BLUE.b100}`));
+    expect(stylesheet).toMatch(new RegExp(`--color-text-badge-blue-[a-z0-9]+:${BLUE.b500}`));
+  });
+
   it('should only override custom properties that the installed Cloudscape defines', () => {
     // Arrange
     const overrides = readFileSync(join(import.meta.dirname, 'console-theme.css'), 'utf8');
