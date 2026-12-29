@@ -5,6 +5,7 @@ import {
   blankValues,
   copyOf,
   editorErrors,
+  logGroupNameOf,
   newRoleName,
   toSettings,
   valuesOf,
@@ -35,6 +36,15 @@ describe('editor values', () => {
     expect(copyOf(stateMachineDetail(longName)).name).toHaveLength(80);
     expect(newRoleName(longName, 'a1b2c3d4e')).toMatch(/^StepFunctions-a+-role-a1b2c3d4e$/);
     expect(newRoleName(longName, 'a1b2c3d4e')).toHaveLength(64);
+  });
+
+  it('should make names that IAM and CloudWatch take from a name that only the CLI gives', () => {
+    const name = 'orders(v1)+é';
+
+    expect(newRoleName(name, 'a1b2c3d4e')).toBe('StepFunctions-orders-v1-+--role-a1b2c3d4e');
+    expect(logGroupNameOf({ ...blankValues(), name })).toBe(
+      '/aws/vendedlogs/states/orders-v1----Logs',
+    );
   });
 
   it('should change the logging with the type only while it has the default', () => {

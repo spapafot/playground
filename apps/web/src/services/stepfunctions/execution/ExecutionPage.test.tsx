@@ -137,6 +137,31 @@ describe('ExecutionPage', () => {
     expect(within(await findStepRow('Send')).getByRole('radio')).toBeChecked();
   });
 
+  it('should name no failed state for an execution that was stopped', async () => {
+    mockExecution(
+      { status: 'ABORTED', error: 'Mine', cause: 'Enough', output: null },
+      executionEvents(
+        ['ParallelStateEntered', { name: 'Both' }],
+        ['ParallelStateStarted'],
+        ['TaskStateEntered', { name: 'Charge' }],
+        ['TaskScheduled'],
+        ['TaskStarted'],
+        ['TaskFailed', { error: 'Broken' }],
+        ['TaskStateAborted'],
+        ['ParallelStateFailed', { error: 'Broken' }],
+        ['ParallelStateExited', { name: 'Both' }],
+        ['WaitStateEntered', { name: 'Rest' }],
+        ['ExecutionAborted', { error: 'Mine' }],
+      ),
+    );
+
+    renderApp(PATH);
+
+    expect(await screen.findByText('Enough')).toBeInTheDocument();
+    expect(within(await findStepRow('Charge')).getByText('Failed')).toBeInTheDocument();
+    expect(screen.queryByText(/in step:/)).not.toBeInTheDocument();
+  });
+
   it('should say from how many events the states are read and load the rest', async () => {
     const user = userEvent.setup();
     mockExecution({}, [], {

@@ -29,7 +29,7 @@ import { ExecutionFailure } from './ExecutionFailure';
 import { ExecutionHistory } from './ExecutionHistory';
 import { ExecutionSummary } from './ExecutionSummary';
 import { exportExecution } from './export-execution';
-import type { StateRun } from './state-runs';
+import { isContainer, type StateRun } from './state-runs';
 import { toStepRow } from './step-rows';
 import { useExecutionHistory } from './use-execution-history';
 
@@ -91,10 +91,17 @@ function ExecutionActions({
   );
 }
 
-/** The state that an execution failed at: the innermost one, not the Parallel or Map around it. */
-function failedStep(runs: readonly StateRun[]): StateRun | undefined {
+/**
+ * The state that an execution failed at: the innermost one, not the Parallel or Map around it. An
+ * execution that was stopped or timed out has none, only failures that it had dealt with.
+ */
+function failedStep(
+  { status: executionStatus }: ExecutionDetail,
+  runs: readonly StateRun[],
+): StateRun | undefined {
+  if (executionStatus !== 'FAILED') return undefined;
   const failed = runs.filter(({ status }) => status === 'FAILED').reverse();
-  return failed.find(({ type }) => type !== 'Parallel' && type !== 'Map') ?? failed[0];
+  return failed.find((run) => !isContainer(run)) ?? failed[0];
 }
 
 interface LoadedExecutionProps {
@@ -115,7 +122,7 @@ function LoadedExecution({ stateMachineName, execution }: LoadedExecutionProps) 
   );
   const canRedrive = isRedrivable(execution) && execution.redriveStatus !== NOT_REDRIVABLE;
   const error = execution.error ?? FALLBACK_ERRORS[execution.status];
-  const step = hasMore ? undefined : failedStep(runs);
+  const step = hasMore ? undefined : failedStep(execution, runs);
   const closeDialog = () => setDialog(null);
 
   return (

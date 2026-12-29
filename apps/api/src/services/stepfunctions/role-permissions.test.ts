@@ -82,6 +82,33 @@ describe('rolePermissions', () => {
         'arn:aws:events:us-east-1:000000000000:event-bus/shop',
       ],
     ],
+    [
+      'sns:publish',
+      { TopicArn: 'news' },
+      'sns:Publish',
+      ['arn:aws:sns:us-east-1:000000000000:news'],
+    ],
+    [
+      'states:startExecution',
+      { StateMachineArn: 'child' },
+      'states:StartExecution',
+      [
+        'arn:aws:states:us-east-1:000000000000:stateMachine:child',
+        'arn:aws:states:us-east-1:000000000000:stateMachine:child:*',
+      ],
+    ],
+    [
+      'aws-sdk:s3:getObject',
+      { Bucket: 'photos', Key: 'a.png' },
+      's3:GetObject',
+      ['arn:aws:s3:::photos', 'arn:aws:s3:::photos/*'],
+    ],
+    [
+      'aws-sdk:secretsmanager:getSecretValue',
+      { SecretId: 'db/login' },
+      'secretsmanager:GetSecretValue',
+      ['arn:aws:secretsmanager:us-east-1:000000000000:secret:db/login-??????'],
+    ],
   ])('should limit %s to its resource', (call, Arguments, action, resources) => {
     expect(statementsOfTask({ Resource: `${OPTIMIZED}${call}`, Arguments })).toEqual([
       { Effect: 'Allow', Action: [action], Resource: resources },
@@ -126,6 +153,36 @@ describe('rolePermissions', () => {
     ['aws-sdk:lambda:invoke.waitForTaskToken', ['lambda:InvokeFunction']],
   ])('should name the IAM action of %s', (call, actions) => {
     expect(statementsOfTask({ Resource: `${OPTIMIZED}${call}` })[0]?.Action).toEqual(actions);
+  });
+
+  it('should let a copy in S3 read the source and write the target', () => {
+    const copy = (Arguments: Record<string, unknown>) =>
+      statementsOfTask({ Resource: `${OPTIMIZED}aws-sdk:s3:copyObject`, Arguments })[0]?.Resource;
+
+    expect(copy({ Bucket: 'new', CopySource: '/old/a.png', Key: 'a.png' })).toEqual([
+      'arn:aws:s3:::new',
+      'arn:aws:s3:::new/*',
+      'arn:aws:s3:::old',
+      'arn:aws:s3:::old/*',
+    ]);
+    expect(copy({ Bucket: 'new', 'CopySource.$': '$.source', Key: 'a.png' })).toEqual(['*']);
+  });
+
+  it('should keep a permission that it knows next to the same call in an unknown form', () => {
+    // Arrange
+    const task = (resource: string) => ({ Type: 'Task', Resource: `${OPTIMIZED}${resource}` });
+
+    // Act
+    const permissions = rolePermissions(
+      usage({ First: task('aws-sdk:ecs:runTask'), Second: task('ecs:runTask') }),
+    );
+
+    // Assert
+    expect(permissions.map(({ actions, isGenerated }) => [actions[0], isGenerated])).toEqual([
+      ['ecs:RunTask', true],
+      ['ecs:RunTask', false],
+    ]);
+    expect(toStatements(permissions)).toHaveLength(1);
   });
 
   it('should list a call that it knows no permissions of, without a statement for it', () => {

@@ -9,6 +9,7 @@ import {
   PutRolePolicyCommand,
   type Role,
 } from '@aws-sdk/client-iam';
+import { withReportedRollback } from './reported-rollback.js';
 
 const POLICY_VERSION = '2012-10-17';
 const HTTP_BAD_REQUEST = 400;
@@ -89,7 +90,10 @@ async function putPermissions(iam: IAMClient, input: CreateServiceRoleInput): Pr
   );
 }
 
-/** The console's "Create a new role": a role the service can assume, with the given permissions. */
+/**
+ * The console's "Create a new role": a role the service can assume, with the given permissions. When
+ * IAM refuses the permissions, the role goes again, so the same name works for the next try.
+ */
 export async function createServiceRole(
   iam: IAMClient,
   input: CreateServiceRoleInput,
@@ -104,15 +108,21 @@ export async function createServiceRole(
       },
     ],
   };
-  const response = await iam.send(
-    new CreateRoleCommand({
-      RoleName: input.roleName,
-      AssumeRolePolicyDocument: JSON.stringify(trustPolicy),
-      Description: input.description,
-    }),
-  );
-  await putPermissions(iam, input);
-  return { ...toServiceRole(response.Role), servicePrincipals: [input.servicePrincipal] };
+  return withReportedRollback('Delete it in IAM.', async (onFailure) => {
+    const response = await iam.send(
+      new CreateRoleCommand({
+        RoleName: input.roleName,
+        AssumeRolePolicyDocument: JSON.stringify(trustPolicy),
+        Description: input.description,
+      }),
+    );
+    onFailure(
+      () => iam.send(new DeleteRoleCommand({ RoleName: input.roleName })),
+      `The new role ${input.roleName} was kept.`,
+    );
+    await putPermissions(iam, input);
+    return { ...toServiceRole(response.Role), servicePrincipals: [input.servicePrincipal] };
+  });
 }
 
 /**

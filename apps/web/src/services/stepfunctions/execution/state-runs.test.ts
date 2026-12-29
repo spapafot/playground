@@ -218,15 +218,62 @@ describe('collectStateRuns', () => {
     expect(namesByEvent(redriven)[8]).toBe('Call');
   });
 
-  it('should merge a state that a retry inside a Parallel state enters again', () => {
+  it('should give each try of a Parallel state its own turns of the states in it', () => {
+    const failedTry: Written[] = [
+      'ParallelStateStarted',
+      'TaskStateEntered Call',
+      'WaitStateEntered Pause',
+      'TaskScheduled',
+      'TaskStarted',
+      ['TaskFailed', { error: 'Broken' }],
+      'TaskStateAborted',
+      'WaitStateAborted',
+    ];
     const events = eventsOf(
       'ExecutionStarted',
+      'ParallelStateEntered Both',
+      ...failedTry,
+      'ParallelStateStarted',
+      'TaskStateEntered Call',
+      'WaitStateEntered Pause',
+      'TaskScheduled',
+    );
+
+    expect(summary(events)).toEqual([
+      'Both IN_PROGRESS',
+      'Call FAILED',
+      'Pause CANCELED',
+      'Call IN_PROGRESS',
+      'Pause IN_PROGRESS',
+    ]);
+  });
+
+  it('should close the states in a Parallel state whose error was caught', () => {
+    const caught: Written[] = [
       'ParallelStateEntered Both',
       'ParallelStateStarted',
       'TaskStateEntered Call',
       'TaskScheduled',
       'TaskStarted',
-      'TaskFailed',
+      ['TaskFailed', { error: 'Broken' }],
+      'TaskStateAborted',
+      ['ParallelStateFailed', { error: 'Broken' }],
+      'ParallelStateExited Both',
+    ];
+
+    const stopped = collectStateRuns(
+      eventsOf('ExecutionStarted', ...caught, 'FailStateEntered Stop', [
+        'ExecutionFailed',
+        { error: 'Mine' },
+      ]),
+    );
+    const waiting = eventsOf('ExecutionStarted', ...caught, 'WaitStateEntered Rest');
+    const looping = eventsOf(
+      'ExecutionStarted',
+      ...caught,
+      'WaitStateEntered Rest',
+      'WaitStateExited Rest',
+      'ParallelStateEntered Both',
       'ParallelStateStarted',
       'TaskStateEntered Call',
       'TaskScheduled',
@@ -235,7 +282,77 @@ describe('collectStateRuns', () => {
       'TaskStateExited Call',
     );
 
-    expect(summary(events)).toEqual(['Both IN_PROGRESS', 'Call SUCCEEDED']);
+    expect(stopped.runs.map(({ name, status, error }) => [name, status, error])).toEqual([
+      ['Both', 'CAUGHT_ERROR', 'Broken'],
+      ['Call', 'FAILED', 'Broken'],
+      ['Stop', 'FAILED', 'Mine'],
+    ]);
+    expect(summary(waiting)).toEqual(['Both CAUGHT_ERROR', 'Call FAILED', 'Rest IN_PROGRESS']);
+    expect(summary(looping)).toEqual([
+      'Both CAUGHT_ERROR',
+      'Call FAILED',
+      'Rest SUCCEEDED',
+      'Both IN_PROGRESS',
+      'Call SUCCEEDED',
+    ]);
+  });
+
+  it('should give a redriven Map new turns of the states in it', () => {
+    const events = eventsOf(
+      'ExecutionStarted',
+      'MapStateEntered Each',
+      'MapStateStarted',
+      'TaskStateEntered Send',
+      'TaskScheduled',
+      'TaskStarted',
+      ['TaskFailed', { error: 'Broken' }],
+      'MapIterationFailed Each',
+      'TaskStateEntered Send',
+      'MapIterationFailed Each',
+      'TaskStateAborted',
+      'TaskStateAborted',
+      ['MapStateFailed', { error: 'Broken' }],
+      ['ExecutionFailed', { error: 'Broken' }],
+      'ExecutionRedriven',
+      'MapStateStarted',
+      'TaskStateEntered Send',
+      'TaskScheduled',
+    );
+
+    expect(summary(events)).toEqual([
+      'Each IN_PROGRESS',
+      'Send FAILED',
+      'Send CANCELED',
+      'Send IN_PROGRESS',
+    ]);
+  });
+
+  it('should take up a Parallel state that was stopped, but not the states in it', () => {
+    const { runs } = collectStateRuns(
+      eventsOf(
+        'ExecutionStarted',
+        'ParallelStateEntered Both',
+        'ParallelStateStarted',
+        'WaitStateEntered Pause',
+        'TaskStateEntered Call',
+        'ExecutionAborted',
+        'ExecutionRedriven',
+        'ParallelStateEntered Both',
+        'ParallelStateStarted',
+        'WaitStateEntered Pause',
+        'TaskStateEntered Call',
+      ),
+    );
+
+    expect(runs.map(({ id, name, status }) => [id, name, status])).toEqual([
+      [2, 'Both', 'IN_PROGRESS'],
+      [4, 'Pause', 'CANCELED'],
+      [5, 'Call', 'CANCELED'],
+      [10, 'Pause', 'IN_PROGRESS'],
+      [11, 'Call', 'IN_PROGRESS'],
+    ]);
+    // The stop ended it, not the redrive
+    expect(runs[1]?.exitedAt).toBe('2026-12-29T10:00:05.000Z');
   });
 
   it('should fail each iteration of a Map on its own', () => {

@@ -37,7 +37,7 @@ import {
   valuesOf,
 } from './editor-values';
 import { saveWithExecutionRole } from './save-state-machine';
-import { type EditorView, StateMachineEditor } from './StateMachineEditor';
+import { StateMachineEditor } from './StateMachineEditor';
 import { useEditorChecks } from './use-editor-checks';
 
 const FLASH_ID = 'edit-state-machine';
@@ -68,7 +68,7 @@ function useSaveStateMachine(name: string) {
       saveWithExecutionRole(save.values, save.roleName, (roleArn) =>
         stepFunctionsApi.updateStateMachine(name, toUpdate(save, roleArn)),
       ),
-    // Also after a refused save, whose form then takes over the new state
+    // The form then takes over the new state, also after a refused save
     onSettled: () =>
       refresh([
         stepFunctionsKeys.machine(name),
@@ -78,14 +78,8 @@ function useSaveStateMachine(name: string) {
   });
 }
 
-interface EditStateMachineFormProps {
-  stateMachine: StateMachineDetail;
-  initialView: EditorView;
-  /** The form is opened anew with what was stored. */
-  onSaved: (view: EditorView) => void;
-}
-
-function EditStateMachineForm({ stateMachine, initialView, onSaved }: EditStateMachineFormProps) {
+/** The form stays open after a save, as in the console, so typing can go on meanwhile. */
+function EditStateMachineForm({ stateMachine }: { stateMachine: StateMachineDetail }) {
   const { name } = stateMachine;
   const followLink = useFollowLink();
   const { reportFailure, reportSuccess } = useFormFlash(FLASH_ID);
@@ -95,11 +89,11 @@ function EditStateMachineForm({ stateMachine, initialView, onSaved }: EditStateM
   });
   const { values, opened, state } = form;
   const saving = useSaveStateMachine(name);
-  const [roleSuffix] = useState(newRoleSuffix);
+  const [roleSuffix, setRoleSuffix] = useState(newRoleSuffix);
   const [isStarting, setIsStarting] = useState(false);
   const roleName = newRoleName(name, roleSuffix);
   const hasChanges = Object.keys(changedFields(opened, values)).length > 0;
-  const { view, setView, check, errors, submit } = useEditorChecks(values, opened, initialView);
+  const { view, setView, check, errors, submit, restart } = useEditorChecks(values, opened);
 
   function save(): void {
     if (!submit()) return;
@@ -108,7 +102,9 @@ function EditStateMachineForm({ stateMachine, initialView, onSaved }: EditStateM
       {
         onSuccess: () => {
           reportSuccess(`State machine ${name} was saved.`);
-          onSaved(view);
+          form.continueAfterSave(values);
+          setRoleSuffix(newRoleSuffix());
+          restart();
         },
         onError: (error) => {
           if (!form.reloadAfter(error)) reportFailure(error, 'Failed to save the state machine');
@@ -173,23 +169,12 @@ export function EditStateMachinePage() {
   const { stateMachineName = '' } = useParams();
   const query = useStateMachine(stateMachineName);
   const stateMachine = freshData(query);
-  const [savedCount, setSavedCount] = useState(0);
-  const [view, setView] = useState<EditorView>('code');
 
   if (isNotFound(query.error)) return <StateMachineNotFound name={stateMachineName} />;
   if (stateMachine) {
     return (
-      <OpenedForm key={savedCount} openedWith={stateMachine}>
-        {(opened) => (
-          <EditStateMachineForm
-            stateMachine={opened}
-            initialView={view}
-            onSaved={(currentView) => {
-              setView(currentView);
-              setSavedCount((count) => count + 1);
-            }}
-          />
-        )}
+      <OpenedForm openedWith={stateMachine}>
+        {(opened) => <EditStateMachineForm stateMachine={opened} />}
       </OpenedForm>
     );
   }

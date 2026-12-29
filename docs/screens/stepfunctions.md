@@ -69,9 +69,12 @@ One page with a header bar: the name, for an existing state machine with a badge
 - **"Details":** "State machine name" ("State machine name cannot be changed after creation.", "Must be 1-80 characters. Can use alphanumeric characters, dashes, and underscores.") and "Type" (Info) with the tiles "Standard" and "Express". Both are disabled for an existing state machine.
 - **"Permissions"** (Info): "Execution role", a select with "Create new role", the roles that Step Functions can assume, and "Enter a role ARN"; refresh and "View in IAM". An existing state machine opens with "Enter a role ARN" and the field "Role ARN" ("Must be a valid role ARN").
   - A new role: "An execution role will be created.", its name `StepFunctions-<state machine>-role-<9 characters>`, and "Review auto-generated permissions" with the table "Role permissions": "Service", "Action(s)", "Resources" (Playground's own), "Status". The console's "Documentation links" are left out.
-  - The console says "with full permissions". Playground's role gets only the calls and the resources of the definition.
+  - The console says "with full permissions". Playground's role gets only the calls of the definition, for the resources that it names: functions, queues, topics, tables, event buses, state machines, buckets and secrets. It gets every resource (`*`) for a name that is only known at run time, for other services, and for what a distributed Map reads and writes. For a key named by its alias it gets every key of the account, because IAM takes no alias.
+  - When IAM refuses the permissions, the new role is deleted again.
 - **"Logging"** (Info): "Log level" ("Indicates which execution history events to log") with "OFF", "ALL", "ERROR", "FATAL". While it is on (guide): "CloudWatch log group", with `/aws/vendedlogs/states/<name>-Logs` at first, and "Include execution data". A new Express state machine starts with "ALL" and the execution data, as in the console.
 - **"Additional configuration":** "Enable X-Ray tracing", "Publish version on creation", "Encrypt with customer managed key" (each with Info) and "Tags". An existing state machine has only tracing and encryption here. The console's sentences about charges are left out.
+- **A taken name** is refused when the state machine is created. See "Emulator behaviour".
+- **After a save** the page stays open. What the user typed while the save ran is a new change.
 - **Copy to new:** the name with "-copy", and the definition, the type, the role, the logging, the tracing and the key of the other state machine. The tags are not copied.
 
 ## State machine page
@@ -103,7 +106,7 @@ For an Express state machine (built without a capture) the dialog waits for the 
   - "Details": "Execution status", "Execution type", "Execution ARN", "IAM role ARN", "State transitions" (Info; the start, the end and each state that was entered); "Start time", "End time", "Duration", "Alias", "Version", and for a redriven execution "Redrive count" (guide) and "Last redrive" (convention).
   - "Execution input and output": "State input" and "State output", each with "Formatted" and copy.
   - "Definition": the one that the execution runs, which an edit of the state machine does not change.
-- **Failure:** "**`<error>`** in step: `<step>`. View step details", "Cause", "Redrive from failure", "Start new execution". "Diagnose with AWS assistant" is left out.
+- **Failure:** "**`<error>`** in step: `<step>`. View step details", "Cause", "Redrive from failure", "Start new execution". "Diagnose with AWS assistant" is left out. The step is the innermost one that failed. An execution that was stopped or that timed out has none.
 - **"Table view":** the console's "Graph view" is left out. "Filter by properties or search by keyword", one row for each time a state was entered, with "Name", "Type", "Status" ("In progress", "Succeeded", "Caught error", "Failed", "Canceled"), "Resource" (link), "Duration", "Timeline", "Started After".
 - **Step details** next to it: "Choose a step to view its details.", then the name of the step and "Input/Output", "Variables", "Details", "Definition", "Events". "Test state" is left out.
 - **"Events (n)":** a filter, "ID", "Type", "Step", "Resource", "Started After", "Timestamp". An arrow opens the details of an event as JSON, in a row of its own under the event. The console's "State view" shows the table of the states once more and is left out.
@@ -113,6 +116,8 @@ For an Express state machine (built without a capture) the dialog waits for the 
 ### Which event belongs to which state
 
 `apps/web/src/services/stepfunctions/execution/state-runs.ts` puts the table of the states together. Only the events that enter and exit a state name it. The others go to the state that waits for such an event, and to the one that waits longest when several do. This is exact as long as the emulator writes the events of simultaneous states in the same order. When two tasks of a Parallel state change places, their calls can be shown at each other's state.
+
+A Parallel or Map state that is tried again, whose error is caught or that is redriven leaves the states in it behind without an exit. They read "Failed" or "Canceled", and the next try has rows of its own. A state outside of them keeps its row when a redrive takes it up again.
 
 ## Left out
 
@@ -128,17 +133,18 @@ For an Express state machine (built without a capture) the dialog waits for the 
 - **Encryption:** the role has to be allowed to use the key. An update of the encryption needs the definition with it; the API adds it. Other updates keep the encryption.
 - **Validation** finds missing targets and wrong fields. It does not find an integration or a resource that does not exist. A place is a JSON pointer, or a line and a column for a text that is no JSON.
 - **The definition** is kept exactly as it was sent.
+- **Taken names:** a create with the name, the definition and the configuration of an existing state machine answers that one, without the new role and tags. A start with the name and the input of an execution that runs answers that one. The API looks first and refuses both.
 - **Variables** that a state sets with `Assign` are lost after a Wait state. A JSONata output is empty then, and JSONPath fails with `States.Runtime`.
 - **Task tokens** work at the top level and in a Parallel state. Inside a Map the task fails at once with `States.Runtime`.
 - **AWS SDK integrations** work for Amazon S3, Systems Manager, SQS, SNS, DynamoDB, Step Functions, EventBridge, Secrets Manager, CloudWatch Logs, EC2, IAM, ECS and STS. `lambda:listFunctions` and every call to AWS KMS and API Gateway fail with `States.Runtime`.
 - **Event chain:** `previousEventId` is the ID of the event before, also between the branches of a Parallel state and the iterations of a Map. Only the first event after a redrive points at the state that it takes up.
-- **Parallel states:** the events of all branches come in rounds: first every branch enters its state, then every task is scheduled, then started, and so on. A retry inside a Parallel state enters the state again without an exit. A state that is canceled with the others gets an event such as `WaitStateAborted`, without its name.
-- **Stopped executions** end with `ExecutionAborted`, without an event for the state that ran.
+- **Parallel states:** the events of all branches come in rounds: first every branch enters its state, then every task is scheduled, then started, and so on. A retry of the Parallel state writes `ParallelStateStarted` again, without a failure before it, and enters the states in it again without an exit. A state that is canceled with the others gets an event such as `WaitStateAborted`, without its name.
+- **Stopped executions** end with `ExecutionAborted`, without an event for the state that ran. The stop of an execution that has ended is accepted and changes nothing, so the API refuses it.
 - **Timed out executions** have no error in their details. Only the event `ExecutionTimedOut` has `States.Timeout`.
 - **Delete** while an execution runs: the state machine stays in the list as "Deleting" until the last execution has ended. Until then it cannot be started or changed, and its name is taken. After that the executions are gone too.
 - **Versions:** publishing without a change answers with the version that is there already. The version that an alias uses cannot be deleted. The list of versions has no descriptions, so the API reads each version for them.
 - **Aliases:** a name of digits only is refused, and the percentages have to add up to 100.
 - **Express:** listing executions is refused. A synchronous execution works for a version too. Validation refuses `.waitForTaskToken`.
-- **Redrive** works for executions that failed, timed out or were stopped. Steps that succeeded do not run again.
+- **Redrive** works for executions that failed, timed out or were stopped. Steps that succeeded before do not run again. A Parallel or Map state that did not succeed starts again with all its branches or items.
 - **Metrics** are written to `AWS/States` for each state machine.
 - **Input** has a limit of 262,144 bytes.

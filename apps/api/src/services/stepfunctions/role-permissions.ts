@@ -31,6 +31,8 @@ type Arguments = Record<string, unknown>;
 
 const OPTIMIZED_PREFIX = 'arn:aws:states:::';
 const SDK_PREFIX = `${OPTIMIZED_PREFIX}aws-sdk:`;
+/** The random end that Secrets Manager gives the ARN of each secret. */
+const SECRET_ARN_SUFFIX_PATTERN = /-[A-Za-z0-9]{6}$/;
 const LAMBDA_FUNCTION_PATTERN = /^arn:[^:]+:lambda:[^:]+:[^:]+:function:[^:]+/;
 const ANY_RESOURCE = '*';
 
@@ -106,6 +108,7 @@ const SERVICE_NAMES: Record<string, string> = {
   lambda: 'AWS Lambda',
   logs: 'Amazon CloudWatch Logs',
   s3: 'Amazon S3',
+  secretsmanager: 'AWS Secrets Manager',
   sns: 'Amazon SNS',
   sqs: 'Amazon SQS',
   states: 'AWS Step Functions',
@@ -174,10 +177,30 @@ function busResources(entries: unknown, { region, accountId }: Account): string[
   return [...new Set(buses)];
 }
 
+/** The buckets of a call and their objects. "CopySource" is "<bucket>/<key>". */
+function bucketResources({ Bucket: bucket, CopySource: source, ...rest }: Arguments): string[] {
+  if ('CopySource.$' in rest) return [ANY_RESOURCE];
+  const names = [
+    fixedText(bucket),
+    ...(source === undefined ? [] : [fixedText(source)?.replace(/^\//, '').split('/')[0] ?? null]),
+  ];
+  // An ARN here is that of an access point, whose objects have ARNs of another form
+  if (names.some((name) => !name || name.startsWith('arn:'))) return [ANY_RESOURCE];
+  return [...new Set(names)].flatMap((name) => [`arn:aws:s3:::${name}`, `arn:aws:s3:::${name}/*`]);
+}
+
+function secretResources(value: unknown, { region, accountId }: Account): string[] {
+  const arn = arnOf(value, `arn:aws:secretsmanager:${region}:${accountId}:secret:`);
+  if (arn === ANY_RESOURCE) return [arn];
+  // A name can end like the random part, so it gets both forms
+  const withSuffix = `${arn}-??????`;
+  return SECRET_ARN_SUFFIX_PATTERN.test(arn) ? [arn, withSuffix] : [withSuffix];
+}
+
 /** The state machine of an ARN with or without a version or alias, and those of it. */
-function stateMachineResources(value: unknown): string[] {
-  const text = fixedText(value);
-  if (text === null) return [ANY_RESOURCE];
+function stateMachineResources(value: unknown, { region, accountId }: Account): string[] {
+  const text = arnOf(value, `arn:aws:states:${region}:${accountId}:stateMachine:`);
+  if (text === ANY_RESOURCE) return [text];
   const arn = text.split(':').slice(0, 7).join(':');
   return [arn, `${arn}:*`];
 }
@@ -193,7 +216,10 @@ function nestedExecutionPermissions(
   waitsForResult: boolean,
   { region, accountId }: Account,
 ): RolePermission[] {
-  const stateMachineArns = stateMachineResources(taskArguments.StateMachineArn);
+  const stateMachineArns = stateMachineResources(taskArguments.StateMachineArn, {
+    region,
+    accountId,
+  });
   const start = generated(['states:StartExecution'], stateMachineArns);
   if (!waitsForResult) return [start];
   return [
@@ -217,13 +243,17 @@ function resourcesOf(service: string, taskArguments: Arguments, account: Account
     case 'sqs':
       return queueResources(taskArguments.QueueUrl, account);
     case 'sns':
-      return [arnOf(taskArguments.TopicArn, '')];
+      return [arnOf(taskArguments.TopicArn, `arn:aws:sns:${account.region}:${account.accountId}:`)];
     case 'dynamodb':
       return tableResources(taskArguments.TableName, account);
     case 'events':
       return busResources(taskArguments.Entries, account);
     case 'states':
-      return stateMachineResources(taskArguments.StateMachineArn);
+      return stateMachineResources(taskArguments.StateMachineArn, account);
+    case 's3':
+      return bucketResources(taskArguments);
+    case 'secretsmanager':
+      return secretResources(taskArguments.SecretId, account);
     default:
       return [ANY_RESOURCE];
   }
@@ -282,9 +312,15 @@ function taskPermissions(state: JsonObject, account: Account): RolePermission[] 
 }
 
 /** A task with its own role makes its call with that role, which this one only takes on. */
-function credentialsPermission({ Credentials: credentials }: JsonObject): RolePermission | null {
+function credentialsPermission(
+  { Credentials: credentials }: JsonObject,
+  { accountId }: Account,
+): RolePermission | null {
   if (!isObject(credentials)) return null;
-  return generated(['sts:AssumeRole'], [arnOf(credentials.RoleArn, '')]);
+  return generated(
+    ['sts:AssumeRole'],
+    [arnOf(credentials.RoleArn, `arn:aws:iam::${accountId}:role/`)],
+  );
 }
 
 function isDistributedMap(state: JsonObject): boolean {
@@ -353,11 +389,14 @@ function kmsResource(kmsKeyId: string, { region, accountId }: Account): string {
   return `arn:aws:kms:${region}:${accountId}:key/${key}`;
 }
 
-/** One entry per set of actions, with the resources of every call that needs them. */
+/**
+ * One entry per set of actions, with the resources of every call that needs them. The same action can
+ * be generated for one call and not for another, and each keeps its own entry.
+ */
 function mergePermissions(permissions: readonly RolePermission[]): RolePermission[] {
   const merged = new Map<string, RolePermission>();
   for (const permission of permissions) {
-    const key = permission.actions.join();
+    const key = [permission.isGenerated, ...permission.actions].join();
     const resources = [...(merged.get(key)?.resources ?? []), ...permission.resources];
     merged.set(key, {
       ...permission,
@@ -372,7 +411,7 @@ export function rolePermissions(usage: RoleUsage): RolePermission[] {
   const calls = statesOf(parseDefinition(usage.definition)).flatMap((state) => {
     if (isDistributedMap(state)) return distributedMapPermissions(state, usage);
     if (state.Type !== 'Task') return [];
-    return credentialsPermission(state) ?? taskPermissions(state, usage);
+    return credentialsPermission(state, usage) ?? taskPermissions(state, usage);
   });
   return mergePermissions([
     ...calls,

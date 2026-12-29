@@ -13,6 +13,9 @@ const ROLE_SUFFIX_LENGTH = 9;
 const NAME_PATTERN = /^[\w-]{1,80}$/;
 const ROLE_ARN_PATTERN = /^arn:[^:]+:iam::\d{12}:role\/\S+$/;
 const LOG_GROUP_NAME_PATTERN = /^[\w.\-/#]{1,512}$/;
+/** State machines of the CLI can have names with characters that IAM or CloudWatch refuse. */
+const NOT_IN_ROLE_NAMES = /[^\w+=,.@-]/g;
+const NOT_IN_LOG_GROUP_NAMES = /[^\w.\-/#]/g;
 const COPY_SUFFIX = '-copy';
 
 export const NAME_RULE =
@@ -117,11 +120,12 @@ export function newRoleSuffix(): string {
 export function newRoleName(stateMachineName: string, suffix: string): string {
   const [start, end] = ['StepFunctions-', `-role-${suffix}`];
   const maxLength = MAX_ROLE_NAME_LENGTH - start.length - end.length;
-  return `${start}${stateMachineName.slice(0, maxLength)}${end}`;
+  const name = stateMachineName.replace(NOT_IN_ROLE_NAMES, '-').slice(0, maxLength);
+  return `${start}${name}${end}`;
 }
 
 function defaultLogGroupName(stateMachineName: string): string {
-  return `/aws/vendedlogs/states/${stateMachineName}-Logs`;
+  return `/aws/vendedlogs/states/${stateMachineName.replace(NOT_IN_LOG_GROUP_NAMES, '-')}-Logs`;
 }
 
 /** The log group that the form shows and a save uses. */

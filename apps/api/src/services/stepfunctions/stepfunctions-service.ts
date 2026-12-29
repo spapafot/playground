@@ -22,6 +22,7 @@ import { saveTags, type TagMap, type TagsChange } from '../shared/save-tags.js';
 import { withReportedRollback } from '../shared/reported-rollback.js';
 import { deleteLogGroup, ensureLogGroup, logGroupNameOf } from './log-groups.js';
 import {
+  conflictError,
   readEach,
   stateMachineArn,
   type StepFunctionsContext,
@@ -240,11 +241,33 @@ async function withLogGroup<Result>(
   });
 }
 
+/**
+ * With the name, the definition and the configuration of an existing state machine, Step Functions
+ * answers that one and drops the role and the tags. The user would take it for the new one.
+ */
+async function assertNameIsFree(context: StepFunctionsContext, name: string): Promise<void> {
+  const arn = await stateMachineArn(context, name);
+  const existing = await unlessGone(() =>
+    context
+      .sfn()
+      .send(
+        new DescribeStateMachineCommand({ stateMachineArn: arn, includedData: 'METADATA_ONLY' }),
+      ),
+  );
+  // For one that is being deleted, Step Functions has an error of its own
+  if (existing === null || existing.status === 'DELETING') return;
+  throw conflictError(
+    'StateMachineAlreadyExists',
+    `A state machine with the name ${name} already exists.`,
+  );
+}
+
 export async function createStateMachine(
   context: StepFunctionsContext,
   input: CreateStateMachineInput,
 ): Promise<{ name: string; arn: string }> {
   const { name, type, definition, roleArn, logging, isTracingEnabled, kmsKeyId } = input;
+  await assertNameIsFree(context, name);
   const loggingConfiguration = await toLoggingConfiguration(context, logging);
   const { stateMachineArn: arn } = await withLogGroup(context, logging, () =>
     context.sfn().send(

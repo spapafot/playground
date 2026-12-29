@@ -1,12 +1,22 @@
 import {
+  DescribeExecutionCommand,
   DescribeStateMachineCommand,
   GetExecutionHistoryCommand,
   ListExecutionsCommand,
   ListStateMachinesCommand,
+  StartExecutionCommand,
+  StopExecutionCommand,
 } from '@aws-sdk/client-sfn';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { countExecutions, listExecutionEvents, listExecutions } from './executions-service.js';
 import {
+  countExecutions,
+  listExecutionEvents,
+  listExecutions,
+  startExecution,
+  stopExecution,
+} from './executions-service.js';
+import {
+  awsError,
   createTestContext,
   TEST_ACCOUNT_ID,
   TEST_MACHINE_ARN,
@@ -132,5 +142,65 @@ describe('listExecutionEvents', () => {
         details: {},
       },
     ]);
+  });
+});
+
+describe('startExecution', () => {
+  it('should refuse the name of an execution that runs, which Step Functions answers', async () => {
+    // Arrange
+    test.mocks.sfn.on(DescribeExecutionCommand).resolves({ $metadata: {}, status: 'RUNNING' });
+
+    // Act
+    const starting = startExecution(test.context, 'orders', { name: 'first', input: '{}' });
+
+    // Assert
+    await expect(starting).rejects.toMatchObject({
+      name: 'ExecutionAlreadyExists',
+      $metadata: { httpStatusCode: 409 },
+    });
+    expect(test.mocks.sfn.commandCalls(StartExecutionCommand)).toHaveLength(0);
+  });
+
+  it('should start an execution with a free name', async () => {
+    // Arrange
+    test.mocks.sfn.on(DescribeExecutionCommand).rejects(awsError('ExecutionDoesNotExist'));
+    test.mocks.sfn.on(StartExecutionCommand).resolves({ executionArn: EXECUTION_ARN });
+
+    // Act
+    const started = await startExecution(test.context, 'orders', { name: 'first', input: '{}' });
+
+    // Assert
+    expect(started).toEqual({ name: 'first', arn: EXECUTION_ARN });
+  });
+});
+
+describe('stopExecution', () => {
+  it('should say when the execution had ended before', async () => {
+    // Arrange
+    test.mocks.sfn.on(DescribeExecutionCommand).resolves({ $metadata: {}, status: 'FAILED' });
+
+    // Act and Assert
+    await expect(stopExecution(test.context, 'orders', 'first', {})).rejects.toMatchObject({
+      name: 'ExecutionNotRunning',
+      message: 'The execution first ended before it was stopped, with the status FAILED.',
+      $metadata: { httpStatusCode: 409 },
+    });
+    expect(test.mocks.sfn.commandCalls(StopExecutionCommand)).toHaveLength(0);
+  });
+
+  it('should stop an execution that runs', async () => {
+    // Arrange
+    test.mocks.sfn.on(DescribeExecutionCommand).resolves({ $metadata: {}, status: 'RUNNING' });
+    test.mocks.sfn.on(StopExecutionCommand).resolves({});
+
+    // Act
+    await stopExecution(test.context, 'orders', 'first', { error: 'Mine', cause: '' });
+
+    // Assert
+    expect(test.mocks.sfn.commandCalls(StopExecutionCommand)[0]?.args[0].input).toEqual({
+      executionArn: EXECUTION_ARN,
+      error: 'Mine',
+      cause: undefined,
+    });
   });
 });

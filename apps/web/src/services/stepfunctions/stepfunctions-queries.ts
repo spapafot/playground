@@ -172,6 +172,7 @@ export function useExecutions(
   name: string,
   filter: ExecutionsFilter,
 ): UseInfiniteQueryResult<Pages<ExecutionPage>, ApiError> {
+  const queryClient = useQueryClient();
   return useInfiniteQuery<
     ExecutionPage,
     ApiError,
@@ -180,11 +181,22 @@ export function useExecutions(
     string | undefined
   >({
     queryKey: [...stepFunctionsKeys.executions(name), filter],
-    queryFn: ({ pageParam }) => stepFunctionsApi.listExecutions(name, filter, pageParam),
+    queryFn: async ({ pageParam }) => {
+      try {
+        return await stepFunctionsApi.listExecutions(name, filter, pageParam);
+      } catch (error) {
+        // The state machine was deleted meanwhile, which its page has to say
+        if (isNotFound(error)) {
+          void queryClient.invalidateQueries({ queryKey: stepFunctionsKeys.detail(name) });
+        }
+        throw error;
+      }
+    },
     initialPageParam: undefined,
     getNextPageParam: ({ nextToken }) => nextToken ?? undefined,
     refetchInterval: ({ state }) => {
       const pages = state.data?.pages ?? [];
+      if (isNotFound(state.error)) return false;
       return pages.some(({ executions }) => executions.some(isRunning))
         ? POLL_INTERVAL_MS * pages.length
         : false;

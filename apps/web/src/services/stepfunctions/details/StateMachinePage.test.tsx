@@ -260,6 +260,27 @@ describe('StateMachinePage', () => {
     );
   });
 
+  it('should say so when the executions show that the state machine was deleted', async () => {
+    const user = userEvent.setup();
+    let isDeleted = false;
+    const gone = { status: 404, body: errorBody('StateMachineDoesNotExist', 'No such machine') };
+    mockMachine({
+      [`GET ${MACHINE}`]: () =>
+        isDeleted ? gone : { body: { stateMachine: stateMachineDetail('orders') } },
+      [`GET ${MACHINE}/executions`]: () =>
+        isDeleted
+          ? gone
+          : { body: { executions: [executionSummary('orders', 'order-17')], nextToken: null } },
+    });
+    renderApp(PATH);
+    await screen.findByRole('link', { name: 'order-17' });
+    isDeleted = true;
+
+    await user.click(screen.getByRole('button', { name: 'Refresh executions' }));
+
+    expect(await screen.findByText('State machine not found')).toBeInTheDocument();
+  });
+
   it('should say that the state machine does not exist', async () => {
     mockMachine({
       [`GET ${MACHINE}`]: {

@@ -28,7 +28,7 @@ type Progress = 'entered' | 'called' | 'started' | 'failed' | 'succeeded' | 'abo
 
 interface OpenRun extends StateRun {
   progress: Progress;
-  /** An iteration of a Map ended after this run, so nothing can take it up again. */
+  /** The Map or Parallel state around this run went on without it, so nothing takes it up again. */
   isClosed: boolean;
 }
 
@@ -80,6 +80,11 @@ function isOpen({ progress, isClosed }: OpenRun): boolean {
   return !isClosed && progress !== 'exited' && progress !== 'aborted';
 }
 
+/** The state holds other states, which have rows of their own. */
+export function isContainer({ type }: StateRun): boolean {
+  return type === 'Map' || type === 'Parallel';
+}
+
 function lastEventId({ events, id }: OpenRun): number {
   return events.at(-1)?.id ?? id;
 }
@@ -104,11 +109,16 @@ function fail(run: OpenRun, details: Record<string, unknown>): void {
  * writes the ID of the event before, also between the branches of a Parallel state. So an event
  * goes to the state that waits for such an event, and the one that waits longest when there are
  * several. The emulator writes the events of simultaneous states in the same order.
+ *
+ * A retry, a catch and a redrive of a Map or Parallel state leave the states in it behind without
+ * an exit. Only a redrive outside of them takes a state up again.
  */
 class RunCollector {
   readonly runs: OpenRun[] = [];
   readonly runByEventId = new Map<number, OpenRun>();
   private readonly events: readonly ExecutionEvent[];
+  /** The last redrive so far, and when the execution had ended before it. */
+  private redrive: { id: number; endedAt: string | null } = { id: 0, endedAt: null };
 
   constructor(events: readonly ExecutionEvent[]) {
     this.events = events;
@@ -122,6 +132,10 @@ class RunCollector {
 
   private follow(event: ExecutionEvent, index: number): OpenRun | undefined {
     const { type, details } = event;
+    if (type === 'ExecutionRedriven') {
+      this.redrive = { id: event.id, endedAt: this.events[index - 1]?.timestamp ?? null };
+      return undefined;
+    }
     const enteredType = ENTERED_PATTERN.exec(type)?.[1];
     if (enteredType) return this.enter(event, enteredType);
     if (EXITED_PATTERN.test(type)) return this.exit(event);
@@ -156,11 +170,13 @@ class RunCollector {
 
   private enter({ id, timestamp, details }: ExecutionEvent, type: string): OpenRun {
     const name = textOf(details, 'name') ?? '';
-    // A retry inside a Parallel state and a redrive enter a state again that never left
-    const unfinished = this.openByName(name) ?? this.canceledByStop(name);
-    if (unfinished) {
-      tryAgain(unfinished, 'entered');
-      return unfinished;
+    const redriven = findLast(
+      this.runs,
+      (run) => run.name === name && !run.isClosed && this.isLeftByRedrive(run),
+    );
+    if (redriven) {
+      tryAgain(redriven, 'entered');
+      return redriven;
     }
     const run: OpenRun = {
       id,
@@ -183,19 +199,29 @@ class RunCollector {
     return run;
   }
 
-  /** Only a redrive enters an aborted state again. */
-  private canceledByStop(name: string): OpenRun | undefined {
-    if (!this.events.some(({ type }) => type === 'ExecutionRedriven')) return undefined;
-    return findLast(
-      this.runs,
-      (run) => run.name === name && run.progress === 'aborted' && !run.isClosed,
-    );
+  /** The execution ended while the state was open, and the redrive has not reached it yet. */
+  private isLeftByRedrive(run: OpenRun): boolean {
+    return run.progress !== 'exited' && lastEventId(run) < this.redrive.id;
+  }
+
+  /** The states in a Map or Parallel state that starts again or that left with a caught error. */
+  private closeInside(container: OpenRun): void {
+    for (const run of this.runs) {
+      if (run.id <= container.id || run.isClosed) continue;
+      const hasStopped = run.progress === 'failed' || run.progress === 'aborted';
+      if (!hasStopped && !this.isLeftByRedrive(run)) continue;
+      run.isClosed = true;
+      if (hasStopped) continue;
+      run.progress = 'aborted';
+      run.exitedAt = this.redrive.endedAt;
+    }
   }
 
   private exit({ timestamp, details }: ExecutionEvent): OpenRun | undefined {
     const run = this.openByName(textOf(details, 'name'));
     if (!run) return undefined;
     run.status = run.progress === 'failed' ? 'CAUGHT_ERROR' : 'SUCCEEDED';
+    if (run.status === 'CAUGHT_ERROR' && isContainer(run)) this.closeInside(run);
     run.progress = 'exited';
     run.exitedAt = timestamp;
     run.output = textOf(details, 'output');
@@ -243,7 +269,9 @@ class RunCollector {
     const open = this.openRuns(type);
     if (step === 'Started') {
       const run = open.find(({ progress }) => progress === 'entered') ?? open.at(-1);
-      if (run) tryAgain(run, 'started');
+      if (!run) return undefined;
+      this.closeInside(run);
+      tryAgain(run, 'started');
       return run;
     }
     const run = this.nextExit(index, open) ?? open.at(-1);
@@ -295,19 +323,21 @@ function settle(runs: readonly OpenRun[], end: ExecutionEvent | undefined): void
     ({ progress, isClosed }) => progress === 'failed' && !isClosed,
   );
   if (isFailed && !hasKnownFailure) {
-    const failing = findLast(unfinished, ({ progress }) => progress !== 'aborted');
+    const failing = findLast(
+      unfinished,
+      ({ progress, isClosed }) => progress !== 'aborted' && !isClosed,
+    );
     if (failing) fail(failing, end.details);
   }
   for (const run of unfinished) {
-    const isContainer = run.type === 'Map' || run.type === 'Parallel';
     if (run.progress === 'aborted') run.status = 'CANCELED';
     else if (run.progress === 'failed' && (hasEnded || run.isClosed)) run.status = 'FAILED';
     else if (!hasEnded) run.status = 'IN_PROGRESS';
     else if (end.type === 'ExecutionSucceeded') run.status = 'SUCCEEDED';
-    else run.status = isFailed && isContainer ? 'FAILED' : 'CANCELED';
+    else run.status = isFailed && isContainer(run) ? 'FAILED' : 'CANCELED';
     if (run.status !== 'IN_PROGRESS') {
       const hasOwnEnd = run.progress === 'failed' || run.progress === 'aborted';
-      run.exitedAt = hasOwnEnd || !end ? lastTimeOf(run) : end.timestamp;
+      run.exitedAt ??= hasOwnEnd || !end ? lastTimeOf(run) : end.timestamp;
     }
   }
 }

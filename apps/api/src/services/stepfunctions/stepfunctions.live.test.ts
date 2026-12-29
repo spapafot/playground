@@ -14,6 +14,7 @@ const PREFIX = 'f3-sfn-live';
 const LIVE_TEST_TIMEOUT_MS = 60_000;
 const POLL_INTERVAL_MS = 300;
 const POLL_ATTEMPTS = 60;
+const TOO_MANY_TOPICS = 200;
 const NO_LOGGING = { level: 'OFF', includesExecutionData: false, logGroupName: null };
 /** Indented by three blanks and with a line at the end, to see that the text stays as it is. */
 const PASS_DEFINITION = `${JSON.stringify(
@@ -185,6 +186,89 @@ describeLive('Step Functions against the emulator', () => {
     LIVE_TEST_TIMEOUT_MS,
   );
 
+  it('should create nothing under a taken name, and keep no role that IAM refuses', async () => {
+    // Arrange
+    const name = uniqueName(PREFIX);
+    const roleArn = await createRole(name);
+    await createStateMachine(name, roleArn);
+    const refusedRole = `${name}-refused`;
+    // The permissions of so many topics are longer than an inline policy can be
+    const states = Array.from({ length: TOO_MANY_TOPICS }, (_, index) => [
+      `Send${index}`,
+      {
+        Type: 'Task',
+        Resource: 'arn:aws:states:::sns:publish',
+        Parameters: { TopicArn: `topic-with-a-rather-long-name-${index}`, Message: 'x' },
+        End: true,
+      },
+    ]);
+    const definition = JSON.stringify({ StartAt: 'Send0', States: Object.fromEntries(states) });
+    const createWith = (settings: Record<string, unknown>) =>
+      send('POST', api('/service-roles'), {
+        roleName: refusedRole,
+        stateMachineName: name,
+        ...settings,
+      });
+
+    // Act
+    const again = await send('POST', api('/state-machines'), {
+      name,
+      type: 'STANDARD',
+      definition: PASS_DEFINITION,
+      roleArn,
+      logging: NO_LOGGING,
+      isTracingEnabled: false,
+      kmsKeyId: null,
+      tags: { other: 'yes' },
+    });
+    const refused = await createWith({ definition });
+    const secondTry = await createWith({ definition: PASS_DEFINITION });
+    cleanUpSteps.push(() => send('DELETE', api(`/service-roles/${refusedRole}`)));
+
+    // Assert
+    expect(again.status).toBe(409);
+    expect(refused.ok, await refused.text()).toBe(false);
+    expect(secondTry.status, await secondTry.text()).toBe(201);
+  });
+
+  it('should read an object and a secret with the role that is limited to them', async () => {
+    // Arrange
+    const name = uniqueName(PREFIX);
+    await readJson(await send('POST', '/api/s3/buckets', { name }), 201);
+    cleanUpSteps.push(() => send('DELETE', `/api/s3/buckets/${name}`));
+    await readJson(
+      await send('POST', '/api/secretsmanager/secrets', { name, secretString: 'hidden' }),
+      201,
+    );
+    cleanUpSteps.push(() => send('DELETE', `/api/secretsmanager/secrets/${name}`));
+    const definition = JSON.stringify({
+      StartAt: 'List',
+      States: {
+        List: {
+          Type: 'Task',
+          Resource: 'arn:aws:states:::aws-sdk:s3:listObjectsV2',
+          Parameters: { Bucket: name },
+          Next: 'Read',
+        },
+        Read: {
+          Type: 'Task',
+          Resource: 'arn:aws:states:::aws-sdk:secretsmanager:describeSecret',
+          Parameters: { SecretId: name },
+          End: true,
+        },
+      },
+    });
+    const path = await createStateMachine(name, await createRole(name, { definition }), {
+      definition,
+    });
+
+    // Act
+    const execution = await finished(await start(path));
+
+    // Assert
+    expect(execution.status, execution.cause ?? '').toBe('SUCCEEDED');
+  });
+
   it('should answer the findings of Step Functions for a definition', async () => {
     // Act
     const check = async (definition: string) =>
@@ -299,9 +383,10 @@ describeLive('Step Functions against the emulator', () => {
       expect(executions.map((item) => item.name)).toEqual(['first']);
       expect(counts[name]).toMatchObject({ ABORTED: 1, RUNNING: 0 });
 
-      // Act and assert: the name is taken
+      // Act and assert: the name is taken, and an execution that has ended is not stopped
       const again = await send('POST', `${path}/executions`, { name: 'first', input: '{"a":2}' });
       expect(again.status).toBe(409);
+      expect((await send('POST', `${execution}/stop`, {})).status).toBe(409);
     },
     LIVE_TEST_TIMEOUT_MS,
   );

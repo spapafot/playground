@@ -14,6 +14,7 @@ import {
   StopExecutionCommand,
 } from '@aws-sdk/client-sfn';
 import {
+  conflictError,
   executionArn,
   lastArnPart,
   qualifierOf,
@@ -28,6 +29,13 @@ import { listStateMachines } from './stepfunctions-service.js';
 const EXECUTIONS_PER_PAGE = 1000;
 /** Events hold the input and output of each state, so a page of them can be large. */
 const EVENTS_PER_PAGE = 500;
+
+const ENDED_STATUSES: ReadonlySet<string> = new Set([
+  ExecutionStatus.ABORTED,
+  ExecutionStatus.FAILED,
+  ExecutionStatus.SUCCEEDED,
+  ExecutionStatus.TIMED_OUT,
+]);
 
 export interface ExecutionSummaryDto {
   name: string;
@@ -251,11 +259,38 @@ export async function listExecutionEvents(
   };
 }
 
+/** The status of an execution. Null for a missing one, and for one of an Express state machine. */
+async function findStatus(
+  context: StepFunctionsContext,
+  name: string,
+  executionName: string,
+): Promise<string | null> {
+  try {
+    const { status } = await context.sfn().send(
+      new DescribeExecutionCommand({
+        executionArn: await executionArn(context, name, executionName),
+        includedData: 'METADATA_ONLY',
+      }),
+    );
+    return status ?? null;
+  } catch {
+    // The call that follows fails for the same reason, with an error that fits it
+    return null;
+  }
+}
+
 export async function startExecution(
   context: StepFunctionsContext,
   name: string,
   { name: executionName, input, qualifier }: StartExecutionInput,
 ): Promise<StartedExecutionDto> {
+  // With the name and the input of an execution that runs, Step Functions answers that one
+  if (executionName && (await findStatus(context, name, executionName)) !== null) {
+    throw conflictError(
+      'ExecutionAlreadyExists',
+      `An execution with the name ${executionName} already exists.`,
+    );
+  }
   const { executionArn: arn = '' } = await context.sfn().send(
     new StartExecutionCommand({
       stateMachineArn: await stateMachineArn(context, name, qualifier),
@@ -300,6 +335,14 @@ export async function stopExecution(
   executionName: string,
   { error, cause }: { error?: string; cause?: string },
 ): Promise<void> {
+  // Step Functions accepts the stop of an execution that has ended, and changes nothing
+  const status = await findStatus(context, name, executionName);
+  if (status !== null && ENDED_STATUSES.has(status)) {
+    throw conflictError(
+      'ExecutionNotRunning',
+      `The execution ${executionName} ended before it was stopped, with the status ${status}.`,
+    );
+  }
   await context.sfn().send(
     new StopExecutionCommand({
       executionArn: await executionArn(context, name, executionName),

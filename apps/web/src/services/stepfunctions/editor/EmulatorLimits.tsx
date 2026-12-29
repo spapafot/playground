@@ -17,7 +17,7 @@ export function EmulatorLimits() {
           The cause of the error says so.
         </li>
         <li>
-          The check below does not find an integration or a resource that does not exist. The
+          The check above does not find an integration or a resource that does not exist. The
           execution fails at that step.
         </li>
       </ul>

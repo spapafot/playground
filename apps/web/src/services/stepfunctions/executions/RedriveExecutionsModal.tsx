@@ -38,8 +38,9 @@ export function RedriveExecutionsModal({
       onDismiss={onDismiss}
     >
       Redrive {executionsText(executionNames)}? It continues from the step that did not succeed,
-      with the same input and the definition that it was started with. Steps that succeeded do not
-      run again.
+      with the same input and the definition that it was started with. Steps that succeeded before
+      it do not run again. A Parallel or Map state that did not succeed starts again with all its
+      branches or items.
     </FormModal>
   );
 }

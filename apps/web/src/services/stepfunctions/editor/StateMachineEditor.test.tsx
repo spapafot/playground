@@ -268,6 +268,49 @@ describe('EditStateMachinePage', () => {
     });
   });
 
+  it('should keep what the user types while a save runs, as a new change', async () => {
+    const user = userEvent.setup();
+    const [saved, later] = ['"Deliver"', '"Dispatch"'].map((name) =>
+      DEFINITION.replace('"Send"', name),
+    ) as [string, string];
+    let stored = DEFINITION;
+    let finishSave = () => {};
+    const fetchMock = mockEditor({
+      [`GET ${MACHINES}/orders`]: () => ({
+        body: { stateMachine: stateMachineDetail('orders', { definition: stored }) },
+      }),
+      [`PATCH ${MACHINES}/orders`]: async ({ body }) => {
+        await new Promise<void>((resolve) => {
+          finishSave = resolve;
+        });
+        stored = (body as { definition: string }).definition;
+        return { status: 204 };
+      },
+    });
+    renderApp(EDIT_PATH);
+    const editor = await screen.findByLabelText('Definition');
+    typeDefinition(saved);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'PATCH', `${MACHINES}/orders`)).toHaveLength(1),
+    );
+
+    typeDefinition(later);
+    finishSave();
+
+    expect(await screen.findByText('State machine orders was saved.')).toBeInTheDocument();
+    // The same editor, so the cursor and the steps to undo stay too
+    expect(screen.getByLabelText('Definition')).toBe(editor);
+    expect(editor).toHaveValue(later);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'PATCH', `${MACHINES}/orders`)[1]).toEqual({
+        definition: later,
+        loaded: { definition: saved },
+      }),
+    );
+  });
+
   it('should delete the new role again when the save is refused', async () => {
     const user = userEvent.setup();
     const fetchMock = mockEditor({

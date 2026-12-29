@@ -2,11 +2,14 @@ import { CreateRoleCommand, PutRolePolicyCommand } from '@aws-sdk/client-iam';
 import {
   CreateStateMachineAliasCommand,
   CreateStateMachineCommand,
+  DeleteStateMachineCommand,
+  DescribeStateMachineCommand,
   StartExecutionCommand,
 } from '@aws-sdk/client-sfn';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createStepFunctionsRoutes } from './routes.js';
 import {
+  awsError,
   createTestContext,
   TEST_MACHINE_ARN,
   TEST_ROLE_ARN,
@@ -43,6 +46,7 @@ function post(path: string, body: unknown): Promise<Response> {
 describe('Step Functions routes', () => {
   it('should create a state machine and answer 201', async () => {
     // Arrange
+    test.mocks.sfn.on(DescribeStateMachineCommand).rejects(awsError('StateMachineDoesNotExist'));
     test.mocks.sfn.on(CreateStateMachineCommand).resolves({ stateMachineArn: TEST_MACHINE_ARN });
 
     // Act
@@ -71,6 +75,19 @@ describe('Step Functions routes', () => {
 
   it('should refuse a name that would address another resource', async () => {
     expect((await routes.request('/state-machines/orders%3A1')).status).toBe(400);
+  });
+
+  it('should delete a state machine whose name only the CLI takes', async () => {
+    // Act
+    const response = await routes.request('/state-machines/orders(v1)%2B%C3%A9', {
+      method: 'DELETE',
+    });
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(test.mocks.sfn.commandCalls(DeleteStateMachineCommand)[0]?.args[0].input).toEqual({
+      stateMachineArn: `${TEST_MACHINE_ARN}(v1)+é`,
+    });
   });
 
   it('should start an execution of a version', async () => {

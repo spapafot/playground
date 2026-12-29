@@ -12,6 +12,8 @@ export interface StepFunctionsContext {
   region: string;
 }
 
+const HTTP_CONFLICT = 409;
+
 /** Describe calls per list: one for each state machine, version or alias. */
 const CONCURRENT_CALLS = 10;
 
@@ -49,6 +51,14 @@ export function executionArn(
   executionName: string,
 ): Promise<string> {
   return statesArn(context, `execution:${stateMachineName}:${executionName}`);
+}
+
+/** An error that Step Functions does not make itself, for a request that has no effect. */
+export function conflictError(name: string, message: string): Error {
+  return Object.assign(new Error(message), {
+    name,
+    $metadata: { httpStatusCode: HTTP_CONFLICT },
+  });
 }
 
 /** Runs `read` for every item, a few at a time, and keeps the order of the items. */

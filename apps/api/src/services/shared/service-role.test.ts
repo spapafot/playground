@@ -110,6 +110,28 @@ describe('service roles', () => {
     expect(JSON.parse(policyInput?.PolicyDocument ?? '').Statement).toEqual(input.statements);
   });
 
+  it('should delete the new role again when IAM refuses its permissions', async () => {
+    // Arrange
+    iamMock.on(CreateRoleCommand).resolves({ Role: role('sns.amazonaws.com') });
+    iamMock.on(PutRolePolicyCommand).rejects(new Error('Resource x must be in ARN format'));
+    iamMock.on(DeleteRoleCommand).resolves({});
+
+    // Act and Assert
+    await expect(createServiceRole(iam, input)).rejects.toThrow(
+      /^Resource x must be in ARN format$/,
+    );
+    expect(iamMock.commandCalls(DeleteRoleCommand)[0]?.args[0].input.RoleName).toBe(input.roleName);
+  });
+
+  it('should keep a role that existed before when IAM refuses the name', async () => {
+    // Arrange
+    iamMock.on(CreateRoleCommand).rejects(new Error('Role with that name already exists.'));
+
+    // Act and Assert
+    await expect(createServiceRole(iam, input)).rejects.toThrow('already exists');
+    expect(iamMock.commandCalls(DeleteRoleCommand)).toHaveLength(0);
+  });
+
   it('should use a role that exists already instead of creating it', async () => {
     // Arrange
     iamMock.on(GetRoleCommand).resolves({ Role: role('sns.amazonaws.com') });

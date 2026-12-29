@@ -15,13 +15,14 @@ const MAX_TAG_KEY_LENGTH = 128;
 const MAX_TAG_VALUE_LENGTH = 256;
 const MAX_KMS_KEY_ID_LENGTH = 2048;
 
+/** What the console takes for a new state machine or execution. */
 const NAME_PATTERN = /^[\w-]{1,80}$/;
 const VERSION_PATTERN = /^\d{1,10}$/;
 /** A name with at least one character that is no digit, so it can't be taken for a version. */
 const ALIAS_PATTERN = /^(?=.*[A-Za-z_.-])[\w.-]{1,80}$/;
 const QUALIFIER_PATTERN = /^[\w.-]{1,80}$/;
-/** What an ARN takes after "execution:<state machine>:". The CLI can name executions freely. */
-const EXECUTION_NAME_PATTERN = /^[^\s:/<>{}[\]?*"#%\\^|~`$&,;]{1,80}$/;
+/** What Step Functions takes. State machines and executions of the CLI can have such names. */
+const STORED_NAME_PATTERN = /^[^\s:/<>{}[\]?*"#%\\^|~`$&,;]{1,80}$/;
 const ROLE_NAME_PATTERN = /^[\w+=,.@-]{1,64}$/;
 const ROLE_ARN_PATTERN = /^arn:[^:]+:iam::\d{12}:role\/\S+$/;
 const LOG_GROUP_NAME_PATTERN = /^[\w.\-/#]{1,512}$/;
@@ -29,6 +30,9 @@ const LOG_GROUP_NAME_PATTERN = /^[\w.\-/#]{1,512}$/;
 const nameSchema = z
   .string()
   .regex(NAME_PATTERN, 'Names use 1 to 80 letters, numbers, dashes and underscores');
+const storedNameSchema = z
+  .string()
+  .regex(STORED_NAME_PATTERN, 'Expected a name of up to 80 characters');
 const versionSchema = z.string().regex(VERSION_PATTERN, 'Expected a version number');
 const aliasSchema = z
   .string()
@@ -112,7 +116,7 @@ export const setTagsSchema = z.object({
 /** Every member is a text or a list of texts, as the web's saveWithServiceRole sends them. */
 const roleUsageShape = {
   definition: z.string().max(MAX_DEFINITION_LENGTH),
-  stateMachineName: z.string().regex(NAME_PATTERN),
+  stateMachineName: storedNameSchema,
   features: z.array(z.enum(['logging', 'tracing'])).default([]),
   kmsKeyId: z.string().max(MAX_KMS_KEY_ID_LENGTH).default(''),
 };
@@ -173,10 +177,10 @@ export const stopExecutionSchema = z.object({
 });
 
 /** The API makes ARNs from these, so a name with a colon would address something else. */
-export const stateMachineParams = z.object({ name: z.string().regex(NAME_PATTERN) });
+export const stateMachineParams = z.object({ name: storedNameSchema });
 export const versionParams = stateMachineParams.extend({ version: versionSchema });
 export const aliasParams = stateMachineParams.extend({ alias: aliasSchema });
 export const executionParams = stateMachineParams.extend({
-  execution: z.string().regex(EXECUTION_NAME_PATTERN),
+  execution: storedNameSchema,
 });
 export const roleParams = z.object({ roleName: roleNameSchema });

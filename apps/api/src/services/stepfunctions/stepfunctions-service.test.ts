@@ -126,6 +126,10 @@ describe('getStateMachine', () => {
 });
 
 describe('createStateMachine', () => {
+  beforeEach(() => {
+    test.mocks.sfn.on(DescribeStateMachineCommand).rejects(awsError('StateMachineDoesNotExist'));
+  });
+
   const input = {
     name: 'orders',
     type: 'STANDARD' as const,
@@ -137,6 +141,20 @@ describe('createStateMachine', () => {
     tags: { team: 'web' },
     publishesVersion: true,
   };
+
+  it('should refuse a taken name, for which Step Functions answers the other one', async () => {
+    // Arrange
+    test.mocks.sfn.on(DescribeStateMachineCommand).resolves(STORED);
+
+    // Act and Assert
+    await expect(createStateMachine(test.context, input)).rejects.toMatchObject({
+      name: 'StateMachineAlreadyExists',
+      message: 'A state machine with the name orders already exists.',
+      $metadata: { httpStatusCode: 409 },
+    });
+    expect(test.mocks.sfn.commandCalls(CreateStateMachineCommand)).toHaveLength(0);
+    expect(test.mocks.logs.commandCalls(CreateLogGroupCommand)).toHaveLength(0);
+  });
 
   it('should make the log group and send every setting', async () => {
     // Arrange
