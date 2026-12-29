@@ -1,13 +1,15 @@
-// Browser smoke test for Route 53: a hosted zone, two weighted records with one name, the edit of
-// one of them, a zone file, Test record, a key-signing key with DNSSEC signing, the advanced
-// features, a health check, a health check source, and a CIDR collection that an IP-based record
-// uses. Needs the API, the web dev server and the emulator.
+// Browser smoke test for Route 53: a public and a private hosted zone, two weighted records with
+// one name, the edit of one of them, a zone file, an alias, Test record, a protected record, a
+// key-signing key with DNSSEC signing, the advanced features, a health check, a health check
+// source, and a CIDR collection that an IP-based record uses. Needs the API, the web dev server and
+// the emulator.
 // Usage: node scripts/smoke/route53.mjs [screenshot directory]
 //
 // No name is looked up in the DNS: the emulator answers only through Test record.
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { expectTitle } from './lib/expect-title.mjs';
+import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
 
 const suffix = uniqueSuffix();
@@ -100,6 +102,25 @@ async function cleanUp() {
     deleteCollections,
   ]) {
     await step().catch((error) => console.warn(`Clean-up: ${error.message}`));
+  }
+}
+
+/**
+ * Tries to delete a record that is protected. In a page of its own, because the run counts every
+ * request that is refused as a problem.
+ */
+async function expectRefusedDeletion(page, recordLabel) {
+  const otherPage = await page.context().browser().newPage(PAGE_OPTIONS);
+  try {
+    await otherPage.goto(page.url());
+    await otherPage.getByRole('checkbox', { name: recordLabel }).click();
+    await otherPage.getByRole('button', { name: 'Delete record', exact: true }).click();
+    const dialog = otherPage.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+    await dialog.getByText('Failed to delete record').waitFor();
+    await dialog.getByText(/protect/i).waitFor();
+  } finally {
+    await otherPage.close();
   }
 }
 
@@ -299,9 +320,31 @@ await runSmoke({
     const note = (await listRecords(zoneId)).find(({ type }) => type === 'TXT');
     assertEqual([note?.values, note?.ttl], [['"one two" "three"'], 3600], 'Imported TXT record');
 
-    log('Test a record');
+    log('Create an alias of an imported record');
+    await openPage(`/route53/hosted-zones/${zoneId}/create-record`);
+    await textbox(/^Record name/).fill('pointer');
+    await page.getByRole('checkbox', { name: 'Alias' }).click();
+    await chooseOption(/^Route traffic to/, /^Alias to another record/);
+    await chooseOption(/Choose record/, `api.${zoneName}`);
+    await button('Create records').click();
+    await page.waitForURL(ZONE_PATH);
+
+    log('Protect the record behind the alias, and see that it stays');
+    const protectedRecord = `Select A record api.${zoneName}`;
+    await page.getByRole('checkbox', { name: protectedRecord }).click();
+    await button('Add record protection').click();
+    await dialog.getByRole('button', { name: 'Add record protection' }).click();
+    await expectText('The record protection was added.');
+    await expectRefusedDeletion(page, protectedRecord);
+    const kept = (await listRecords(zoneId)).filter(({ name }) => name === `api.${zoneName}`);
+    assertEqual(kept.length, 1, 'Protected records after the refused deletion');
+    await button('Remove record protection').click();
+    await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
+    await expectText('The record protection was removed.');
+
+    log('Test the alias');
     await openPage(`/route53/hosted-zones/${zoneId}/test-record`);
-    await page.getByRole('combobox', { name: /^Record name/ }).fill('api');
+    await page.getByRole('combobox', { name: /^Record name/ }).fill('pointer');
     await button('Get response').click();
     await expectText('No Error');
     await expectText('192.0.2.6');
@@ -348,6 +391,25 @@ await runSmoke({
       await expectText(text);
     }
     await screenshot('record-protections');
+
+    log('Create a private hosted zone with the same name');
+    await openPage('/route53/hosted-zones/create');
+    await textbox(/^Domain name/).fill(zoneName);
+    await page.getByRole('radio', { name: /^Private hosted zone/ }).click();
+    await page.getByRole('radio', { name: /^Advanced/ }).click();
+    await page.getByRole('checkbox', { name: /^Enable public DNS fallback/ }).check();
+    await page.getByRole('button', { name: /^VPC ID/ }).click();
+    await page.getByRole('option').first().click();
+    await button('Create hosted zone').click();
+    const privateZoneId = await openedId(page, ZONE_PATH);
+    const { hostedZone } = await readApi(`/route53/hosted-zones/${privateZoneId}`);
+    assertEqual(
+      [hostedZone.isPrivate, hostedZone.isPublicDnsFallbackEnabled, hostedZone.vpcs.length],
+      [true, true, 1],
+      'Private hosted zone',
+    );
+    await page.getByRole('button', { name: /^Test record/, disabled: true }).waitFor();
+    await screenshot('private-hosted-zone');
 
     log('See the numbers on the dashboard');
     await openPage('/route53/dashboard');
