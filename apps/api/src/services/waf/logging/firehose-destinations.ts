@@ -1,4 +1,5 @@
 import {
+  type DeliveryStreamStatus,
   DescribeDeliveryStreamCommand,
   type FirehoseClient,
   ListDeliveryStreamsCommand,
@@ -12,8 +13,8 @@ const LIST_LIMIT = 100;
 export interface FirehoseDestinationDto {
   name: string;
   arn: string;
-  /** WAF loses the logs that it sends to a stream that isn't active yet. */
-  isActive: boolean;
+  /** WAF loses the logs that it sends to a stream that isn't ACTIVE. */
+  status: DeliveryStreamStatus | null;
 }
 
 async function listStreamNames(client: FirehoseClient): Promise<string[]> {
@@ -47,8 +48,8 @@ export async function listFirehoseDestinations(
       const { DeliveryStreamDescription: stream } = await client.send(
         new DescribeDeliveryStreamCommand({ DeliveryStreamName: name }),
       );
-      const isActive = stream?.DeliveryStreamStatus === 'ACTIVE';
-      return [{ name, arn: stream?.DeliveryStreamARN ?? '', isActive }];
+      const status = stream?.DeliveryStreamStatus ?? null;
+      return [{ name, arn: stream?.DeliveryStreamARN ?? '', status }];
     } catch (error) {
       // Deleted since the list was read
       if (isGone(error)) return [];

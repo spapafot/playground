@@ -144,7 +144,7 @@ describe('the logging of a web ACL', () => {
 });
 
 describe('the Firehose streams for logs', () => {
-  it('should list the streams with the right name and say which are active', async () => {
+  it('should list the streams with the right name and say in which state they are', async () => {
     firehoseMock.on(ListDeliveryStreamsCommand).resolves({
       DeliveryStreamNames: ['aws-waf-logs-new', 'aws-waf-logs-shop', 'orders'],
       HasMoreDeliveryStreams: false,
@@ -167,8 +167,8 @@ describe('the Firehose streams for logs', () => {
     const { body } = await send('GET', '/firehose-destinations');
 
     expect(body.firehoseDestinations).toEqual([
-      { name: 'aws-waf-logs-new', arn: 'arn:aws-waf-logs-new', isActive: false },
-      { name: 'aws-waf-logs-shop', arn: 'arn:aws-waf-logs-shop', isActive: true },
+      { name: 'aws-waf-logs-new', arn: 'arn:aws-waf-logs-new', status: 'CREATING' },
+      { name: 'aws-waf-logs-shop', arn: 'arn:aws-waf-logs-shop', status: 'ACTIVE' },
     ]);
   });
 });

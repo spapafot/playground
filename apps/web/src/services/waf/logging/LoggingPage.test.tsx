@@ -131,6 +131,43 @@ describe('the logging page', () => {
     );
   });
 
+  it('should let the user choose a stream as soon as it is active, and say why another failed', async () => {
+    const user = userEvent.setup();
+    const stream = (name: string, status: string) => ({ name, arn: `arn:${name}`, status });
+    const failed = stream('aws-waf-logs-failed', 'CREATING_FAILED');
+    let reads = 0;
+    mockLogging(
+      { logging: null },
+      {
+        '/api/waf/firehose-destinations': () => {
+          reads += 1;
+          const status = reads === 1 ? 'CREATING' : 'ACTIVE';
+          return { body: { firehoseDestinations: [failed, stream('aws-waf-logs-new', status)] } };
+        },
+      },
+    );
+    renderApp(`${wafPaths.logging(webAclKey)}?panel=destination`);
+
+    await user.click(await screen.findByRole('button', { name: /Logging destination type/ }));
+    await user.click(await screen.findByRole('option', { name: /Data Firehose/ }));
+    await user.click(await screen.findByRole('button', { name: /Amazon Data Firehose stream/ }));
+
+    const option = await screen.findByRole('option', { name: /aws-waf-logs-new/ });
+    expect(option).toHaveTextContent('Not active yet');
+    expect(option).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('option', { name: /aws-waf-logs-failed/ })).toHaveTextContent(
+      'Not active: its creation failed',
+    );
+    await waitFor(
+      () =>
+        expect(screen.getByRole('option', { name: /aws-waf-logs-new/ })).not.toHaveAttribute(
+          'aria-disabled',
+          'true',
+        ),
+      { timeout: 4000 },
+    );
+  });
+
   it('should show where the logs go and turn them off after a question', async () => {
     const user = userEvent.setup();
     const fetchMock = mockLogging({ logging }, { [`DELETE ${LOGGING_ROUTE}`]: { status: 204 } });

@@ -36,6 +36,8 @@ import type {
   WebAclRow,
 } from './waf-types';
 
+const STREAM_POLL_INTERVAL_MS = 2000;
+
 export type WafCollection = RuleHolderKind | 'ip-sets' | 'regex-pattern-sets';
 
 export const wafKeys = {
@@ -123,10 +125,15 @@ export function useLogging(key: WafKey): UseQueryResult<LoggingState, ApiError> 
   });
 }
 
+/** Reads the list again while a stream is being created or deleted. */
 export function useFirehoseDestinations(): UseQueryResult<FirehoseDestination[], ApiError> {
   return useQuery<FirehoseDestination[], ApiError>({
     queryKey: ['waf', 'firehose-destinations'],
     queryFn: wafApi.listFirehoseDestinations,
+    refetchInterval: ({ state }) =>
+      state.data?.some(({ status }) => status === 'CREATING' || status === 'DELETING')
+        ? STREAM_POLL_INTERVAL_MS
+        : false,
   });
 }
 

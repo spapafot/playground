@@ -132,6 +132,22 @@ function BucketSelect(props: DestinationSelectProps) {
   );
 }
 
+/** Why a stream can't be chosen. */
+function describeStreamStatus(status: string | null): string | undefined {
+  switch (status) {
+    case 'ACTIVE':
+      return undefined;
+    case 'CREATING':
+      return 'Not active yet';
+    case 'CREATING_FAILED':
+      return 'Not active: its creation failed';
+    case 'DELETING':
+      return 'Being deleted';
+    default:
+      return 'Not active';
+  }
+}
+
 function StreamSelect(props: DestinationSelectProps) {
   const streams = useFirehoseDestinations();
   return (
@@ -141,11 +157,11 @@ function StreamSelect(props: DestinationSelectProps) {
       description={`Select a stream whose name begins with '${LOG_NAME_PREFIX}' or create one in the Amazon Data Firehose console.`}
       resources="streams"
       lookup={streams}
-      options={(streams.data ?? []).map(({ arn, name, isActive }) => ({
+      options={(streams.data ?? []).map(({ arn, name, status }) => ({
         value: arn,
         label: name,
-        disabled: !isActive,
-        description: isActive ? undefined : 'Not active yet. Refresh the list in a moment.',
+        disabled: status !== 'ACTIVE',
+        description: describeStreamStatus(status),
       }))}
       createHref={firehosePaths.streams}
     />

@@ -267,7 +267,8 @@ export interface LoggingEdit {
 export interface FirehoseDestination {
   name: string;
   arn: string;
-  isActive: boolean;
+  /** As Firehose names it: CREATING, CREATING_FAILED, ACTIVE, DELETING or DELETING_FAILED. */
+  status: string | null;
 }
 
 export interface Traffic {
