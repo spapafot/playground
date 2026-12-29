@@ -23,7 +23,9 @@ const SAVED = {
 function setUp() {
   mockApi({
     [`GET ${parameterUrl(NAME)}`]: { body: { parameter: createSecureParameter(NAME) } },
-    [parameterUrl(NAME, '/value?version=1')]: { body: { value: { value: PLAIN_SECRET, version: 1 } } },
+    [parameterUrl(NAME, '/value?version=1')]: {
+      body: { value: { value: PLAIN_SECRET, version: 1 } },
+    },
     [`PUT ${parameterUrl(NAME)}`]: SAVED,
     [`POST ${PARAMETERS_URL}`]: { status: 201, ...SAVED },
   });
