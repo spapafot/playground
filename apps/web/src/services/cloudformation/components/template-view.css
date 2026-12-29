@@ -1,0 +1,64 @@
+/* A read-only text with line numbers and colours, as on the console's Template tab. */
+.cloudformation-template {
+  max-height: 640px;
+  overflow: auto;
+  border: 1px solid var(--playground-color-border);
+  background: var(--playground-color-background-page);
+  font-family: Monaco, Menlo, Consolas, 'Courier New', monospace;
+  font-size: 13px;
+  line-height: 22px;
+}
+
+.cloudformation-template:focus-visible {
+  outline: 2px solid var(--playground-color-accent);
+  outline-offset: -2px;
+}
+
+.cloudformation-template ol {
+  width: max-content;
+  min-width: 100%;
+  margin: 0;
+  padding: 8px 0;
+  list-style: none;
+  counter-reset: line;
+}
+
+/* The numbers are drawn, not written, so that copied text has none. */
+.cloudformation-template li {
+  counter-increment: line;
+  padding-right: 16px;
+  white-space: pre;
+}
+
+.cloudformation-template li::before {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 48px;
+  margin-right: 8px;
+  padding-right: 12px;
+  border-right: 1px solid var(--playground-color-border);
+  color: var(--playground-color-text-secondary);
+  text-align: right;
+  content: counter(line);
+}
+
+.cloudformation-template-key {
+  color: #0e45b4;
+}
+
+.cloudformation-template-string {
+  color: #207a7f;
+}
+
+.cloudformation-template-literal {
+  color: #a16101;
+}
+
+.cloudformation-template-tag {
+  color: #7d2105;
+}
+
+.cloudformation-template-comment {
+  color: var(--playground-color-text-secondary);
+  font-style: italic;
+}

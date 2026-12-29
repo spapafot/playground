@@ -3,6 +3,7 @@ import { amplifyModule } from './amplify/index.js';
 import { apigatewayModule } from './apigateway/index.js';
 import { bedrockModule } from './bedrock/index.js';
 import { agentCoreModule } from './bedrock-agentcore/index.js';
+import { cloudformationModule } from './cloudformation/index.js';
 import { cloudwatchModule } from './cloudwatch/index.js';
 import { cognitoModule } from './cognito/index.js';
 import { dynamodbModule } from './dynamodb/index.js';
@@ -49,4 +50,5 @@ export const serviceModules: ServiceModule[] = [
   acmModule,
   ssmModule,
   stepFunctionsModule,
+  cloudformationModule,
 ];

@@ -1,0 +1,31 @@
+/* The list of stacks beside the open one, about 30% as in the console. */
+.cloudformation-stack-layout {
+  display: grid;
+  grid-template-columns: minmax(300px, 3fr) minmax(0, 7fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.cloudformation-stack-layout--without-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (width < 1100px) {
+  .cloudformation-stack-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.cloudformation-panel-filters {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.cloudformation-panel-filters > :first-child {
+  flex: 1;
+}
+
+.cloudformation-panel-filters > :last-child {
+  min-width: 100px;
+}

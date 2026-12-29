@@ -1,5 +1,6 @@
 import { acmPaths } from './acm/acm-paths';
 import { apigatewayPaths } from './apigateway/apigateway-paths';
+import { cloudformationPaths } from './cloudformation/cloudformation-paths';
 import { cloudwatchPaths } from './cloudwatch/cloudwatch-paths';
 import { dynamodbPaths } from './dynamodb/dynamodb-paths';
 import { ec2Paths } from './ec2/ec2-paths';
@@ -114,6 +115,8 @@ const PAGES = new Map<string, FindPage>(
         ? stepFunctionsPaths.execution(machineName, executionName)
         : null;
     },
+    // The ID of a stack is its ARN, which also finds a stack that was deleted
+    cloudformation: (arn) => (arn.includes(':stack/') ? cloudformationPaths.stack(arn) : null),
   } satisfies Record<string, FindPage>),
 );
 

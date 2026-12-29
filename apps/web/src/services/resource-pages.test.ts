@@ -72,6 +72,8 @@ describe('resourceHref', () => {
     [
       `${STATES_PREFIX}:execution:orders:order-17`,
       '/stepfunctions/state-machines/orders/executions/order-17',
+      'arn:aws:cloudformation:us-east-1:000000000000:stack/shop/0f1e2d3c',
+      '/cloudformation/stacks/arn%3Aaws%3Acloudformation%3Aus-east-1%3A000000000000%3Astack%2Fshop%2F0f1e2d3c',
     ],
   ])('should lead %s to its page', (arn, href) => {
     expect(resourceHref(arn)).toBe(href);
@@ -88,6 +90,7 @@ describe('resourceHref', () => {
     `${STATES_PREFIX}:activity:approve`,
     `${STATES_PREFIX}:express:orders:order-17:4b5a6978`,
     `${STATES_PREFIX}:mapRun:orders/Each:4b5a6978`,
+    'arn:aws:cloudformation:us-east-1:000000000000:changeSet/shop-1/0f1e2d3c',
     'not an arn',
   ])('should have no page for %s', (arn) => {
     expect(resourceHref(arn)).toBeNull();
