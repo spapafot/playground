@@ -255,6 +255,26 @@ export const help: ServiceHelp = {
       one, choose the metric HealthCheckStatus with the dimension HealthCheckId. An alarm for less
       than 1 reports an unhealthy endpoint.
     `,
+    'CIDR collections': `
+      A CIDR collection groups IP address ranges into locations. A record with the IP-based routing
+      policy answers the clients of one location, or with the default location everybody else.
+    `,
+    'Create CIDR collection': `
+      A location has a name and one CIDR block or more. The same CIDR block can be in one location of
+      the collection only. When the blocks of two locations overlap, the smaller block counts.
+    `,
+    'CIDR blocks': `
+      IPv4 or IPv6 ranges, such as 192.0.2.0/24 and 2001:db8::/32. The address has to be the first one
+      of the range. AWS takes IPv4 blocks up to /24 and IPv6 blocks up to /48. The emulator also takes
+      smaller ones.
+    `,
+    'CIDR collection details': `
+      The locations of the collection. An edit adds and removes CIDR blocks, and records that use the
+      location answer by the new ones at once.
+
+      To see it in the emulator, enter an EDNS0 client subnet IP on the page Test record. The resolver
+      IP address doesn't count for IP-based records.
+    `,
     'Name server integrity checks': `
       Checks that refuse a change of NS records that would break how names are resolved.
 

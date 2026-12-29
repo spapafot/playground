@@ -3,6 +3,8 @@ export const ROUTE53_BASE_PATH = '/route53';
 const HOSTED_ZONES = `${ROUTE53_BASE_PATH}/hosted-zones`;
 const HEALTH_CHECKS = `${ROUTE53_BASE_PATH}/health-checks`;
 
+const CIDR_COLLECTIONS = `${ROUTE53_BASE_PATH}/cidr-collections`;
+
 export const HEALTH_CHECKS_TAB_PARAM = 'tab';
 export const SOURCES_TAB = 'sources';
 
@@ -28,5 +30,9 @@ export const route53Paths = {
   healthCheckSources: `${HEALTH_CHECKS}?${HEALTH_CHECKS_TAB_PARAM}=${SOURCES_TAB}`,
   createHealthCheck: `${HEALTH_CHECKS}/create`,
   healthCheck,
+  cidrCollections: CIDR_COLLECTIONS,
+  createCidrCollection: `${CIDR_COLLECTIONS}/create`,
+  cidrCollection: (collectionId: string) =>
+    `${CIDR_COLLECTIONS}/${encodeURIComponent(collectionId)}`,
   editHealthCheck: (healthCheckId: string) => `${healthCheck(healthCheckId)}/edit`,
 };

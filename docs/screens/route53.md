@@ -15,6 +15,7 @@ Built without a capture (from console conventions):
 - What the side panel shows for an alias, and for more than one selected record.
 - "Edit health check", the dialogs that enable a health check and stop inverting it, and everything about health check sources.
 - The page of a calculated health check and of one that follows an alarm.
+- Everything about CIDR collections.
 
 ## Shared chrome
 
@@ -192,6 +193,17 @@ List with the tabs "Health checks" and "Health check sources".
 - The dialog asks for a name, a VPC, two subnets or more, and security groups, which count for all of the subnets.
 - The table is read every 3 seconds while a source is created or deleted.
 
+## CIDR collections
+
+In the side nav under "IP-based routing". Built without a capture.
+
+- **List:** Collection name (link), Collection ID, CIDR locations and CIDR blocks (numbers). "Delete", "Create CIDR collection".
+- **Create CIDR collection:** Collection name, and one container for each CIDR location with CIDR location name and CIDR blocks, one on each line. "Add CIDR location", "Remove". A collection can start without a location.
+- **CIDR collection:** Collection ID, ARN, and the table "CIDR locations" with "Create CIDR location", "Edit" and "Delete". An edit changes the CIDR blocks. The name of a location stays, because records use it.
+- A save adds and removes only the CIDR blocks that the user changed, in one call.
+- A delete of a collection removes its CIDR locations first, and puts them back when Route 53 refuses it. The dialogs say what happens to records.
+- **In a record:** the policy "IP-based" has the field "IP-based" ("Locations that hold IP address ranges in CIDR notation.", placeholder "Choose CIDR location"). Its choices are the locations of each collection and "Default".
+
 ## Left out
 
 - "Automatic mode" of the search field.
@@ -226,3 +238,4 @@ List with the tabs "Health checks" and "Health check sources".
 - **Edit of a health check:** the domain name of an endpoint that is specified by it can't be reset. A search string is refused for a health check without string matching. The version makes the emulator refuse a save over a newer state.
 - **A health check that a record or a calculated health check uses** can be deleted.
 - **Health check sources** go from `CREATE_PENDING` to `CREATE_COMPLETED` in up to 45 seconds. They take tags with the resource type `healthchecksource`.
+- **CIDR collections:** the first address of a range is needed (`Invalid CIDR Prefix`). The emulator takes blocks smaller than /24 and /48, which AWS refuses. A block that is in another location of the collection is refused without a reason, so the form checks it. A collection has to be empty before it is deleted. Records don't protect a collection or a location that they use: they stay, and their clients get the answer of the next bigger block or of the default record.

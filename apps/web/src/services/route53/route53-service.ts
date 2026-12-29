@@ -3,6 +3,7 @@ import { lazy } from 'react';
 import { SERVICE_ICONS } from '../../components/service-icons';
 import type { Breadcrumb, RouteParams, ServiceDefinition } from '../types';
 import { ZoneBreadcrumbs } from './components/ZoneBreadcrumbs';
+import { CidrCollectionBreadcrumbs } from './cidr/CidrCollectionBreadcrumbs';
 import { HealthCheckBreadcrumbs } from './health-checks/HealthCheckBreadcrumbs';
 import { ROUTE53_BASE_PATH, route53Paths } from './route53-paths';
 
@@ -41,18 +42,34 @@ const HealthCheckPage = lazy(async () => ({
   default: (await import('./health-checks/HealthCheckPage')).HealthCheckPage,
 }));
 
+const CidrCollectionsPage = lazy(async () => ({
+  default: (await import('./cidr/CidrCollectionsPage')).CidrCollectionsPage,
+}));
+const CreateCidrCollectionPage = lazy(async () => ({
+  default: (await import('./cidr/CreateCidrCollectionPage')).CreateCidrCollectionPage,
+}));
+const CidrCollectionPage = lazy(async () => ({
+  default: (await import('./cidr/CidrCollectionPage')).CidrCollectionPage,
+}));
+
 const ZONES_TITLE = 'Hosted zones';
 const CREATE_ZONE_TITLE = 'Create hosted zone';
 const CREATE_RECORD_TITLE = 'Create record';
 const IMPORT_TITLE = 'Import zone file';
 const TEST_RECORD_TITLE = 'Test record';
 const HEALTH_CHECKS_TITLE = 'Health checks';
+const CIDR_COLLECTIONS_TITLE = 'CIDR collections';
+const CREATE_CIDR_COLLECTION_TITLE = 'Create CIDR collection';
 const CREATE_HEALTH_CHECK_TITLE = 'Create health check';
 
 const ZONES_BREADCRUMB: Breadcrumb = { text: ZONES_TITLE, href: route53Paths.hostedZones };
 const HEALTH_CHECKS_BREADCRUMB: Breadcrumb = {
   text: HEALTH_CHECKS_TITLE,
   href: route53Paths.healthChecks,
+};
+const CIDR_COLLECTIONS_BREADCRUMB: Breadcrumb = {
+  text: CIDR_COLLECTIONS_TITLE,
+  href: route53Paths.cidrCollections,
 };
 const ZONE_PATTERN = `${route53Paths.hostedZones}/:zoneId`;
 const HEALTH_CHECK_PATTERN = `${route53Paths.healthChecks}/:healthCheckId`;
@@ -88,6 +105,11 @@ export const route53Service: ServiceDefinition = {
   navItems: [
     { type: 'link', text: ZONES_TITLE, href: route53Paths.hostedZones },
     { type: 'link', text: HEALTH_CHECKS_TITLE, href: route53Paths.healthChecks },
+    {
+      type: 'section',
+      text: 'IP-based routing',
+      items: [{ type: 'link', text: CIDR_COLLECTIONS_TITLE, href: route53Paths.cidrCollections }],
+    },
   ],
   routes: [
     {
@@ -190,6 +212,32 @@ export const route53Service: ServiceDefinition = {
       ],
       breadcrumbGroup: HealthCheckBreadcrumbs,
       closesNavigation: true,
+    },
+    {
+      path: route53Paths.cidrCollections,
+      component: CidrCollectionsPage,
+      pageTitle: () => CIDR_COLLECTIONS_TITLE,
+      breadcrumbs: () => [CIDR_COLLECTIONS_BREADCRUMB],
+    },
+    {
+      path: route53Paths.createCidrCollection,
+      component: CreateCidrCollectionPage,
+      pageTitle: () => CREATE_CIDR_COLLECTION_TITLE,
+      breadcrumbs: () => [
+        CIDR_COLLECTIONS_BREADCRUMB,
+        { text: CREATE_CIDR_COLLECTION_TITLE, href: route53Paths.createCidrCollection },
+      ],
+      closesNavigation: true,
+    },
+    {
+      path: `${route53Paths.cidrCollections}/:collectionId`,
+      component: CidrCollectionPage,
+      pageTitle: ({ collectionId = '' }) => `${collectionId} - details`,
+      breadcrumbs: ({ collectionId = '' }) => [
+        CIDR_COLLECTIONS_BREADCRUMB,
+        { text: collectionId, href: route53Paths.cidrCollection(collectionId) },
+      ],
+      breadcrumbGroup: CidrCollectionBreadcrumbs,
     },
   ],
 };

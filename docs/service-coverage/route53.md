@@ -1,6 +1,6 @@
 # Route 53
 
-Playground covers public and private hosted zones with their records: every record type, every routing policy and aliases. It imports zone files and tests what Route 53 answers for a record. A hosted zone has its tier, change guardrails, change history, record protections, accelerated recovery and DNSSEC signing. Health checks watch a public or a private endpoint, other health checks or a CloudWatch alarm.
+Playground covers public and private hosted zones with their records: every record type, every routing policy and aliases. It imports zone files and tests what Route 53 answers for a record. A hosted zone has its tier, change guardrails, change history, record protections, accelerated recovery and DNSSEC signing. Health checks watch a public or a private endpoint, other health checks or a CloudWatch alarm. CIDR collections hold the IP address ranges of IP-based routing.
 
 Column values are explained in the [coverage index](../service-coverage.md).
 
@@ -62,6 +62,10 @@ Column values are explained in the [coverage index](../service-coverage.md).
 | Health check - Tags tab                                                                            | Tab     | Built         | Works    |                                                                                                           |
 | Health check - Invert, disable, delete                                                             | Action  | Built         | Works    | Also back: stop inverting, enable                                                                         |
 | Health check sources - list, create, delete                                                        | Tab     | Built         | Works    | A source takes up to a minute until it is available                                                       |
+| IP-based routing - CIDR collections                                                                | Nav     | Built         | Works    |                                                                                                           |
+| CIDR collections - list, create, delete                                                            | Page    | Built         | Works    |                                                                                                           |
+| CIDR collection - details                                                                          | Page    | Built         | Works    | Create, edit and delete CIDR locations                                                                    |
+| Routing policy - IP-based                                                                          | Setting | Built         | Works    | By the EDNS0 client subnet IP of Test record                                                              |
 | Registered domains                                                                                 | Nav     | Out of scope  | Partial  | Names work without a registration                                                                         |
 | Traffic policies                                                                                   | Nav     | Out of scope  | Works    | Versioned trees of routing rules; a record that one made is shown and can't be edited                     |
 | Profiles                                                                                           | Nav     | Out of scope  | -        | Shared between accounts; the emulator runs one account                                                    |

@@ -62,6 +62,9 @@ describe('resourceHref', () => {
       'arn:aws:apigateway:us-east-1::/domainnames/api.example.net',
       '/apigateway/domain-names/http/api.example.net',
     ],
+    ['arn:aws:route53:::hostedzone/Z4B5A6978', '/route53/hosted-zones/Z4B5A6978'],
+    ['arn:aws:route53:::healthcheck/4b5a-6978', '/route53/health-checks/4b5a-6978'],
+    ['arn:aws:route53:::cidrcollection/4b5a-6978', '/route53/cidr-collections/4b5a-6978'],
     [
       'arn:aws:ssm:us-east-1:000000000000:parameter/app/prod/url',
       '/ssm/parameters/%2Fapp%2Fprod%2Furl/overview',
@@ -88,6 +91,7 @@ describe('resourceHref', () => {
     'arn:aws:iam::000000000000:server-certificate/web',
     'arn:aws:elasticloadbalancing:us-east-1:000000000000:targetgroup/web/4b5a6978',
     'arn:aws:apigateway:us-east-1::/restapis/4b5a6978',
+    'arn:aws:route53:::change/C4B5A6978',
     'arn:aws:ssm:us-east-1:000000000000:document/orders',
     `${STATES_PREFIX}:activity:approve`,
     `${STATES_PREFIX}:express:orders:order-17:4b5a6978`,
