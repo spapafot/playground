@@ -1,3 +1,8 @@
+/* It gets the focus only to give the keyboard a place in a new panel */
+.waf-panel-frame:focus {
+  outline: none;
+}
+
 /* The buttons at the end of a panel stand on their own line, as in the console */
 .waf-panel-footer {
   display: flex;

@@ -6,7 +6,6 @@ import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { TableProps } from '@cloudscape-design/components/table';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 
 import { CopyableValue } from '../../../components/CopyableValue';
 import { InfoLink } from '../../../components/InfoLink';
@@ -144,9 +143,8 @@ const MENU_TARGETS = new Map<string, (key: WafKey) => string>([
 
 /** The list of web ACLs. All work on one of them is in a panel next to it. */
 export function WebAclsPage() {
-  const navigate = useNavigate();
   const query = useWebAcls();
-  const { address, open, discard, leaveDialog } = usePanels(WEB_ACL_PANELS, webAclPanel);
+  const { address, open, goTo, discard, leaveDialog } = usePanels(WEB_ACL_PANELS, webAclPanel);
   const [deletedKey, setDeletedKey] = useState<WafKey | null>(null);
   const openKey = address && wafKeyText(address.key);
   const selected = query.data?.find((webAcl) => wafKeyText(webAcl) === openKey);
@@ -154,7 +152,7 @@ export function WebAclsPage() {
   function chooseAction(actionId: string): void {
     if (!selected) return;
     const target = MENU_TARGETS.get(actionId);
-    if (target) navigate(target(selected));
+    if (target) goTo(target(selected));
     else setDeletedKey(selected);
   }
 
@@ -177,7 +175,7 @@ export function WebAclsPage() {
         selected={selected}
         onSelect={(webAcl) => open({ key: webAcl })}
         emptyAction={
-          <Button onClick={() => navigate(wafPaths.createWebAcl)}>
+          <Button onClick={() => goTo(wafPaths.createWebAcl)}>
             Create protection pack (web ACL)
           </Button>
         }
@@ -190,7 +188,7 @@ export function WebAclsPage() {
             >
               Actions
             </ButtonDropdown>
-            <Button variant="primary" onClick={() => navigate(wafPaths.createWebAcl)}>
+            <Button variant="primary" onClick={() => goTo(wafPaths.createWebAcl)}>
               Create protection pack (web ACL)
             </Button>
           </SpaceBetween>

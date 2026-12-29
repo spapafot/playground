@@ -49,9 +49,10 @@ Built without a capture (from console conventions):
 
 ## Panels
 
-- A panel is at the side, takes half of the window, and has no preferences. Its title is at the top; the way back, "Cancel" and the other buttons are in the content.
+- A panel is at the side, takes half of the window, and has no preferences. The side navigation closes while it is open. Its title is at the top; the way back, "Cancel" and the other buttons are in the content.
 - **Its address is in the query of the list**, so a link, a reload and the back button work, and the list keeps its filter. Closing the panel takes it out of the address. An unknown name shows the first panel, a deleted web ACL "not found".
-- **Unsaved input:** closing the panel, the back button, a link to another panel or page and a reload ask first: "Leave page", "Are you sure that you want to leave the current page? The changes that you made won't be saved." with "Cancel" and "Leave" (convention). The back button out of the list itself can't be stopped.
+- **Unsaved input:** closing the panel, the back button, a reload, and every link, button and menu that leads to another panel or page ask first: "Leave page", "Are you sure that you want to leave the current page? The changes that you made won't be saved." with "Cancel" and "Leave" (convention). "Cancel" asks the same when the order of the rules was changed. The service search and going back several pages at once don't ask, as everywhere in Playground, because the router can't hold a navigation.
+- **Keyboard:** when a panel is replaced by the next one, that one takes the focus. After closing, the row of the panel has it.
 - The breadcrumb adds the name of the web ACL while one of its panels is open.
 
 ## Every save

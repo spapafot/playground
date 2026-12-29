@@ -100,6 +100,57 @@ describe('the rules of a web ACL', () => {
     });
   });
 
+  it('should ask before Cancel drops a changed order', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi(routes);
+    renderApp(wafPaths.webAcl(webAclKey, 'rules'));
+    await moveFirstRuleDown(user);
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Leave page' });
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(shownNames()).toEqual(['per-client', 'block-coffee']);
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await user.click(await screen.findByRole('button', { name: 'Leave' }));
+
+    expect(await screen.findByRole('button', { name: 'Edit rule order' })).toBeInTheDocument();
+    expect(shownNames()).toEqual(['block-coffee', 'per-client']);
+    expect(getRequestBodies(fetchMock, 'PUT', ORDER_ROUTE)).toEqual([]);
+  });
+
+  it('should drop an order that is still the same without a question', async () => {
+    const user = userEvent.setup();
+    mockApi(routes);
+    renderApp(wafPaths.webAcl(webAclKey, 'rules'));
+    await user.click(await screen.findByRole('button', { name: 'Edit rule order' }));
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.getByRole('button', { name: 'Edit rule order' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Leave page' })).not.toBeInTheDocument();
+  });
+
+  it('should say when the capacities cannot be loaded, and show the rules anyway', async () => {
+    const user = userEvent.setup();
+    let isBroken = true;
+    mockApi({
+      ...routes,
+      [`${WEB_ACL_ROUTE}/rule-capacities`]: () =>
+        isBroken
+          ? { status: 500, body: errorBody('InternalError', 'It broke') }
+          : { body: { capacities: { 'block-coffee': 2 } } },
+    });
+    renderApp(wafPaths.webAcl(webAclKey, 'rules'));
+    expect(await screen.findByText('It broke')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'block-coffee' })).toBeInTheDocument();
+
+    isBroken = false;
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+
+    expect(await screen.findByText('2 WCU')).toBeInTheDocument();
+  });
+
   it('should say that there are no rules', async () => {
     mockApi({
       ...routes,

@@ -6,7 +6,6 @@ import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { TableProps } from '@cloudscape-design/components/table';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 
 import { CopyableValue } from '../../../components/CopyableValue';
 import { RouterLink } from '../../../components/RouterLink';
@@ -79,9 +78,8 @@ const ACTIONS: ButtonDropdownProps.Items = [
 
 /** The list of rule groups. All work on one of them is in a panel next to it. */
 export function RuleGroupsPage() {
-  const navigate = useNavigate();
   const query = useRuleGroups();
-  const { address, open, discard, leaveDialog } = usePanels(
+  const { address, open, goTo, discard, leaveDialog } = usePanels(
     RULE_GROUP_PANELS,
     ruleGroupPanel,
     CREATE_RULE_GROUP_PANEL,
@@ -113,7 +111,7 @@ export function RuleGroupsPage() {
         selected={selected}
         onSelect={(group) => open({ key: group })}
         emptyAction={
-          <Button onClick={() => navigate(wafPaths.createRuleGroup)}>Create rule group</Button>
+          <Button onClick={() => goTo(wafPaths.createRuleGroup)}>Create rule group</Button>
         }
         actions={
           <SpaceBetween direction="horizontal" size="xs">
@@ -124,7 +122,7 @@ export function RuleGroupsPage() {
             >
               Actions
             </ButtonDropdown>
-            <Button variant="primary" onClick={() => navigate(wafPaths.createRuleGroup)}>
+            <Button variant="primary" onClick={() => goTo(wafPaths.createRuleGroup)}>
               Create rule group
             </Button>
           </SpaceBetween>

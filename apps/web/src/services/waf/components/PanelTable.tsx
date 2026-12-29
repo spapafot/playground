@@ -6,13 +6,14 @@ import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table, { type TableProps } from '@cloudscape-design/components/table';
 import TextFilter from '@cloudscape-design/components/text-filter';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 
 import { EmptyState } from '../../../components/EmptyState';
 import type { ResourceQuery } from '../../../components/ResourceTable';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../components/TablePreferences';
 import { matchCountText } from '../../../utils/match-count';
+import { useFocusOfClosedRow } from '../panels/panel-focus';
 import { SCOPE_LABELS } from '../waf-labels';
 import { wafKeyText } from '../waf-paths';
 import type { WafResource } from '../waf-types';
@@ -84,6 +85,13 @@ export function PanelTable<Item extends WafResource>({
     sorting: { defaultState: { sortingColumn: columnDefinitions[0] ?? {} } },
   });
 
+  const list = useRef<HTMLDivElement>(null);
+  const selectedKey = selected && wafKeyText(selected);
+  useFocusOfClosedRow(
+    list,
+    collection.items.findIndex((item) => wafKeyText(item) === selectedKey),
+  );
+
   const empty =
     error && !data ? (
       <EmptyState
@@ -103,81 +111,83 @@ export function PanelTable<Item extends WafResource>({
           onRetry={() => void refetch()}
         />
       )}
-      <Table
-        {...collection.collectionProps}
-        items={collection.items}
-        columnDefinitions={columnDefinitions}
-        trackBy={wafKeyText}
-        selectionType="single"
-        selectedItems={selected ? [selected] : []}
-        onSelectionChange={({ detail }) => {
-          const [item] = detail.selectedItems;
-          if (item) onSelect(item);
-        }}
-        resizableColumns
-        loading={isPending}
-        loadingText={`Loading ${resourceLabel}`}
-        empty={empty}
-        enableKeyboardNavigation
-        ariaLabels={{
-          selectionGroupLabel: `${title} selection`,
-          itemSelectionLabel: (_selection, item) => `Select ${item.name}`,
-          tableLabel: title,
-        }}
-        header={
-          <Header
-            counter={data && `(${data.length})`}
-            description={description}
-            info={info}
-            actions={
-              <SpaceBetween direction="horizontal" size="xs">
-                <Button
-                  iconName="refresh"
-                  ariaLabel={`Refresh ${resourceLabel}`}
-                  loading={isFetching && !isPending}
-                  onClick={() => void refetch()}
-                />
-                {actions}
-              </SpaceBetween>
-            }
-          >
-            {title}
-          </Header>
-        }
-        filter={
-          <SpaceBetween direction="horizontal" size="xs" alignItems="end">
-            <TextFilter
-              {...collection.filterProps}
-              filteringPlaceholder={filteringPlaceholder}
-              filteringAriaLabel={filteringPlaceholder}
-              countText={matchCountText(collection.filteredItemsCount)}
+      <div ref={list}>
+        <Table
+          {...collection.collectionProps}
+          items={collection.items}
+          columnDefinitions={columnDefinitions}
+          trackBy={wafKeyText}
+          selectionType="single"
+          selectedItems={selected ? [selected] : []}
+          onSelectionChange={({ detail }) => {
+            const [item] = detail.selectedItems;
+            if (item) onSelect(item);
+          }}
+          resizableColumns
+          loading={isPending}
+          loadingText={`Loading ${resourceLabel}`}
+          empty={empty}
+          enableKeyboardNavigation
+          ariaLabels={{
+            selectionGroupLabel: `${title} selection`,
+            itemSelectionLabel: (_selection, item) => `Select ${item.name}`,
+            tableLabel: title,
+          }}
+          header={
+            <Header
+              counter={data && `(${data.length})`}
+              description={description}
+              info={info}
+              actions={
+                <SpaceBetween direction="horizontal" size="xs">
+                  <Button
+                    iconName="refresh"
+                    ariaLabel={`Refresh ${resourceLabel}`}
+                    loading={isFetching && !isPending}
+                    onClick={() => void refetch()}
+                  />
+                  {actions}
+                </SpaceBetween>
+              }
+            >
+              {title}
+            </Header>
+          }
+          filter={
+            <SpaceBetween direction="horizontal" size="xs" alignItems="end">
+              <TextFilter
+                {...collection.filterProps}
+                filteringPlaceholder={filteringPlaceholder}
+                filteringAriaLabel={filteringPlaceholder}
+                countText={matchCountText(collection.filteredItemsCount)}
+              />
+              <Select
+                inlineLabelText="Region scope"
+                selectedOption={scope}
+                options={SCOPE_OPTIONS}
+                onChange={({ detail }) => setScope(detail.selectedOption)}
+              />
+            </SpaceBetween>
+          }
+          pagination={
+            <Pagination
+              {...collection.paginationProps}
+              ariaLabels={{
+                nextPageLabel: 'Next page',
+                previousPageLabel: 'Previous page',
+                pageLabel: (pageNumber) => `Page ${pageNumber}`,
+              }}
             />
-            <Select
-              inlineLabelText="Region scope"
-              selectedOption={scope}
-              options={SCOPE_OPTIONS}
-              onChange={({ detail }) => setScope(detail.selectedOption)}
+          }
+          preferences={
+            <TablePreferences
+              pageSize={pageSize}
+              resourceLabel={resourceLabel}
+              onPageSizeChange={setPageSize}
             />
-          </SpaceBetween>
-        }
-        pagination={
-          <Pagination
-            {...collection.paginationProps}
-            ariaLabels={{
-              nextPageLabel: 'Next page',
-              previousPageLabel: 'Previous page',
-              pageLabel: (pageNumber) => `Page ${pageNumber}`,
-            }}
-          />
-        }
-        preferences={
-          <TablePreferences
-            pageSize={pageSize}
-            resourceLabel={resourceLabel}
-            onPageSizeChange={setPageSize}
-          />
-        }
-      />
+          }
+        />
+      </div>
     </SpaceBetween>
   );
 }

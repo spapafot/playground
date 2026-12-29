@@ -157,6 +157,33 @@ describe('the panels of a web ACL', () => {
     expect(screen.queryByRole('link', { name: /Manage rules/ })).not.toBeInTheDocument();
   });
 
+  it('should leave the focus where it is when the page opens with a panel', async () => {
+    mockApi(webAclRoutes);
+
+    renderApp(wafPaths.webAcl(webAclKey));
+    await screen.findByRole('link', { name: /Manage rules/ });
+
+    expect(document.body).toHaveFocus();
+  });
+
+  it('should move the focus into the next panel, and to the row after the panel closed', async () => {
+    const user = userEvent.setup();
+    mockApi(webAclRoutes);
+    renderApp(wafPaths.webAcl(webAclKey));
+
+    (await screen.findByRole('link', { name: /Manage details/ })).focus();
+    await user.keyboard('{Enter}');
+
+    const title = await screen.findByText('Protection pack (web ACL) behavior');
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toContainElement(title);
+
+    screen.getByRole('button', { name: 'Close panel' }).focus();
+    await user.keyboard('{Enter}');
+
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Select shop' })).toHaveFocus());
+  });
+
   it('should say when the web ACL of the address does not exist', async () => {
     mockApi({
       ...webAclRoutes,
@@ -226,6 +253,46 @@ describe('a panel with unsaved input', () => {
 
     await user.click(screen.getByRole('button', { name: 'Leave' }));
     await waitFor(() => expect(address()).toContain('/dashboard'));
+  });
+});
+
+describe('leaving a panel with unsaved input by the buttons of the page', () => {
+  const CREATE = 'Create protection pack (web ACL)';
+
+  it.each([
+    ['the create button', ['button', CREATE], wafPaths.createWebAcl],
+    ['the menu', ['menuitem', 'Manage logging configuration'], wafPaths.logging(webAclKey)],
+    ['the menu', ['menuitem', 'View dashboard'], wafPaths.dashboard(webAclKey)],
+    ['the menu', ['menuitem', 'Manage rules'], wafPaths.webAcl(webAclKey, 'rules')],
+  ])('should ask before %s leads to %j', async (_way, [role = '', name], target) => {
+    const user = userEvent.setup();
+    mockApi(webAclRoutes);
+    renderBrowser(wafPaths.webAcl(webAclKey, 'details'));
+    await changeDescription(user, 'A new text');
+
+    if (role === 'menuitem') await user.click(screen.getByRole('button', { name: 'Actions' }));
+    await user.click(await screen.findByRole(role, { name }));
+    const dialog = await screen.findByRole('dialog', LEAVE_DIALOG);
+    expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue('A new text');
+    await user.click(within(dialog).getByRole('button', { name: 'Leave' }));
+
+    await waitFor(() => expect(address()).toBe(target));
+    expect(screen.queryByRole('dialog', LEAVE_DIALOG)).not.toBeInTheDocument();
+  });
+
+  it('should keep the input when the user stays', async () => {
+    const user = userEvent.setup();
+    mockApi(webAclRoutes);
+    renderBrowser(wafPaths.webAcl(webAclKey, 'details'));
+    await changeDescription(user, 'A new text');
+
+    await user.click(screen.getByRole('button', { name: CREATE }));
+    const dialog = await screen.findByRole('dialog', LEAVE_DIALOG);
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog', LEAVE_DIALOG)).not.toBeInTheDocument());
+    expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue('A new text');
+    expect(address()).toBe(wafPaths.webAcl(webAclKey, 'details'));
   });
 });
 

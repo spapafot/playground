@@ -1,7 +1,9 @@
 import ActionCard from '@cloudscape-design/components/action-card';
 import Icon, { type IconProps } from '@cloudscape-design/components/icon';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useNavigate } from 'react-router-dom';
+
+import { usePanelNavigation } from './panel-navigation';
+import './panel-cards.css';
 
 export interface PanelCard {
   title: string;
@@ -12,12 +14,13 @@ export interface PanelCard {
 
 /** The ways from the start panel of a web ACL or rule group to its other panels and pages. */
 export function PanelCards({ cards }: { cards: readonly PanelCard[] }) {
-  const navigate = useNavigate();
+  const { goTo } = usePanelNavigation();
   return (
     <SpaceBetween size="s">
       {cards.map(({ title, description, icon, href }) => (
         <ActionCard
           key={title}
+          className="waf-panel-card"
           header={title}
           description={description}
           icon={<Icon name={icon} size="medium" />}
@@ -25,7 +28,7 @@ export function PanelCards({ cards }: { cards: readonly PanelCard[] }) {
           href={href}
           onFollow={(event) => {
             event.preventDefault();
-            navigate(href);
+            goTo(href);
           }}
         />
       ))}

@@ -11,9 +11,11 @@ import { isChangedSinceOpened } from '../../../api/client';
 import { saveFailure } from '../../../api/use-loaded-state';
 import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
+import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
 import { useNotifications } from '../../../shell/notifications';
 import { isSameValue } from '../../../utils/changed-fields';
+import { LeavePageDialog } from '../panels/LeavePageDialog';
 import { usePanelNavigation, useUnsavedInput } from '../panels/panel-navigation';
 import { PanelBody } from '../panels/PanelBody';
 import type { RuleHolderRef } from '../panels/rule-holder';
@@ -31,12 +33,13 @@ interface RuleListProps {
 function RuleList({ holder: { kind, key }, rules }: RuleListProps) {
   const { notify } = useNotifications();
   const { hrefOf, open } = usePanelNavigation();
-  const { data: capacities } = useRuleCapacities(kind, key);
+  const capacityQuery = useRuleCapacities(kind, key);
   const save = useWafSave((edit: OrderEdit) => wafApi.reorderRules(kind, key, edit));
   const names = rules.map((rule) => rule.Name);
   /** The order that is being edited, and the stored one that it was made from. */
   const [edit, setEdit] = useState<OrderEdit | null>(null);
   const isChanged = edit !== null && !isSameValue(edit.names, edit.loaded);
+  const [isAsking, setIsAsking] = useState(false);
   useUnsavedInput(isChanged);
 
   // Somebody else can add or delete rules at any time
@@ -46,7 +49,14 @@ function RuleList({ holder: { kind, key }, rules }: RuleListProps) {
 
   function stopEditing(): void {
     setEdit(null);
+    setIsAsking(false);
     save.reset();
+  }
+
+  function cancel(): void {
+    if (isChanged) setIsAsking(true);
+    else if (edit) stopEditing();
+    else open();
   }
 
   function saveOrder(): void {
@@ -69,7 +79,7 @@ function RuleList({ holder: { kind, key }, rules }: RuleListProps) {
       error={saveFailure(save.error, 'Failed to save the order of the rules')}
       footer={
         <SpaceBetween direction="horizontal" size="xs">
-          <Button variant="link" onClick={() => (edit ? stopEditing() : open())}>
+          <Button variant="link" onClick={cancel}>
             Cancel
           </Button>
           {edit ? (
@@ -95,6 +105,13 @@ function RuleList({ holder: { kind, key }, rules }: RuleListProps) {
         <Box color="text-body-secondary" fontSize="body-s">
           Rules are shown in ascending rule priority order.
         </Box>
+        {capacityQuery.error && (
+          <ResourceErrorAlert
+            error={capacityQuery.error}
+            resourceLabel="the capacity of the rules"
+            onRetry={() => void capacityQuery.refetch()}
+          />
+        )}
         {rules.length === 0 ? (
           <Box color="text-status-inactive">No rules</Box>
         ) : (
@@ -107,7 +124,7 @@ function RuleList({ holder: { kind, key }, rules }: RuleListProps) {
               setEdit(edit && { ...edit, names: detail.items.map((rule) => rule.Name) })
             }
             renderItem={(rule) => {
-              const capacity = capacities?.[rule.Name];
+              const capacity = capacityQuery.data?.[rule.Name];
               return {
                 id: rule.Name,
                 announcementLabel: rule.Name,
@@ -146,6 +163,7 @@ function RuleList({ holder: { kind, key }, rules }: RuleListProps) {
           Saving again puts them in the order above. Rules that were added meanwhile are at the end.
         </ChangedElsewhereAlert>
       )}
+      {isAsking && <LeavePageDialog onLeave={stopEditing} onStay={() => setIsAsking(false)} />}
     </PanelBody>
   );
 }

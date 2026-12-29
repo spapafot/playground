@@ -8,7 +8,9 @@ export interface PanelNavigation {
   hrefOf: (panel?: string, item?: string) => string;
   /** Opens another panel of the same resource. Asks first when there is unsaved input. */
   open: (panel?: string, item?: string) => void;
-  /** The same after a save, when what was typed is stored and there is nothing to ask. */
+  /** Opens any page of Playground. Asks first when there is unsaved input. */
+  goTo: (href: string) => void;
+  /** The same as `open` after a save, when what was typed is stored and there is nothing to ask. */
   finish: (panel?: string, item?: string) => void;
   /** Opens a panel of a resource that a form has just created. */
   finishCreation: (address: PanelAddress) => void;

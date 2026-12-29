@@ -1,0 +1,8 @@
+/* Cloudscape's own border is blue, which marks what is chosen in this console */
+.waf-panel-card {
+  --awsui-style-border-color: var(--playground-color-border-control);
+}
+
+.waf-panel-card:hover {
+  --awsui-style-border-color: var(--playground-color-text);
+}
