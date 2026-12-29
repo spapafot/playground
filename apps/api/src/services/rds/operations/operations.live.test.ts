@@ -4,9 +4,22 @@ import {
   DeleteEventSubscriptionCommand,
   DescribeDBInstancesCommand,
   RDSClient,
+  RebootDBInstanceCommand,
   waitUntilDBInstanceAvailable,
 } from '@aws-sdk/client-rds';
-import { CreateTopicCommand, DeleteTopicCommand, SNSClient } from '@aws-sdk/client-sns';
+import {
+  CreateTopicCommand,
+  DeleteTopicCommand,
+  SNSClient,
+  SubscribeCommand,
+} from '@aws-sdk/client-sns';
+import {
+  CreateQueueCommand,
+  DeleteQueueCommand,
+  ReceiveMessageCommand,
+  SetQueueAttributesCommand,
+  SQSClient,
+} from '@aws-sdk/client-sqs';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { loadConfig } from '../../../config.js';
 import { ClientFactory } from '../../../emulator/client-factory.js';
@@ -25,11 +38,15 @@ const OVERRIDE_CA = 'rds-ca-ecc384-g1';
 const SYSTEM_DEFAULT_CA = 'rds-ca-rsa2048-g1';
 const CERTIFICATE_POLL_ATTEMPTS = 20;
 const CERTIFICATE_POLL_INTERVAL_MS = 250;
+const DELIVERY_TIMEOUT_MS = 30_000;
+const RECEIVE_ATTEMPTS = 5;
+const RECEIVE_WAIT_SECONDS = 2;
 
 const config = loadConfig();
 const clients = new ClientFactory(config, new EmulatorConnection(config));
 const rds = clients.provider('rds-operations-live', (baseConfig) => new RDSClient(baseConfig));
 const sns = clients.provider('rds-operations-live-sns', (baseConfig) => new SNSClient(baseConfig));
+const sqs = clients.provider('rds-operations-live-sqs', (baseConfig) => new SQSClient(baseConfig));
 const app = liveApp();
 
 const instanceId = uniqueName(`${NAME_PREFIX}-db`);
@@ -54,6 +71,25 @@ async function waitForCertificate(expected: string): Promise<string | undefined>
     await new Promise((resolve) => setTimeout(resolve, CERTIFICATE_POLL_INTERVAL_MS));
   }
   return current;
+}
+
+/** The texts of the notifications that reach the queue, until one holds `text`. */
+async function receiveNotifications(QueueUrl: string, text: string): Promise<string[]> {
+  const received: string[] = [];
+  for (let attempt = 0; attempt < RECEIVE_ATTEMPTS; attempt += 1) {
+    const { Messages } = await sqs().send(
+      new ReceiveMessageCommand({
+        QueueUrl,
+        MaxNumberOfMessages: 10,
+        WaitTimeSeconds: RECEIVE_WAIT_SECONDS,
+      }),
+    );
+    for (const { Body = '{}' } of Messages ?? []) {
+      received.push((JSON.parse(Body) as { Message: string }).Message);
+    }
+    if (received.some((message) => message.includes(text))) break;
+  }
+  return received;
 }
 
 function send(path: string, method: string, body?: unknown): Promise<Response> {
@@ -205,6 +241,57 @@ describeLive('RDS operations routes (live)', () => {
     const missing = await send(`/event-subscriptions/${subscriptionName}`, 'GET');
     expect(missing.status).toBe(404);
   });
+
+  it(
+    'should publish the events of a DB instance to the topic of a subscription',
+    async () => {
+      // Arrange
+      const name = uniqueName(`${NAME_PREFIX}-delivery`);
+      const { QueueUrl = '' } = await sqs().send(new CreateQueueCommand({ QueueName: name }));
+      const queueArn = `arn:aws:sqs:us-east-1:000000000000:${name}`;
+      const Policy = JSON.stringify({
+        Version: '2012-10-17',
+        Statement: [
+          {
+            Effect: 'Allow',
+            Principal: { Service: 'sns.amazonaws.com' },
+            Action: 'sqs:SendMessage',
+            Resource: queueArn,
+          },
+        ],
+      });
+      await sqs().send(new SetQueueAttributesCommand({ QueueUrl, Attributes: { Policy } }));
+      await sns().send(
+        new SubscribeCommand({ TopicArn: topicArn, Protocol: 'sqs', Endpoint: queueArn }),
+      );
+      try {
+        const created = await send('/event-subscriptions', 'POST', {
+          name,
+          snsTopicArn: topicArn,
+          sourceType: 'db-instance',
+          sourceIds: [instanceId],
+          eventCategories: [],
+          enabled: true,
+        });
+
+        // Act
+        await rds().send(new RebootDBInstanceCommand({ DBInstanceIdentifier: instanceId }));
+        const notifications = await receiveNotifications(QueueUrl, instanceId);
+
+        // Assert
+        expect(created.status).toBe(201);
+        expect(notifications.some((message) => message.includes(instanceId))).toBe(true);
+      } finally {
+        await send(`/event-subscriptions/${name}`, 'DELETE');
+        await sqs().send(new DeleteQueueCommand({ QueueUrl }));
+        await waitUntilDBInstanceAvailable(
+          { client: rds(), maxWaitTime: WAIT_SECONDS, minDelay: 1 },
+          { DBInstanceIdentifier: instanceId },
+        );
+      }
+    },
+    DELIVERY_TIMEOUT_MS,
+  );
 
   it('should list the recommendations of the seeded instance', async () => {
     const { recommendations } = await getJson<{ recommendations: RecommendationDto[] }>(

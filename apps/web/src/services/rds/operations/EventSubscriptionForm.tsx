@@ -225,8 +225,8 @@ function SourceSection(props: EventSubscriptionFormProps) {
 
 /**
  * The create and edit form's containers (built without a capture, docs/screens/rds-operations.md
- * "Create event subscription"). "New email topic" is left out: the emulator's subscriptions
- * publish nothing and it sends no email.
+ * "Create event subscription"). "New email topic" is left out, because the emulator sends no
+ * email.
  */
 export function EventSubscriptionForm(props: EventSubscriptionFormProps) {
   return (
