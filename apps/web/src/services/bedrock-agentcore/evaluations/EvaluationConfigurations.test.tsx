@@ -261,12 +261,15 @@ describe('Edit evaluation configuration', () => {
 
     // Act and assert
     await openForm();
-    const deleted = await screen.findByRole('checkbox', { name: `${EVALUATOR_ID} (deleted)` });
-    expect(deleted).toBeChecked();
+    const name = `${EVALUATOR_ID} (deleted)`;
+    const deleted = () => screen.getByRole('checkbox', { name });
+    expect(await screen.findByRole('checkbox', { name })).toBeChecked();
     expect(screen.queryByText('Builtin.Correctness (deleted)')).toBeNull();
     // It can come back after it was taken away
-    await user.click(deleted);
-    expect(deleted).not.toBeChecked();
+    await user.click(deleted());
+    expect(deleted()).not.toBeChecked();
+    await user.click(deleted());
+    expect(deleted()).toBeChecked();
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     await screen.findByRole('heading', { level: 1, name: CONFIGURATION_NAME });
     expect(await screen.findByText(`${EVALUATOR_ID} (deleted)`)).toBeVisible();

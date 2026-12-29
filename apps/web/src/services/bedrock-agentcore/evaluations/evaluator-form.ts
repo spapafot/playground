@@ -125,9 +125,14 @@ function fractionError(text: string): string | undefined {
   return isValid ? undefined : 'Enter a number from 0 to 1.';
 }
 
-function instructionsError({ instructions, level }: EvaluatorFormValues): string | undefined {
+/** The service stores longer instructions than the form takes; one of those is no mistake. */
+function instructionsError(
+  { instructions, level }: EvaluatorFormValues,
+  storedInstructions: readonly string[],
+): string | undefined {
   if (!instructions.trim()) return 'Enter the instruction.';
-  if (instructions.length > MAX_INSTRUCTIONS_LENGTH) {
+  const isStored = storedInstructions.includes(instructions);
+  if (instructions.length > MAX_INSTRUCTIONS_LENGTH && !isStored) {
     return `Use up to ${MAX_INSTRUCTIONS_LENGTH} characters.`;
   }
   return placeholdersOf(level).some((placeholder) => instructions.includes(placeholder))
@@ -151,15 +156,20 @@ function ratingLevelErrors(row: RatingLevelRow, type: RatingScaleType): RatingLe
   return errors;
 }
 
-function judgeErrors(
-  values: EvaluatorFormValues,
-  storedLevels: readonly RatingLevelRow[],
-): EvaluatorFormErrors {
+/** What the evaluator has already. It is not checked again. */
+interface StoredSettings {
+  levels: readonly RatingLevelRow[];
+  instructions: readonly string[];
+}
+
+const NOTHING_STORED: StoredSettings = { levels: [], instructions: [] };
+
+function judgeErrors(values: EvaluatorFormValues, stored: StoredSettings): EvaluatorFormErrors {
   const { maxTokens, ratingLevels, scaleType } = values;
-  const isStored = (row: RatingLevelRow) => storedLevels.some((level) => isSameValue(level, row));
+  const isStored = (row: RatingLevelRow) => stored.levels.some((level) => isSameValue(level, row));
   const isWholeNumber = WHOLE_NUMBER_PATTERN.test(maxTokens.trim());
   return {
-    instructions: instructionsError(values),
+    instructions: instructionsError(values, stored.instructions),
     modelId: values.modelId.trim() ? undefined : 'Choose or enter a model.',
     maxTokens: maxTokens.trim() && !isWholeNumber ? 'Enter a whole number from 1.' : undefined,
     temperature: fractionError(values.temperature),
@@ -180,10 +190,9 @@ function lambdaErrors({ functionArn, timeout }: EvaluatorFormValues): EvaluatorF
   };
 }
 
-/** A level that is one of the `storedLevels` is not checked. */
 export function validateEvaluatorForm(
   values: EvaluatorFormValues,
-  storedLevels: readonly RatingLevelRow[] = [],
+  stored: StoredSettings = NOTHING_STORED,
 ): EvaluatorFormErrors {
   let name: string | undefined;
   if (!values.name) name = 'Enter a name.';
@@ -192,7 +201,7 @@ export function validateEvaluatorForm(
     name,
     description:
       values.description.length > MAX_DESCRIPTION_LENGTH ? 'Use up to 200 characters.' : undefined,
-    ...(values.kind === 'JUDGE' ? judgeErrors(values, storedLevels) : lambdaErrors(values)),
+    ...(values.kind === 'JUDGE' ? judgeErrors(values, stored) : lambdaErrors(values)),
   };
 }
 
@@ -304,10 +313,11 @@ export function validateEvaluatorChanges(
 ): EvaluatorFormErrors {
   const stored = storedStates(firstOpened, opened);
   const ofSameKind = stored.filter(({ kind }) => kind === values.kind);
-  const storedLevels = ofSameKind
+  const levels = ofSameKind
     .filter(({ scaleType }) => scaleType === values.scaleType)
     .flatMap(({ ratingLevels }) => ratingLevels);
-  const { description, ...settings } = validateEvaluatorForm(values, storedLevels);
+  const instructions = ofSameKind.map((state) => state.instructions);
+  const { description, ...settings } = validateEvaluatorForm(values, { levels, instructions });
   return {
     ...errorsOfEdits(
       { description: values.description ? description : DESCRIPTION_REMOVED },
