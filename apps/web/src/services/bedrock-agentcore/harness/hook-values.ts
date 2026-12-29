@@ -21,9 +21,9 @@ export const HOOK_EVENT_LABELS: Record<HarnessHookEvent, string> = {
 };
 
 export const HOOK_TARGET_LABELS: Record<HarnessHookTarget['type'], string> = {
-  LAMBDA: 'Lambda function',
-  SNS: 'SNS topic',
-  EVENT_BRIDGE: 'EventBridge event bus',
+  LAMBDA: 'Lambda',
+  SNS: 'SNS',
+  EVENT_BRIDGE: 'EventBridge',
 };
 
 export const FAILURE_MODE_LABELS: Record<HookDecision, string> = {
@@ -123,7 +123,7 @@ export function validateHooks(
   return errors.some((entry) => Object.values(entry).some(Boolean)) ? errors : undefined;
 }
 
-/** "guard: Before an invocation, Lambda function <ARN>, 60 seconds, Deny the step" */
+/** "guard: Before an invocation, Lambda <ARN>, 60 seconds, Deny the step" */
 export function describeHook({ name, event, target }: HarnessHook): string {
   const parts = [HOOK_EVENT_LABELS[event], `${HOOK_TARGET_LABELS[target.type]} ${target.arn}`];
   if (target.type === 'LAMBDA') {

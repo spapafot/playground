@@ -14,6 +14,7 @@ interface VpcFieldsProps {
   errors: VpcErrors | null;
   /** Under the VPC label, for example "The VPC that the agent runs in." */
   description: string;
+  placeholder?: string;
   subnetsDescription?: string;
   securityGroupsDescription?: string;
 }
@@ -33,6 +34,7 @@ export function VpcFields({
   onChange,
   errors,
   description,
+  placeholder = 'Enter VPC configuration',
   subnetsDescription,
   securityGroupsDescription,
 }: VpcFieldsProps) {
@@ -83,7 +85,7 @@ export function VpcFields({
           loadingText="Loading VPCs"
           errorText="The VPCs could not be loaded."
           empty="No VPCs"
-          placeholder="Choose a VPC"
+          placeholder={placeholder}
           onChange={({ detail }) =>
             // Subnets and security groups belong to one VPC
             onChange({

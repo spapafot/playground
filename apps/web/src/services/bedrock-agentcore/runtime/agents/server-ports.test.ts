@@ -3,13 +3,20 @@ import { describe, expect, it } from 'vitest';
 import {
   addressForProtocol,
   allowedPortsError,
+  describePorts,
   formatPorts,
-  parsePorts,
+  type PortEntry,
+  portEntries,
   serverAddressValues,
   serverPathError,
   serverPortError,
+  toPortRanges,
   toServerAddress,
 } from './server-ports';
+
+function ports(...texts: string[]): PortEntry[] {
+  return texts.map((text) => ({ kind: text.includes('-') ? 'RANGE' : 'PORT', text }));
+}
 
 describe('server-ports', () => {
   it('should follow the defaults of a new protocol but keep a typed port', () => {
@@ -55,7 +62,7 @@ describe('server-ports', () => {
 
   it('should read ports and ranges and write them again', () => {
     // Act
-    const ranges = parsePorts(' 8080, 9000 - 9010 ,');
+    const ranges = toPortRanges(ports(' 8080', '9000 - 9010 ', ''));
 
     // Assert
     expect(ranges).toEqual([
@@ -63,17 +70,25 @@ describe('server-ports', () => {
       { from: 9000, to: 9010 },
     ]);
     expect(formatPorts(ranges)).toBe('8080, 9000-9010');
-    expect(allowedPortsError('8080, 9000-9010')).toBeNull();
+    expect(describePorts(portEntries(ranges))).toBe('8080, 9000-9010');
+    expect(portEntries(ranges)).toEqual(ports('8080', '9000-9010'));
+    expect(allowedPortsError(ports('8080', '9000-9010'))).toBeNull();
   });
 
   it.each([
-    ['', 'Enter at least one port.'],
-    ['8080, x', 'Enter ports and ranges such as 8080, 9000-9010.'],
-    ['8001, 8002, 8003, 8004, 8005, 8006', 'Enter up to 5 ports or ranges.'],
-    ['9010-9000', 'Use ports between 8000 and 12000, without 8443.'],
-    ['8400-8500', 'Use ports between 8000 and 12000, without 8443.'],
-    ['8080, 8000-8100', 'Name each port only once.'],
-  ])('should refuse "%s" as the allowed ports', (text, message) => {
-    expect(allowedPortsError(text)).toBe(message);
+    [[''], 'Enter at least one port.'],
+    [['8080', 'x'], 'Enter a port such as 8080 or a port range such as 9000-9010.'],
+    [['8001', '8002', '8003', '8004', '8005', '8006'], 'Enter up to 5 ports or ranges.'],
+    [['9010-9000'], 'Use ports between 8000 and 12000, without 8443.'],
+    [['8400-8500'], 'Use ports between 8000 and 12000, without 8443.'],
+    [['8080', '8000-8100'], 'Name each port only once.'],
+  ])('should refuse %j as the allowed ports', (texts, message) => {
+    expect(allowedPortsError(ports(...texts))).toBe(message);
+  });
+
+  it('should refuse a range in the row of a port, and a port in the row of a range', () => {
+    const message = 'Enter a port such as 8080 or a port range such as 9000-9010.';
+    expect(allowedPortsError([{ kind: 'PORT', text: '9000-9010' }])).toBe(message);
+    expect(allowedPortsError([{ kind: 'RANGE', text: '9000' }])).toBe(message);
   });
 });

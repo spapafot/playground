@@ -10,7 +10,7 @@ import type {
 const BUILT_IN_TYPE = 'Builtin';
 
 const EVALUATOR_TYPES: Record<string, string> = {
-  [BUILT_IN_TYPE]: 'Built-in',
+  [BUILT_IN_TYPE]: 'Builtin',
   Custom: 'Custom',
   CustomCode: 'Custom code',
   CustomDerived: 'Custom derived',
@@ -54,6 +54,42 @@ const SETTING_LABELS: Record<string, string> = {
 
 export function isBuiltIn({ type }: Pick<EvaluatorSummary, 'type'>): boolean {
   return type === BUILT_IN_TYPE;
+}
+
+/** The console's groups of the built-in evaluators, in its order. */
+export const EVALUATOR_CATEGORIES = [
+  'Response quality evaluators',
+  'Task completion evaluators',
+  'Component level evaluators',
+  'Safety evaluators',
+] as const;
+
+const SAFETY_EVALUATORS = ['Builtin.Harmfulness', 'Builtin.Stereotyping'];
+
+/** The service tells only the level of an evaluator, which each group but the last one has. */
+export function evaluatorCategory({
+  id,
+  level,
+}: Pick<EvaluatorSummary, 'id' | 'level'>): (typeof EVALUATOR_CATEGORIES)[number] {
+  if (SAFETY_EVALUATORS.includes(id)) return 'Safety evaluators';
+  if (level === 'SESSION') return 'Task completion evaluators';
+  if (level === 'TOOL_CALL') return 'Component level evaluators';
+  return 'Response quality evaluators';
+}
+
+/** "Builtin.GoalSuccessRate" as "Goal success rate". The name of another evaluator stays. */
+export function formatEvaluatorName(name: string): string {
+  const [prefix, ...parts] = name.split('.');
+  if (prefix !== BUILT_IN_TYPE || parts.length === 0) return name;
+  const words = parts.join(' ').replace(/([a-z])([A-Z])/g, '$1 $2');
+  return words.charAt(0) + words.slice(1).toLowerCase();
+}
+
+/** The service starts these descriptions with a kind of metric, which the group says already. */
+export function builtInDescription({
+  description,
+}: Pick<EvaluatorSummary, 'description'>): string | undefined {
+  return description?.replace(/^[A-Za-z ]+ Metric\. /, '');
 }
 
 /** The IDs of the evaluators that the service provides, such as "Builtin.Correctness". */

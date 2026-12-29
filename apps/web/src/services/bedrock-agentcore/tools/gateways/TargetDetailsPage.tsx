@@ -91,7 +91,7 @@ function outboundAuthItems(auth: OutboundAuth): KeyValuePairsProps.Item[] {
   return items;
 }
 
-/** Built without a capture: the target's settings; Synchronize works on MCP servers only. */
+/** Built without a capture: the target's settings; Sync works on MCP servers only. */
 export function TargetDetailsPage() {
   const { gatewayId = '', targetId = '' } = useParams();
   const navigate = useNavigate();
@@ -147,7 +147,7 @@ export function TargetDetailsPage() {
               { label: 'Description', value: target.description ?? EMPTY_VALUE },
               { label: 'Created', value: formatDateTime(target.createdAt) },
               { label: 'Last updated', value: formatDateTime(target.updatedAt) },
-              { label: 'Last synchronized', value: formatDateTime(target.lastSynchronizedAt) },
+              { label: 'Last synced', value: formatDateTime(target.lastSynchronizedAt) },
             ]}
           />
         </Container>
@@ -190,7 +190,7 @@ export function TargetDetailsPage() {
                   loading={synchronize.isPending}
                   onClick={() => startSynchronize(target)}
                 >
-                  Synchronize
+                  Sync
                 </Button>
               )}
             </SpaceBetween>

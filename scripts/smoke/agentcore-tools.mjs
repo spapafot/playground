@@ -62,9 +62,13 @@ const recordingBucket = `${hyphenPrefix}-rec-${suffix}`;
 const lambdaRoleName = `${hyphenPrefix}-fn-${suffix}`;
 const componentId = `arn:aws:bedrock-agentcore:us-east-1:000000000000:gateway/${hyphenPrefix}-component`;
 
+// The answer to the deletion of a gateway that has targets
+const GATEWAY_REFUSAL = /DELETE \S+\/gateways\/[^/]+ -> 4\d\d$/;
+
 const problems = [];
 const transientProblems = [];
 let isWarmingUp = false;
+let isRefusalExpected = false;
 let transientErrorCount = 0;
 let screenshotIndex = 0;
 let functionArn = '';
@@ -80,6 +84,7 @@ function recordProblem(problem) {
     if (!isWarmingUp) transientProblems.push(problem);
     return;
   }
+  if (isRefusalExpected && GATEWAY_REFUSAL.test(problem)) return;
   if (!isWarmingUp) problems.push(problem);
 }
 
@@ -196,6 +201,12 @@ async function prepareData() {
   apiKeyArn = credentialProvider.arn;
 }
 
+/** The tags of a details page are in a closed section. */
+async function openTags(page) {
+  await page.getByRole('button', { name: /^Tags/ }).click();
+  await page.getByRole('row', { name: 'team support' }).waitFor();
+}
+
 async function addTag(page) {
   await page.getByRole('button', { name: 'Add new tag' }).click();
   await page.getByPlaceholder('Enter key').fill('team');
@@ -204,7 +215,7 @@ async function addTag(page) {
 
 /** Changes the tag of addTag on a details page. */
 async function changeTag(page) {
-  await page.getByRole('row', { name: 'team support' }).waitFor();
+  await openTags(page);
   await page.getByRole('button', { name: 'Manage tags' }).click();
   await page.getByRole('dialog').getByPlaceholder('Enter value').fill('sales');
   await page.getByRole('button', { name: 'Save changes' }).click();
@@ -240,7 +251,7 @@ async function browserPages(page) {
   await page.getByRole('heading', { level: 1, name: browserName }).waitFor();
   await page.getByText('Enabled', { exact: true }).waitFor();
   await page.getByText(`s3://${recordingBucket}/sessions/`).waitFor();
-  await page.getByRole('row', { name: 'team support' }).waitFor();
+  await openTags(page);
   await screenshot(page, 'browser-detail');
   await browserSession(page);
 
@@ -359,7 +370,7 @@ async function gatewayPages(page) {
   await page.getByText('Ready', { exact: true }).first().waitFor();
 
   log('Edit the gateway: IAM permissions and a description');
-  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit gateway details' }).click();
   await page.getByRole('heading', { level: 1, name: 'Edit gateway' }).waitFor();
   await page.getByRole('radio', { name: /Use IAM permissions/ }).check();
   await page.getByPlaceholder('Enter description').fill('Playground smoke test');
@@ -408,7 +419,7 @@ async function gatewayPages(page) {
   await page.getByRole('link', { name: mcpTargetName, exact: true }).click();
   await page.getByRole('heading', { level: 1, name: mcpTargetName }).waitFor();
   await page.getByText(/did not respond to the tool discovery request/).waitFor();
-  await page.getByRole('button', { name: 'Synchronize' }).click();
+  await page.getByRole('button', { name: 'Sync', exact: true }).click();
   await expectFlash(page, `Synchronizing target ${mcpTargetName}.`);
   await screenshot(page, 'target-detail');
 
@@ -439,7 +450,12 @@ async function gatewayPages(page) {
   await page.getByText('Failed', { exact: true }).first().waitFor();
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   const guard = page.getByRole('dialog', { name: `Delete ${gatewayName}?` });
-  await guard.getByText(/Delete the targets of this gateway first/).waitFor();
+  isRefusalExpected = true;
+  await guard.getByRole('textbox').fill('delete');
+  await guard.getByRole('button', { name: 'Delete', exact: true }).click();
+  await guard.getByText(/targets/).waitFor();
+  await screenshot(page, 'gateway-delete-refused');
+  isRefusalExpected = false;
   await guard.getByRole('button', { name: 'Cancel' }).click();
 
   log('Delete the targets, then the gateway');
@@ -473,7 +489,8 @@ async function bundlePages(page) {
   await page.getByRole('heading', { level: 1, name: 'Create configuration bundle' }).waitFor();
   await page.getByPlaceholder('Enter name').fill(bundleName);
   await page.getByPlaceholder('Enter commit message').fill('First version');
-  await page.getByRole('textbox', { name: 'Component identifier 1' }).fill(componentId);
+  await page.getByRole('radio', { name: /^Gateway/ }).check();
+  await page.getByRole('combobox', { name: 'Gateway', exact: true }).fill(componentId);
   await addTag(page);
   await screenshot(page, 'bundle-create');
   await page.getByRole('button', { name: 'Create configuration bundle', exact: true }).click();
@@ -482,18 +499,22 @@ async function bundlePages(page) {
   await page.getByRole('heading', { level: 1, name: bundleName }).waitFor();
   await page.getByText('First version', { exact: true }).waitFor();
   await page.getByText(componentId, { exact: true }).first().waitFor();
-  await page.getByRole('row', { name: 'team support' }).waitFor();
+  await openTags(page);
   await screenshot(page, 'bundle-detail');
 
   log('Edit the bundle: another configuration makes a second version');
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByRole('heading', { level: 1, name: 'Edit configuration bundle' }).waitFor();
   await fillCode(page, '{"model": "fast"}');
-  await page.getByPlaceholder('Enter commit message').fill('Second version');
   await screenshot(page, 'bundle-edit');
-  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByRole('button', { name: 'Create as new version' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create new version in a branch' });
+  await dialog.getByRole('textbox', { name: 'Commit message' }).fill('Second version');
+  await screenshot(page, 'bundle-new-version');
+  await dialog.getByRole('button', { name: 'Create', exact: true }).click();
   await expectFlash(page, `Configuration bundle ${bundleName} updated.`);
-  await page.getByRole('heading', { name: 'Versions (2)' }).waitFor();
+  await page.getByRole('row', { name: /Mainline/ }).waitFor();
+  await page.getByRole('row').filter({ hasText: 'Second version' }).waitFor();
   await screenshot(page, 'bundle-versions');
   const firstVersion = page.getByRole('row').filter({ hasText: 'First version' });
   await firstVersion.getByRole('link').click();
@@ -505,7 +526,7 @@ async function bundlePages(page) {
 
   log(`Delete bundle ${bundleId}`);
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
-  await confirmTypedDelete(page, `Delete ${bundleName}?`);
+  await confirmTypedDelete(page, `Delete ${bundleName}`);
   await expectFlash(page, `Configuration bundle ${bundleName} deleted.`);
   await page
     .getByText('No configuration bundles found')

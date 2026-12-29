@@ -11,13 +11,12 @@ import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { suggestRoleName } from '../components/service-role';
+import { suggestName } from '../components/suggested-names';
 import {
-  capacityFormValues,
   type CapacityFormValues,
-  hasAdditionalErrors,
-  hasAdditionalSettings,
-  hasCapacityFormErrors,
+  duplicateFormValues,
+  hasError,
+  newCapacityFormValues,
   ROLE_NAME_PREFIX,
   toCreateCapacityProviderInput,
   validateCapacityForm,
@@ -34,10 +33,11 @@ function CreateCapacityProviderForm({ duplicated }: { duplicated?: CapacityProvi
   const { notify } = useNotifications();
   const reportError = useReportError();
   const createProvider = useCreateCapacityProvider();
-  const [defaultRoleName] = useState(() => suggestRoleName(ROLE_NAME_PREFIX));
-  const [values, setValues] = useState(() => capacityFormValues(defaultRoleName, duplicated));
-  const [isAdditionalExpanded, setIsAdditionalExpanded] = useState(() =>
-    hasAdditionalSettings(values),
+  const [defaultRoleName] = useState(() => suggestName(ROLE_NAME_PREFIX));
+  const [values, setValues] = useState(() =>
+    duplicated
+      ? duplicateFormValues(defaultRoleName, duplicated)
+      : newCapacityFormValues(defaultRoleName),
   );
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = validateCapacityForm(values);
@@ -50,8 +50,7 @@ function CreateCapacityProviderForm({ duplicated }: { duplicated?: CapacityProvi
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
-    if (hasAdditionalErrors(errors)) setIsAdditionalExpanded(true);
-    if (hasCapacityFormErrors(errors)) return;
+    if (hasError(errors)) return;
     createProvider.mutate(toCreateCapacityProviderInput(values), {
       onSuccess: ({ id, name }) => {
         notify({ type: 'success', content: `Capacity provider ${name} is being created.` });
@@ -78,7 +77,7 @@ function CreateCapacityProviderForm({ duplicated }: { duplicated?: CapacityProvi
         }
       >
         <SpaceBetween size="l">
-          {duplicated && otherSettings && (
+          {duplicated && otherSettings !== '' && (
             <Alert type="info">
               The new capacity provider also gets the settings of {duplicated.name} that this form
               does not have: {otherSettings}.
@@ -89,8 +88,6 @@ function CreateCapacityProviderForm({ duplicated }: { duplicated?: CapacityProvi
             onChange={change}
             errors={hasSubmitted ? errors : null}
             defaultRoleName={defaultRoleName}
-            isAdditionalExpanded={isAdditionalExpanded}
-            onAdditionalExpandedChange={setIsAdditionalExpanded}
           />
         </SpaceBetween>
       </Form>
@@ -98,7 +95,7 @@ function CreateCapacityProviderForm({ duplicated }: { duplicated?: CapacityProvi
   );
 }
 
-/** Built without a capture. "Duplicate" opens it with the settings of another one. */
+/** "Duplicate" opens it with the settings of another one. */
 export function CreateCapacityProviderPage() {
   const [searchParams] = useSearchParams();
   const duplicatedId = searchParams.get(DUPLICATE_SEARCH_PARAM) ?? '';

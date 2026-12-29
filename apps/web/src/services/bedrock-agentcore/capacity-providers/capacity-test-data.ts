@@ -25,8 +25,20 @@ export const SNAPSHOT_ID = 'snap-0123456789abcdef0';
 
 export const INSTANCE_TYPES = {
   instanceTypes: [
-    { instanceType: 'm5.large', architecture: 'x86_64', vcpus: 2, memoryGiB: 8 },
-    { instanceType: 'm7g.large', architecture: 'arm64', vcpus: 2, memoryGiB: 8 },
+    {
+      instanceType: 'm5.large',
+      architecture: 'x86_64',
+      vcpus: 2,
+      memoryGiB: 8,
+      networkPerformance: 'Up to 10 Gigabit',
+    },
+    {
+      instanceType: 'm7g.large',
+      architecture: 'arm64',
+      vcpus: 2,
+      memoryGiB: 8,
+      networkPerformance: 'Up to 12.5 Gigabit',
+    },
   ],
 };
 
@@ -66,7 +78,7 @@ export function createProvider(overrides: Partial<CapacityProvider> = {}): Capac
   };
 }
 
-/** What "Additional settings" has a field for, and two settings that have none. */
+/** Everything that the form has a field for, and one setting that has none. */
 export const ADDITIONAL_SETTINGS: Partial<CapacityProvider> = {
   monitoring: 'DETAILED',
   keyPairName: 'lc-key',

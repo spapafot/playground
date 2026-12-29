@@ -13,6 +13,8 @@ interface TypedConfirmationModalProps {
   children: ReactNode;
   /** The word the user must type, for example "confirm". It is also the placeholder. */
   confirmationText: string;
+  /** Another word that confirms too, such as the name of the resource. The label has to say so. */
+  otherConfirmationText?: string;
   /** Label of the text field, for example 'To confirm deletion, type "confirm" in the field.' */
   fieldLabel: string;
   /** Label of the primary button, for example "Delete". */
@@ -30,6 +32,7 @@ export function TypedConfirmationModal({
   title,
   children,
   confirmationText,
+  otherConfirmationText,
   fieldLabel,
   confirmLabel,
   confirmDisabled = false,
@@ -39,7 +42,10 @@ export function TypedConfirmationModal({
 }: TypedConfirmationModalProps) {
   const [typedText, setTypedText] = useState('');
   const isConfirmed =
-    !confirmDisabled && typedText.trim().toLowerCase() === confirmationText.toLowerCase();
+    !confirmDisabled &&
+    [confirmationText, otherConfirmationText].some(
+      (text) => text?.toLowerCase() === typedText.trim().toLowerCase(),
+    );
 
   function dismiss(): void {
     setTypedText('');

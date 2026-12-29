@@ -1,12 +1,8 @@
 import { changedFields } from '../../../../utils/changed-fields';
 import { type FieldTexts, reapplyEntries, reapplyFields } from '../../../../utils/edited-form';
-import {
-  type DurationValue,
-  durationToSeconds,
-  secondsToDuration,
-  type TimeUnit,
-} from '../../../../utils/duration';
+import { type DurationValue, durationToSeconds } from '../../../../utils/duration';
 import { capacityProviderId } from '../../capacity-providers/capacity-format';
+import { describeDuration, durationOf } from '../../components/durations';
 import {
   describeNetwork,
   type NetworkValues,
@@ -54,12 +50,14 @@ import {
 } from './inbound-auth';
 import {
   allowedPortsError,
-  formatPorts,
-  parsePorts,
+  describePorts,
+  portEntries,
+  type PortEntry,
   type ServerAddressValues,
   serverAddressValues,
   serverPathError,
   serverPortError,
+  toPortRanges,
   toServerAddress,
 } from './server-ports';
 
@@ -71,7 +69,6 @@ const MAX_VARIABLE_VALUE_LENGTH = 5000;
 const MIN_LIFECYCLE_SECONDS = 60;
 /** 14 days. */
 export const MAX_LIFECYCLE_SECONDS = 1_209_600;
-export const LIFECYCLE_UNITS = ['seconds', 'minutes', 'hours'] as const satisfies TimeUnit[];
 /** The service's own defaults, which the form shows: 15 minutes and 8 hours. */
 const DEFAULT_IDLE_TIMEOUT_SECONDS = 900;
 const DEFAULT_MAX_LIFETIME_SECONDS = 28_800;
@@ -81,22 +78,8 @@ const NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,47}$/;
 
 export const NAME_CONSTRAINT =
   'Up to 48 characters. Start with a letter and use letters, numbers and underscores (_).';
-const SUFFIX_LENGTH = 5;
-
-function randomSuffix(): string {
-  return Math.random()
-    .toString(36)
-    .slice(2, 2 + SUFFIX_LENGTH);
-}
-
-/** The names that the console suggests, for example "hosted_agent_udbfe". */
-export function suggestAgentName(): string {
-  return `hosted_agent_${randomSuffix()}`;
-}
-
-export function suggestAgentRoleName(): string {
-  return `AmazonBedrockAgentCoreRuntimeDefaultServiceRole-${randomSuffix()}`;
-}
+export const AGENT_NAME_PREFIX = 'hosted_agent_';
+export const ROLE_NAME_PREFIX = 'AmazonBedrockAgentCoreRuntimeDefaultServiceRole-';
 
 export interface EnvironmentVariableDraft {
   key: string;
@@ -117,8 +100,7 @@ export interface AgentFormValues extends ServerAddressValues {
   network: NetworkValues;
   serverProtocol: ServerProtocol;
   hasRemoteAccess: boolean;
-  /** Ports and ranges, separated by commas. */
-  allowedPorts: string;
+  allowedPorts: PortEntry[];
   fileSystems: FileSystem[];
   authorizer: InboundAuthValues;
   environmentVariables: EnvironmentVariableDraft[];
@@ -144,12 +126,6 @@ export interface AgentFormErrors {
   maxLifetime: string | null;
 }
 
-function lifecycleValue(seconds: number | null): DurationValue {
-  return seconds === null
-    ? { amount: '', unit: 'minutes' }
-    : secondsToDuration(seconds, LIFECYCLE_UNITS);
-}
-
 export function initialAgentValues(name: string, defaultRoleName: string): AgentFormValues {
   return {
     name,
@@ -163,12 +139,12 @@ export function initialAgentValues(name: string, defaultRoleName: string): Agent
     serverProtocol: 'HTTP',
     ...serverAddressValues('HTTP'),
     hasRemoteAccess: false,
-    allowedPorts: '',
+    allowedPorts: [],
     fileSystems: [],
     authorizer: inboundAuthValues(null),
     environmentVariables: [],
-    idleSessionTimeout: lifecycleValue(DEFAULT_IDLE_TIMEOUT_SECONDS),
-    maxLifetime: lifecycleValue(DEFAULT_MAX_LIFETIME_SECONDS),
+    idleSessionTimeout: durationOf(DEFAULT_IDLE_TIMEOUT_SECONDS),
+    maxLifetime: durationOf(DEFAULT_MAX_LIFETIME_SECONDS),
   };
 }
 
@@ -191,12 +167,12 @@ export function agentValuesFrom(runtime: AgentRuntime): AgentFormValues {
     serverProtocol: protocol,
     ...serverAddressValues(protocol, runtime.serverPort, runtime.serverPath),
     hasRemoteAccess: runtime.allowedPorts.length > 0,
-    allowedPorts: formatPorts(runtime.allowedPorts),
+    allowedPorts: portEntries(runtime.allowedPorts),
     fileSystems: runtime.fileSystems,
     authorizer: inboundAuthValues(runtime.jwt),
     environmentVariables: toVariableDrafts(runtime.environmentVariables),
-    idleSessionTimeout: lifecycleValue(runtime.idleSessionTimeoutSeconds),
-    maxLifetime: lifecycleValue(runtime.maxLifetimeSeconds),
+    idleSessionTimeout: durationOf(runtime.idleSessionTimeoutSeconds),
+    maxLifetime: durationOf(runtime.maxLifetimeSeconds),
   };
 }
 
@@ -269,14 +245,32 @@ function sessionTimeErrors(
   };
 }
 
-export function validateAgentForm(values: AgentFormValues): AgentFormErrors {
+export function runsOnInstances({ computeType }: Pick<AgentFormValues, 'computeType'>): boolean {
+  return computeType === 'INSTANCES';
+}
+
+/**
+ * The form shows no port and no network for instances, as the capacity provider has its own
+ * network. What was entered before that choice must not be saved.
+ */
+function shownValues(values: AgentFormValues): AgentFormValues {
+  return runsOnInstances(values)
+    ? {
+        ...values,
+        ...serverAddressValues(values.serverProtocol),
+        hasRemoteAccess: false,
+        network: PUBLIC_NETWORK,
+      }
+    : values;
+}
+
+export function validateAgentForm(entered: AgentFormValues): AgentFormErrors {
+  const values = shownValues(entered);
   return {
     name: nameError(values.name, 'Enter an agent name.'),
     description: descriptionError(values.description),
     capacityProviderArn:
-      values.computeType === 'INSTANCES' && !values.capacityProviderArn
-        ? 'Choose a capacity provider.'
-        : null,
+      runsOnInstances(values) && !values.capacityProviderArn ? 'Choose a capacity provider.' : null,
     source: validateAgentSource(values.source),
     role: serviceRoleError(values.role),
     network: validateNetwork(values.network),
@@ -315,7 +309,7 @@ function toSettings(
     network: toNetwork(values.network),
     platformVersion: values.platformVersion,
     serverProtocol: values.serverProtocol,
-    allowedPorts: values.hasRemoteAccess ? parsePorts(values.allowedPorts) : [],
+    allowedPorts: values.hasRemoteAccess ? toPortRanges(values.allowedPorts) : [],
     fileSystems: values.fileSystems,
     authorizer: toAuthorizerInput(values.authorizer),
     idleSessionTimeoutSeconds: toSeconds(values.idleSessionTimeout),
@@ -324,13 +318,14 @@ function toSettings(
 }
 
 /** Empty for microVMs, also when a provider was chosen before. */
-function chosenProvider({ computeType, capacityProviderArn }: AgentFormValues): string {
-  return computeType === 'INSTANCES' ? capacityProviderArn : '';
+function chosenProvider(values: AgentFormValues): string {
+  return runsOnInstances(values) ? values.capacityProviderArn : '';
 }
 
 export function toConfigurationInput(
-  values: AgentFormValues,
+  entered: AgentFormValues,
 ): Omit<WithRole<CreateAgentRuntimeInput>, 'name'> {
+  const values = shownValues(entered);
   const capacityProviderArn = chosenProvider(values);
   return {
     ...toSettings(values),
@@ -372,8 +367,10 @@ export interface AgentChanges extends Omit<UpdateAgentRuntimeInput, 'roleArn' | 
   role?: ServiceRoleChoice;
 }
 
-export function agentChanges(opened: AgentRuntime, values: AgentFormValues): AgentChanges {
+export function agentChanges(opened: AgentRuntime, entered: AgentFormValues): AgentChanges {
   const openedValues = agentValuesFrom(opened);
+  // An agent that is on instances already keeps the port and the network that it has
+  const values = runsOnInstances(openedValues) ? entered : shownValues(entered);
   const { role } = changedFields({ role: openedValues.role }, { role: values.role });
   const provider = chosenProvider(values);
   const hasOtherProvider = provider !== chosenProvider(openedValues);
@@ -466,10 +463,6 @@ export function reapplyAgentEdits(
   };
 }
 
-function describeDuration({ amount, unit }: DurationValue): string {
-  return amount ? `${amount} ${unit}` : '';
-}
-
 /** What the fields say, to name the stored values that a save replaces. */
 export function describeAgent(values: AgentFormValues): FieldTexts {
   const capacityProviderArn = chosenProvider(values);
@@ -482,7 +475,7 @@ export function describeAgent(values: AgentFormValues): FieldTexts {
     Protocol: formatServerProtocol(values.serverProtocol),
     Port: values.serverPort,
     Path: `/${values.serverPath}`,
-    'Allowed ports': values.hasRemoteAccess ? values.allowedPorts : '',
+    'Allowed ports': values.hasRemoteAccess ? describePorts(values.allowedPorts) : '',
     ...describeFileSystems(values.fileSystems),
     ...describeInboundAuth(values.authorizer),
     'Session idle timeout': describeDuration(values.idleSessionTimeout),

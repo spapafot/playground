@@ -19,9 +19,9 @@ interface DeleteAgentModalProps {
 }
 
 /**
- * Built without a capture: the typed confirmation "delete". The emulator refuses an agent that
- * still has endpoints besides DEFAULT (409); the dialog then names them and offers to delete
- * them first. Mount it only while it is open.
+ * The dialog that the console has for a harness, which is in the same list. The emulator refuses an
+ * agent that still has endpoints besides DEFAULT (409); the dialog then names them and offers to
+ * delete them first. Mount it only while it is open.
  */
 export function DeleteAgentModal({ agent, onDismiss, onDeleted }: DeleteAgentModalProps) {
   const { notify } = useNotifications();
@@ -68,7 +68,8 @@ export function DeleteAgentModal({ agent, onDismiss, onDeleted }: DeleteAgentMod
       visible
       title={`Delete ${agent.name}?`}
       confirmationText={CONFIRMATION_TEXT}
-      fieldLabel={`To confirm deletion, type "${CONFIRMATION_TEXT}" in the field.`}
+      otherConfirmationText={agent.name}
+      fieldLabel={`To confirm deletion, type the agent name or "${CONFIRMATION_TEXT}".`}
       confirmLabel={blockingEndpoints ? 'Delete endpoints and agent' : 'Delete'}
       loading={deleteRuntime.isPending || isListingEndpoints}
       onConfirm={confirmDelete}

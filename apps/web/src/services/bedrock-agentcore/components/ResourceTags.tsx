@@ -1,16 +1,18 @@
 import Button from '@cloudscape-design/components/button';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import Table from '@cloudscape-design/components/table';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { type ApiError, isNotFound } from '../../../api/client';
 import { dialogFailure } from '../../../components/dialog-failure';
+import { EmptyState } from '../../../components/EmptyState';
 import { FormModal } from '../../../components/FormModal';
 import { LoadingState } from '../../../components/LoadingState';
 import { ReservedTags } from '../../../components/ReservedTags';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { TagsEditor } from '../../../components/TagsEditor';
-import { TagsTable } from '../../../components/TagsTable';
+import { EMPTY_VALUE } from '../../../config';
 import { useNotifications } from '../../../shell/notifications';
 import {
   editableTags,
@@ -21,6 +23,7 @@ import {
 } from '../../../utils/tags';
 import { getResourceTags, saveResourceTags, type TagsChange } from '../agentcore-api';
 import { agentCoreKeys, useAgentCoreMutation } from '../agentcore-queries';
+import { CollapsibleSection } from './CollapsibleSection';
 import { updateFailure } from './update-failure';
 
 interface ResourceTagsProps {
@@ -96,7 +99,14 @@ function ManageTagsModal({
 }
 
 /** The tags of any AgentCore resource, with a dialog that edits them. */
-export function ResourceTags({ arn, resourceType }: ResourceTagsProps) {
+export function ResourceTags({
+  arn,
+  resourceType,
+  startsOpen = false,
+}: ResourceTagsProps & {
+  /** For a tab that shows nothing else. */
+  startsOpen?: boolean;
+}) {
   const {
     data: tags,
     error,
@@ -111,13 +121,32 @@ export function ResourceTags({ arn, resourceType }: ResourceTagsProps) {
     return <ResourceErrorAlert error={error} resourceLabel="tags" onRetry={() => void refetch()} />;
   }
   if (!tags) return <LoadingState text="Loading tags" />;
+  const rows = fromTagMap(tags);
   return (
     <>
-      <TagsTable
-        tags={tags}
-        emptyDescription={`No tags associated with this ${resourceType}.`}
+      <CollapsibleSection
+        header="Tags"
+        count={rows.length}
+        startsOpen={startsOpen}
         actions={<Button onClick={() => setIsEditing(true)}>Manage tags</Button>}
-      />
+      >
+        <Table
+          variant="embedded"
+          items={rows}
+          trackBy="key"
+          ariaLabels={{ tableLabel: 'Tags' }}
+          columnDefinitions={[
+            { id: 'key', header: 'Key', cell: ({ key }) => key, isRowHeader: true },
+            { id: 'value', header: 'Value', cell: ({ value }) => value || EMPTY_VALUE },
+          ]}
+          empty={
+            <EmptyState
+              title="No tags"
+              description={`No tags associated with this ${resourceType}.`}
+            />
+          }
+        />
+      </CollapsibleSection>
       {isEditing && (
         <ManageTagsModal
           arn={arn}

@@ -148,6 +148,38 @@ describe('agent-form', () => {
       expect(errors.capacityProviderArn).toBe('Choose a capacity provider.');
     });
 
+    it('should check no port and no VPC of an agent on instances, as the form shows none', () => {
+      const network = { ...VALID_VALUES.network, mode: 'VPC' as const };
+      const errors = validateAgentForm({
+        ...VALID_VALUES,
+        computeType: 'INSTANCES',
+        capacityProviderArn: 'arn',
+        serverPort: '80',
+        network,
+      });
+      expect(hasErrors(errors)).toBe(false);
+    });
+
+    it.each([
+      ['', /^Enter the S3 URI of a bucket or folder/],
+      ['lc-code', /^Enter the S3 URI of a bucket or folder/],
+      ['s3://lc-code', null],
+      ['s3://lc-code/agents/', null],
+    ])('should check "%s" as the folder of an upload', (uploadFolder, message) => {
+      const source = { ...CODE_VALUES, codeOrigin: 'UPLOAD' as const, uploadFolder };
+      const { source: errors } = validateAgentForm({ ...VALID_VALUES, source });
+      if (message) expect(errors.uploadFolder).toMatch(message);
+      else expect(errors.uploadFolder).toBeNull();
+    });
+
+    it('should refuse a file of more than 250 MB', () => {
+      const uploadFile = new File(['zip'], 'agent.zip');
+      Object.defineProperty(uploadFile, 'size', { value: 250 * 1024 * 1024 + 1 });
+      const source = { ...CODE_VALUES, codeOrigin: 'UPLOAD' as const, uploadFile };
+      const { source: errors } = validateAgentForm({ ...VALID_VALUES, source });
+      expect(errors.uploadFile).toBe('Choose a file of up to 250 MB.');
+    });
+
     it('should refuse an idle time that is longer than the maximum lifetime', () => {
       const times = {
         idleSessionTimeout: { amount: '2', unit: 'hours' },
@@ -192,6 +224,32 @@ describe('agent-form', () => {
         maxLifetimeSeconds: 28800,
       });
       expect(input.network).toEqual({ mode: 'PUBLIC' });
+    });
+
+    it('should send no port and no network that was entered before instances were chosen', () => {
+      // Act
+      const input = toConfigurationInput({
+        ...VALID_VALUES,
+        computeType: 'INSTANCES',
+        capacityProviderArn: 'arn',
+        serverPort: '8090',
+        hasRemoteAccess: true,
+        allowedPorts: [{ kind: 'PORT', text: '8090' }],
+        network: {
+          mode: 'VPC',
+          vpcId: 'vpc-a',
+          subnetIds: ['subnet-0a'],
+          securityGroupIds: ['sg-0a'],
+        },
+      });
+
+      // Assert
+      expect(input).toMatchObject({
+        capacityProviderArn: 'arn',
+        serverPort: null,
+        allowedPorts: [],
+        network: { mode: 'PUBLIC' },
+      });
     });
   });
 
@@ -248,7 +306,7 @@ describe('agent-form', () => {
       });
 
       // Assert
-      expect(errors.source.containerUri).toBe('Enter a container image URI.');
+      expect(errors.source.containerUri).toBe('Enter an image URI.');
     });
 
     it('should hold only the changed fields', () => {
@@ -286,6 +344,20 @@ describe('agent-form', () => {
         authorizer: { type: 'AWS_IAM' },
         loaded: { network: { networkMode: 'VPC', vpc }, jwt: JWT },
       });
+    });
+
+    it('should drop the network when the agent moves to instances, not when it is there', () => {
+      // Arrange
+      const onInstances = createRuntime({ networkMode: 'VPC', vpc, capacityProviderArn: 'arn' });
+      const instances = { computeType: 'INSTANCES' as const, capacityProviderArn: 'arn' };
+
+      // Act
+      const moved = updateInput(opened, instances);
+      const stayed = updateInput(onInstances, { description: 'New' });
+
+      // Assert
+      expect(moved).toMatchObject({ capacityProviderArn: 'arn', network: { mode: 'PUBLIC' } });
+      expect(stayed).toEqual({ description: 'New' });
     });
 
     it('should drop a stored port that was the default of the old protocol', () => {

@@ -13,8 +13,8 @@ import type {
 export type ToolRequest = Extract<HarnessAnswerPart, { type: 'TOOL_USE' }>;
 
 export type ChatEntry =
-  | { id: number; from: 'user'; title: string; text: string }
-  | { id: number; from: 'harness'; answer: HarnessAnswer };
+  | { id: number; from: 'user'; at: Date; title: string; text: string }
+  | { id: number; from: 'harness'; at: Date; answer: HarnessAnswer };
 
 export type Message = Pick<HarnessMessageInput, 'text' | 'toolResults'>;
 
@@ -106,12 +106,14 @@ export function useHarnessChat(harnessId: string): HarnessChat {
     error: sending.error,
     send: (message, { title, text }, overrides, onAnswer) => {
       const id = sessionId || crypto.randomUUID();
+      const sentAt = new Date();
       setSessionId(id);
       // The message joins the chat with its answer, so a failed one can be sent again
       sending.mutate(
         { sessionId: id, ...message, overrides },
         {
           onSuccess: (answer) => {
+            const answeredAt = new Date();
             setConversation((current) => {
               const entries = current.sessionId === id ? current.entries : [];
               const nextId = (current.entries.at(-1)?.id ?? 0) + 1;
@@ -119,8 +121,8 @@ export function useHarnessChat(harnessId: string): HarnessChat {
                 sessionId: id,
                 entries: [
                   ...entries,
-                  { id: nextId, from: 'user', title, text },
-                  { id: nextId + 1, from: 'harness', answer },
+                  { id: nextId, from: 'user', at: sentAt, title, text },
+                  { id: nextId + 1, from: 'harness', at: answeredAt, answer },
                 ],
               };
             });

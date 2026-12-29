@@ -20,8 +20,8 @@ const PlaygroundPage = lazy(async () => ({
 
 const AGENTS_CRUMB: Breadcrumb = { text: 'Agents', href: agentCorePaths.agents };
 const PLAYGROUND_TITLE = 'Playground';
-const CREATE_TITLE = 'Create harness';
-const EDIT_TITLE = 'Edit';
+const CREATE_TITLE = 'Create Harness';
+const EDIT_TITLE = 'Update';
 
 function harnessId(params: RouteParams): string {
   return params.harnessId ?? '';
@@ -50,7 +50,7 @@ export const harnessRoutes: ServiceRoute[] = [
   {
     path: harnessPaths.editHarnessPattern,
     component: EditHarnessPage,
-    pageTitle: () => 'Edit harness',
+    pageTitle: () => 'Update Harness',
     breadcrumbs: (params) => [
       AGENTS_CRUMB,
       harnessCrumb(params),

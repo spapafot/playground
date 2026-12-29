@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { changedElsewhere } from '../../../test/changed-elsewhere';
@@ -31,6 +31,21 @@ const PICKER_ROUTES = {
   },
 };
 const HARNESS_ROUTE = { [API.harness]: { body: { harness: createHarness() } } };
+
+async function openDeleteDialog(user: UserEvent): Promise<HTMLElement> {
+  await user.click(await screen.findByRole('button', { name: 'More actions' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+  return screen.findByRole('dialog', { name: `Delete ${HARNESS_NAME}?` });
+}
+
+/** Adds a skill in its side panel, which stays open while the URI is wrong. */
+async function addSkill(user: UserEvent, uri: string): Promise<void> {
+  await user.click(await screen.findByRole('button', { name: 'Add skill' }));
+  const panel = screen.getByRole('region', { name: 'Add skill' });
+  await user.click(within(panel).getByRole('button', { name: 'Add S3 URL' }));
+  await user.type(within(panel).getAllByRole('searchbox').at(-1) as HTMLElement, uri);
+  await user.click(within(panel).getByRole('button', { name: 'Save' }));
+}
 
 describe('harness pages', () => {
   describe('list', () => {
@@ -64,7 +79,12 @@ describe('harness pages', () => {
         await within(dialog).findByText(/^The service made the memory harness_support-abcdefghij/),
       ).toBeVisible();
       await user.click(within(dialog).getByRole('checkbox', { name: /Also delete the managed/ }));
-      await user.type(within(dialog).getByRole('textbox'), 'delete');
+      await user.type(
+        within(dialog).getByRole('textbox', {
+          name: 'To confirm deletion, type the agent name or "delete".',
+        }),
+        HARNESS_NAME,
+      );
       await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
       // Assert
@@ -75,19 +95,28 @@ describe('harness pages', () => {
   });
 
   describe('details', () => {
-    it('should show the agent loop and the tools', async () => {
-      mockApi(HARNESS_ROUTE);
+    it('should show the model, the memory and the tools', async () => {
+      const inference = { temperature: 0.5, topP: null, maxTokens: 9, additionalParams: { k: 5 } };
+      mockApi({ [API.harness]: { body: { harness: createHarness({ inference }) } } });
       renderApp(DETAILS);
       expect(await screen.findByRole('heading', { level: 1, name: HARNESS_NAME })).toBeVisible();
       expect(screen.getByText(MODEL_ID)).toBeVisible();
-      expect(screen.getByText('Managed memory (harness_support-abcdefghij)')).toBeVisible();
+      expect(screen.getByText('Temperature: 0.5, Max. tokens: 9, k: 5')).toBeVisible();
+      expect(screen.getByText('Managed by Harness')).toBeVisible();
+      expect(screen.getByRole('link', { name: 'harness_support-abcdefghij' })).toHaveAttribute(
+        'href',
+        '/bedrock-agentcore/memory/harness_support-abcdefghij',
+      );
+      expect(screen.getByRole('link', { name: 'lc-agentcore-tools-role' })).toBeVisible();
+      expect(screen.getByText('All tools (*)')).toBeVisible();
+      expect(screen.getByText('1 hour')).toBeVisible();
       const tools = screen.getByRole('table', { name: 'Tools' });
       expect(
         within(tools).getByRole('row', { name: /browser Browser AWS built-in/ }),
       ).toBeVisible();
       expect(within(tools).getByRole('row', { name: /weather Inline function -/ })).toBeVisible();
-      expect(screen.getByText('This harness has no skills.')).toBeVisible();
-      expect(screen.getByText('This harness has no hooks.')).toBeVisible();
+      expect(screen.getByText('No skills configured')).toBeVisible();
+      expect(screen.getByText('No lifecycle hooks configured')).toBeVisible();
       expect(screen.getByText('Public')).toBeVisible();
     });
 
@@ -98,19 +127,19 @@ describe('harness pages', () => {
       renderApp(DETAILS);
       const skills = await screen.findByRole('table', { name: 'Skills' });
       for (const name of [
-        'Amazon S3 s3://lc-skills/sum/ -',
-        'Git repository https://git.example.com/skills.git, path sum lc-git, user name lc',
-        'Path in the runtime /opt/skills -',
-        'AWS skills core-skills/*, more, skills/* -',
+        's3://lc-skills/sum/ S3 - - -',
+        /^https:\/\/git\.example\.com\/skills\.git Git sum arn:\S+\/lc-git lc$/,
+        '/opt/skills Skills path (in container) - - -',
+        'core-skills/*, more, skills/* AWS Skills - - -',
       ]) {
         expect(within(skills).getByRole('row', { name })).toBeVisible();
       }
-      const hooks = screen.getByRole('table', { name: 'Hooks' });
+      const hooks = screen.getByRole('table', { name: 'Lifecycle hooks' });
       for (const name of [
-        `guard Before an invocation Lambda function ${FUNCTION_ARN} 5 seconds Allow the step`,
-        `log After an invocation SNS topic ${TOPIC_ARN} - -`,
-        /^ask Before a tool call EventBridge event bus .*lc-bus - -$/,
-        `audit After a tool call Lambda function ${FUNCTION_ARN} 30 seconds Deny the step`,
+        `Before an invocation Lambda guard ${FUNCTION_ARN} 5 Allow the step`,
+        `After an invocation SNS log ${TOPIC_ARN} - -`,
+        /^Before a tool call EventBridge ask .*lc-bus - -$/,
+        `After a tool call Lambda audit ${FUNCTION_ARN} 30 Deny the step`,
       ]) {
         expect(within(hooks).getByRole('row', { name })).toBeVisible();
       }
@@ -134,8 +163,7 @@ describe('harness pages', () => {
         [`DELETE ${API.harness}`]: { status: 204 },
       });
       renderApp(DETAILS);
-      await user.click(await screen.findByRole('button', { name: 'Delete' }));
-      const dialog = await screen.findByRole('dialog', { name: `Delete ${HARNESS_NAME}?` });
+      const dialog = await openDeleteDialog(user);
       await within(dialog).findByRole('checkbox', { name: /Also delete the managed/ });
 
       // Act
@@ -155,8 +183,7 @@ describe('harness pages', () => {
       const memory = { type: 'EXISTING', arn: MEMORY_ARN } as const;
       mockApi({ [API.harness]: { body: { harness: createHarness({ memory }) } } });
       renderApp(DETAILS);
-      await user.click(await screen.findByRole('button', { name: 'Delete' }));
-      const dialog = await screen.findByRole('dialog', { name: `Delete ${HARNESS_NAME}?` });
+      const dialog = await openDeleteDialog(user);
       await waitFor(() => expect(within(dialog).queryByText(/Loading the memory/)).toBeNull());
       expect(within(dialog).queryByRole('checkbox')).toBeNull();
     });
@@ -180,25 +207,32 @@ describe('harness pages', () => {
         [`POST ${API.harnesses}`]: { status: 201, body: { harness: createHarness() } },
       });
       renderApp('/bedrock-agentcore/harnesses/create');
-      await user.type(await screen.findByPlaceholderText('Enter harness name'), HARNESS_NAME);
-      await user.click(screen.getByPlaceholderText('Choose or enter a model ID'));
-      expect(await screen.findByRole('option', { name: /Nova Micro/ })).toBeVisible();
-      expect(screen.queryByRole('option', { name: /Titan Image/ })).toBeNull();
-      await user.click(screen.getByRole('option', { name: /Nova Micro/ }));
-      await user.type(screen.getByPlaceholderText('Enter system prompt'), 'You help.');
-      await user.click(screen.getByRole('button', { name: /^Tools/ }));
+      const name = await screen.findByRole('textbox', { name: 'Name' });
+      expect(name).toHaveDisplayValue(/^harness_[a-z0-9]+$/);
+      fireEvent.change(name, { target: { value: HARNESS_NAME } });
+      await user.click(screen.getByRole('button', { name: 'Change model' }));
+      const models = await screen.findByRole('dialog', { name: 'Select model' });
+      await user.click(await within(models).findByRole('option', { name: 'Amazon' }));
+      expect(within(models).queryByText(/Titan Image/)).not.toBeInTheDocument();
+      await user.click(within(models).getByRole('option', { name: /^Nova Micro/ }));
+      await user.click(within(models).getByRole('button', { name: 'Apply' }));
+      await user.type(screen.getByRole('textbox', { name: /^System prompt/ }), 'You help.');
+      await user.click(screen.getByRole('checkbox', { name: 'Browser tool' }));
+      await user.click(screen.getByRole('button', { name: /^Browser tool/ }));
       await user.click(await screen.findByRole('option', { name: /Browser.*AWS built-in/ }));
       await user.keyboard('{Escape}');
-      await user.click(screen.getByRole('radio', { name: /^No memory/ }));
-      await user.click(screen.getByRole('radio', { name: 'Use an existing service role' }));
+      await user.click(screen.getByRole('checkbox', { name: 'Enable Memory' }));
+      await user.click(screen.getByRole('radio', { name: 'Use another role' }));
       await user.click(await screen.findByRole('button', { name: /Service role/ }));
       await user.click(await screen.findByRole('option', { name: /lc-agentcore-tools-role/ }));
 
       // Act
-      await user.click(screen.getByRole('button', { name: 'Create harness' }));
+      await user.click(screen.getByRole('button', { name: 'Create Harness' }));
 
       // Assert
-      expect(await screen.findByText(`Harness ${HARNESS_NAME} created.`)).toBeVisible();
+      expect(
+        await screen.findByText(`${HARNESS_NAME}, Version 1 was successfully created.`),
+      ).toBeVisible();
       expect(getRequestBodies(fetchMock, 'POST', API.harnesses)).toEqual([
         {
           name: HARNESS_NAME,
@@ -216,14 +250,63 @@ describe('harness pages', () => {
       ]);
     });
 
+    it('should open the closed sections with a wrong value and leave them open', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi(FORM_ROUTES);
+      renderApp('/bedrock-agentcore/harnesses/create');
+      const field = await screen.findByRole('textbox', { name: 'Max Iterations' });
+      const enter = (value: string) => fireEvent.change(field, { target: { value } });
+      const isOpen = (names: RegExp[]) =>
+        names.map((name) => screen.getByRole('button', { name }).getAttribute('aria-expanded'));
+      const wrong = [/^Memory - optional/, /^Advanced configurations/, /^Permissions/];
+      const right = [/^Tools - optional/, /^Skills - optional/, /^Lifecycle hooks - optional/];
+      expect(isOpen([...wrong, ...right])).toEqual(Array(6).fill('false'));
+      await user.click(screen.getByRole('radio', { name: /^Use existing Memory resource/ }));
+      await user.click(screen.getByRole('radio', { name: 'Use another role' }));
+      enter('0');
+
+      // Act and assert
+      await user.click(screen.getByRole('button', { name: 'Create Harness' }));
+      expect(isOpen(wrong)).toEqual(['true', 'true', 'true']);
+      expect(isOpen(right)).toEqual(['false', 'false', 'false']);
+      enter('5');
+      expect(isOpen(wrong)).toEqual(['true', 'true', 'true']);
+    });
+
     it('should name the missing fields and send nothing', async () => {
       const user = userEvent.setup();
       const fetchMock = mockApi(FORM_ROUTES);
       renderApp('/bedrock-agentcore/harnesses/create');
-      await user.click(await screen.findByRole('button', { name: 'Create harness' }));
+      await user.clear(await screen.findByRole('textbox', { name: 'Name' }));
+      await user.click(screen.getByRole('button', { name: 'Create Harness' }));
       expect(screen.getByText('Enter a harness name.')).toBeVisible();
-      expect(screen.getByText('Choose or enter a model.')).toBeVisible();
+      expect(screen.getByText('Choose a model.')).toBeVisible();
       expect(getRequestBodies(fetchMock, 'POST', API.harnesses)).toHaveLength(0);
+    });
+
+    it('should drop the tools of a type that is switched off', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi(FORM_ROUTES);
+      renderApp('/bedrock-agentcore/harnesses/create');
+      const gateway = await screen.findByRole('checkbox', { name: 'Gateway' });
+      await user.click(gateway);
+      expect(
+        screen.getByText('The harness gets this tool only when you select one.'),
+      ).toBeVisible();
+      await user.click(screen.getByRole('button', { name: /^Gateway/ }));
+      await user.click(await screen.findByRole('option', { name: /lc-agentcore-tools-gw/ }));
+      await user.keyboard('{Escape}');
+      expect(screen.getByRole('button', { name: /^Remove / })).toBeVisible();
+
+      // Act
+      await user.click(gateway);
+      await user.click(gateway);
+
+      // Assert
+      expect(gateway).toBeChecked();
+      expect(screen.queryByRole('button', { name: /^Remove / })).not.toBeInTheDocument();
     });
   });
 
@@ -240,27 +323,29 @@ describe('harness pages', () => {
       renderApp(`${DETAILS}/edit`);
 
       // Act: a skill
-      await user.click(await screen.findByRole('button', { name: 'Add skill' }));
-      await user.type(
-        screen.getByRole('textbox', { name: 'S3 URI of skill 1' }),
-        's3://lc-skills/sum/',
-      );
+      await addSkill(user, 's3://lc-skills/sum/');
+      expect(screen.getByText('S3: s3://lc-skills/sum/')).toBeVisible();
       expect(
         screen.getByText(
           /^The service role needs s3:GetObject on arn:aws:s3:::lc-skills\/sum\/\* and s3:ListBucket on arn:aws:s3:::lc-skills\. /,
         ),
       ).toBeVisible();
       // A hook
-      await user.click(screen.getByRole('button', { name: 'Add hook' }));
+      await user.click(screen.getByRole('button', { name: 'Add lifecycle hook' }));
+      await user.click(screen.getByRole('button', { name: 'Add Lambda hook' }));
       await user.type(screen.getByPlaceholderText('Enter hook name'), 'guard');
-      await user.click(screen.getByRole('button', { name: /^Event/ }));
+      await user.click(screen.getByRole('button', { name: /^Event type/ }));
       expect(await screen.findByRole('option', { name: 'Before a tool call' })).toBeVisible();
       expect(screen.queryByRole('option', { name: 'After a tool call' })).not.toBeInTheDocument();
       await user.keyboard('{Escape}');
       await user.click(screen.getByRole('combobox', { name: 'Lambda function' }));
       await user.click(await screen.findByRole('option', { name: /lc-guard/ }));
-      await user.click(screen.getByRole('button', { name: /^Without a decision/ }));
+      await user.click(screen.getByRole('button', { name: /^Failure mode decision/ }));
       await user.click(await screen.findByRole('option', { name: 'Allow the step' }));
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      expect(
+        screen.getByText(/^guard: Before an invocation, Lambda .*, 60 seconds, Allow the step$/),
+      ).toBeVisible();
       // A VPC
       await user.click(screen.getByRole('radio', { name: /^VPC/ }));
       await user.click(screen.getByRole('button', { name: /^VPC/ }));
@@ -271,7 +356,7 @@ describe('harness pages', () => {
       await user.click(screen.getByRole('button', { name: /^Security groups/ }));
       await user.click(await screen.findByRole('option', { name: /sg-0a/ }));
       await user.keyboard('{Escape}');
-      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await user.click(screen.getByRole('button', { name: 'Update Harness' }));
 
       // Assert
       expect(await screen.findByText(`Harness ${HARNESS_NAME} updated.`)).toBeVisible();
@@ -309,23 +394,21 @@ describe('harness pages', () => {
       renderApp(`${DETAILS}/edit`);
 
       // Act
+      expect(await screen.findByText('Skills path (in container): /opt/skills')).toBeVisible();
       expect(
-        await screen.findByText(/^Path in the runtime: \/opt\/skills\. The harness/),
-      ).toBeVisible();
-      expect(
-        screen.getByText(/^log: After an invocation, SNS topic .*sends nothing/),
-      ).toBeVisible();
-      expect(
-        screen.getByText(/^audit: After a tool call, .*emulator never runs one after a tool call/),
-      ).toBeVisible();
+        screen.getAllByText("The harness keeps this skill, but the emulator doesn't read it."),
+      ).toHaveLength(3);
+      expect(screen.getByText(/^log: After an invocation, SNS /)).toBeVisible();
+      expect(screen.getAllByText(/the emulator sends nothing to its target/)).toHaveLength(2);
+      expect(screen.getByText(/the emulator never runs one after a tool call/)).toBeVisible();
       await user.click(screen.getByRole('button', { name: 'Remove skill 1' }));
       await user.click(screen.getByRole('button', { name: 'Remove hook 1' }));
-      await user.click(screen.getByRole('button', { name: 'Add skill' }));
-      await user.click(screen.getByRole('button', { name: 'Save changes' }));
-      expect(screen.getByText(/^Enter an S3 URI/)).toBeVisible();
-      expect(getRequestBodies(fetchMock, 'PATCH', API.harness)).toHaveLength(0);
-      await user.click(screen.getByRole('button', { name: 'Remove skill 4' }));
-      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await addSkill(user, 'no URI');
+      const panel = screen.getByRole('region', { name: 'Add skill' });
+      expect(within(panel).getByText(/^Enter an S3 URI/)).toBeVisible();
+      await user.click(within(panel).getByRole('button', { name: 'Remove S3 URI 4' }));
+      await user.click(within(panel).getByRole('button', { name: 'Save' }));
+      await user.click(screen.getByRole('button', { name: 'Update Harness' }));
 
       // Assert
       expect(await screen.findByText(`Harness ${HARNESS_NAME} updated.`)).toBeVisible();
@@ -353,17 +436,15 @@ describe('harness pages', () => {
       renderApp(`${DETAILS}/edit`);
 
       // Act
-      await user.click(
-        await screen.findByRole('radio', { name: 'Create and use a new service role' }),
-      );
+      await user.click(await screen.findByRole('radio', { name: 'Create default role' }));
       expect(screen.getByText(/^The new service role gets permission to read it/)).toBeVisible();
-      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await user.click(screen.getByRole('button', { name: 'Update Harness' }));
 
       // Assert
       expect(await screen.findByText(`Harness ${HARNESS_NAME} updated.`)).toBeVisible();
       expect(getRequestBodies(fetchMock, 'POST', TOOLS_API.serviceRoles)).toEqual([
         {
-          roleName: expect.stringContaining('AmazonBedrockAgentCoreHarnessRole'),
+          roleName: expect.stringContaining('AmazonBedrockAgentCoreHarnessDefaultServiceRole-'),
           skillS3Uris: ['s3://lc-skills/sum/'],
           permissionId: expect.any(String),
         },
@@ -385,10 +466,8 @@ describe('harness pages', () => {
       renderApp(`${DETAILS}/edit`);
 
       // Act
-      await user.click(
-        await screen.findByRole('radio', { name: 'Create and use a new service role' }),
-      );
-      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await user.click(await screen.findByRole('radio', { name: 'Create default role' }));
+      await user.click(screen.getByRole('button', { name: 'Update Harness' }));
 
       // Assert
       expect(screen.getByText(/^A new service role can't get permission/)).toBeVisible();
@@ -417,17 +496,15 @@ describe('harness pages', () => {
         [`DELETE ${rolePath}`]: { status: 204 },
       });
       renderApp(`${DETAILS}/edit`);
-      await user.click(
-        await screen.findByRole('radio', { name: 'Create and use a new service role' }),
-      );
+      await user.click(await screen.findByRole('radio', { name: 'Create default role' }));
 
       // Act
-      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await user.click(screen.getByRole('button', { name: 'Update Harness' }));
       expect(
         await screen.findByText('The harness changed since you opened this page'),
       ).toBeVisible();
-      expect(screen.getByRole('textbox', { name: 'S3 URI of skill 5' })).toHaveValue(added.uri);
-      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      expect(screen.getByText(`S3: ${added.uri}`)).toBeVisible();
+      await user.click(screen.getByRole('button', { name: 'Update Harness' }));
 
       // Assert
       expect(await screen.findByText(`Harness ${HARNESS_NAME} updated.`)).toBeVisible();
@@ -441,6 +518,60 @@ describe('harness pages', () => {
       ]);
     });
 
+    it('should add a skill to the list that was renewed while the panel was open', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const skill = (folder: string): HarnessSkill => ({
+        type: 'S3',
+        uri: `s3://lc-skills/${folder}/`,
+      });
+      const [stored, theirs, mine] = [skill('stored'), skill('theirs'), skill('mine')];
+      const before = createHarness({ skills: [stored] });
+      let refuse: (response: { status: number; body: unknown }) => void = () => undefined;
+      const refusal = new Promise<{ status: number; body: unknown }>((resolve) => {
+        refuse = resolve;
+      });
+      let saves = 0;
+      const fetchMock = mockApi({
+        ...FORM_ROUTES,
+        ...PICKER_ROUTES,
+        [API.harness]: () => ({
+          body: { harness: saves > 0 ? createHarness({ skills: [stored, theirs] }) : before },
+        }),
+        [`PATCH ${API.harness}`]: () => {
+          saves += 1;
+          return saves === 1 ? refusal : { body: { harness: before } };
+        },
+      });
+      renderApp(`${DETAILS}/edit`);
+      const prompt = await screen.findByRole('textbox', { name: /^System prompt/ });
+      fireEvent.change(prompt, { target: { value: 'Mine' } });
+
+      // Act: the answer of the first save comes while the panel is open
+      await user.click(screen.getByRole('button', { name: 'Update Harness' }));
+      await user.click(screen.getByRole('button', { name: 'Add skill' }));
+      const panel = within(screen.getByRole('region', { name: 'Add skill' }));
+      await user.click(panel.getByRole('button', { name: 'Add S3 URL' }));
+      refuse({ status: 409, body: errorBody('ChangedSinceOpened', 'It changed.') });
+      await screen.findByText('The harness changed since you opened this page');
+      const fields = panel.getAllByRole<HTMLInputElement>('searchbox');
+      expect(fields.map(({ value }) => value)).toEqual([
+        's3://lc-skills/stored/',
+        's3://lc-skills/theirs/',
+        '',
+      ]);
+      fireEvent.change(fields.at(-1) as HTMLElement, { target: { value: 's3://lc-skills/mine/' } });
+      await user.click(panel.getByRole('button', { name: 'Save' }));
+      await user.click(screen.getByRole('button', { name: 'Update Harness' }));
+
+      // Assert
+      expect(await screen.findByText(`Harness ${HARNESS_NAME} updated.`)).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'PATCH', API.harness).at(-1)).toMatchObject({
+        skills: [stored, theirs, mine],
+        loaded: { skills: [stored, theirs] },
+      });
+    });
+
     it('should send only the changed limit', async () => {
       // Arrange
       const user = userEvent.setup();
@@ -452,9 +583,9 @@ describe('harness pages', () => {
       renderApp(`${DETAILS}/edit`);
 
       // Act
-      const iterations = await screen.findByRole('textbox', { name: 'Maximum iterations' });
+      const iterations = await screen.findByRole('textbox', { name: 'Max Iterations' });
       fireEvent.change(iterations, { target: { value: '5' } });
-      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await user.click(screen.getByRole('button', { name: 'Update Harness' }));
 
       // Assert
       expect(await screen.findByText(`Harness ${HARNESS_NAME} updated.`)).toBeVisible();
@@ -465,8 +596,8 @@ describe('harness pages', () => {
       const user = userEvent.setup();
       const fetchMock = mockApi({ ...FORM_ROUTES, ...HARNESS_ROUTE });
       renderApp(`${DETAILS}/edit`);
-      await user.click(await screen.findByRole('button', { name: 'Save changes' }));
-      expect(await screen.findByRole('button', { name: 'Test Harness' })).toBeVisible();
+      await user.click(await screen.findByRole('button', { name: 'Update Harness' }));
+      expect(await screen.findByRole('button', { name: 'Test agent' })).toBeVisible();
       expect(getRequestBodies(fetchMock, 'PATCH', API.harness)).toHaveLength(0);
     });
 
@@ -483,13 +614,9 @@ describe('harness pages', () => {
       const stays = `The memory ${memoryId} stays, with everything in it.`;
 
       // Act
-      await user.click(
-        await screen.findByRole('radio', {
-          name: 'No memory',
-          description: `Sessions are not remembered. ${stays}`,
-        }),
-      );
-      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await user.click(await screen.findByRole('checkbox', { name: 'Enable Memory' }));
+      expect(screen.getByText(stays)).toBeVisible();
+      await user.click(screen.getByRole('button', { name: 'Update Harness' }));
 
       // Assert
       expect(await screen.findByText(`Harness support updated. ${stays}`)).toBeVisible();
@@ -523,13 +650,13 @@ describe('harness pages', () => {
       renderApp(`${DETAILS}/edit`);
 
       // Act
-      await user.click(await screen.findByRole('radio', { name: 'Managed memory' }));
+      await user.click(await screen.findByRole('checkbox', { name: 'Enable Memory' }));
       expect(
         await screen.findByText('The memory harness_support-newer00000 is still there'),
       ).toBeVisible();
       await user.click(screen.getByRole('button', { name: 'Use this memory' }));
-      expect(screen.getByRole('radio', { name: 'Existing memory' })).toBeChecked();
-      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      expect(screen.getByRole('radio', { name: 'Use existing Memory resource' })).toBeChecked();
+      await user.click(screen.getByRole('button', { name: 'Update Harness' }));
 
       // Assert
       expect(await screen.findByText('Harness support updated.')).toBeVisible();
@@ -552,17 +679,17 @@ describe('harness pages', () => {
         }),
       });
       renderApp(`${DETAILS}/edit`);
-      const prompt = await screen.findByPlaceholderText('Enter system prompt');
+      const prompt = await screen.findByRole('textbox', { name: /^System prompt/ });
 
       // Act
       fireEvent.change(prompt, { target: { value: 'Mine' } });
-      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await user.click(screen.getByRole('button', { name: 'Update Harness' }));
       expect(
         await screen.findByText('The harness changed since you opened this page'),
       ).toBeVisible();
       expect(screen.getByText('System prompt: Theirs')).toBeVisible();
       expect(prompt).toHaveValue('Mine');
-      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await user.click(screen.getByRole('button', { name: 'Update Harness' }));
 
       // Assert
       expect(await screen.findByText(`Harness ${HARNESS_NAME} updated.`)).toBeVisible();
@@ -585,16 +712,16 @@ describe('harness pages', () => {
         }),
       });
       renderApp(`${DETAILS}/edit`);
-      const prompt = await screen.findByPlaceholderText('Enter system prompt');
+      const prompt = await screen.findByRole('textbox', { name: /^System prompt/ });
       fireEvent.change(prompt, { target: { value: 'Mine' } });
-      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await user.click(screen.getByRole('button', { name: 'Update Harness' }));
       await screen.findByText('The harness changed since you opened this page');
-      const maxTokens = screen.getByRole('textbox', { name: /^Maximum tokens/ });
+      const maxTokens = screen.getByRole('textbox', { name: 'Max tokens' });
       expect(maxTokens).toHaveValue('700');
 
       // Act
       await user.clear(maxTokens);
-      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await user.click(screen.getByRole('button', { name: 'Update Harness' }));
 
       // Assert
       expect(screen.getByText('The maximum can be changed but not removed.')).toBeVisible();

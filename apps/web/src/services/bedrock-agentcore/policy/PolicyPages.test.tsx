@@ -68,15 +68,18 @@ describe('PolicyPage', () => {
     await user.click(button('Delete'));
 
     // Assert
-    const dialog = within(await screen.findByRole('dialog', { name: 'Delete policy engine' }));
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Delete policy engine lc_shop' }),
+    );
     expect(dialog.getByText(new RegExp(`Its ID is ${ENGINE_ID}`))).toBeVisible();
     expect(await dialog.findByText(/It has 1 policy\. Delete them first/)).toBeVisible();
     expect(await dialog.findByText(/1 gateway names it and will go on naming it/)).toBeVisible();
+    expect(dialog.getByRole('button', { name: 'Confirm' })).toBeDisabled();
   });
 });
 
-describe('CreatePolicyEnginePage', () => {
-  it('should check the name and create the policy engine', async () => {
+describe('CreatePolicyEngineModal', () => {
+  it('should suggest a name, check another one and create the policy engine', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockApi(
@@ -84,16 +87,23 @@ describe('CreatePolicyEnginePage', () => {
         [`POST ${POLICY_API.engines}`]: { status: 201, body: { policyEngine: createEngine() } },
       }),
     );
-    renderApp(`${PAGE}/create`);
-    const name = await screen.findByRole('textbox', { name: 'Name' });
-    await user.type(name, 'lc-shop');
+    renderApp(PAGE);
+    await row(/lc_shop/);
+    const [open] = screen.getAllByRole('button', { name: 'Create policy engine' });
+    await user.click(open as HTMLElement);
+    const dialog = within(await screen.findByRole('dialog', { name: 'Create policy engine' }));
+    const name = dialog.getByRole('textbox', { name: 'Name' });
+    const create = () => user.click(dialog.getByRole('button', { name: 'Create policy engine' }));
+    expect(name).toHaveDisplayValue(/^PolicyEngine_\w{5}$/);
 
     // Act
-    await user.click(button('Create policy engine'));
+    await user.clear(name);
+    await user.type(name, 'lc-shop');
+    await create();
     expect(getRequestBodies(fetchMock, 'POST', POLICY_API.engines)).toEqual([]);
     await user.clear(name);
     await user.type(name, 'lc_shop');
-    await user.click(button('Create policy engine'));
+    await create();
 
     // Assert
     expect(await screen.findByText('Policy engine lc_shop is being created.')).toBeVisible();

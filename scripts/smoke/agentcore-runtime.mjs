@@ -108,10 +108,6 @@ async function waitUntil(description, read, isDone) {
   }
 }
 
-function escapeRegExp(text) {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 async function screenshot(page, label) {
   screenshotIndex += 1;
   const fileName = `${String(screenshotIndex).padStart(2, '0')}-${label}.png`;
@@ -230,11 +226,11 @@ async function overview(page) {
 
 async function addFileSystem(page) {
   await page.getByRole('button', { name: 'Add filesystem' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Add filesystem' });
-  await dialog.getByRole('textbox', { name: 'Mount path' }).fill('/mnt/session');
+  const panel = page.getByRole('region', { name: 'Add filesystem' });
+  await panel.getByRole('textbox', { name: 'Mount path' }).fill('session');
   await screenshot(page, 'add-filesystem');
-  await dialog.getByRole('button', { name: 'Add filesystem' }).click();
-  await page.getByRole('row', { name: /Session storage \/mnt\/session/ }).waitFor();
+  await panel.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('row', { name: /Managed session storage \/mnt\/session/ }).waitFor();
 }
 
 async function deployAgent(page, imageUri) {
@@ -268,15 +264,17 @@ async function deployAgent(page, imageUri) {
   await page.getByRole('radio', { name: 'Use IAM permissions' }).check();
   await page.getByRole('radio', { name: 'Public', exact: true }).check();
   await page.getByRole('radio', { name: 'ECR Container' }).check();
-  await page.getByPlaceholder('Enter or choose an image URI').click();
-  await page.getByRole('option', { name: new RegExp(escapeRegExp(imageUri)) }).click();
+  await page.getByRole('button', { name: 'Browse images' }).click();
+  const images = page.getByRole('dialog', { name: 'Browse images' });
+  await images.getByRole('radio', { name: imageUri }).check();
+  await images.getByRole('button', { name: 'Choose' }).click();
   await page.getByRole('textbox', { name: 'Role name' }).fill(roleName);
   await page.getByRole('radio', { name: /^MCP/ }).check();
   await page.getByRole('textbox', { name: 'Port', exact: true }).fill('8090');
   await addFileSystem(page);
   await page.getByRole('button', { name: 'Add new variable' }).click();
-  await page.getByPlaceholder('Enter key').fill('MODEL');
-  await page.getByPlaceholder('Enter value').fill('haiku');
+  await page.getByRole('textbox', { name: 'Key', exact: true }).fill('MODEL');
+  await page.getByRole('textbox', { name: 'Value - optional' }).fill('haiku');
   await screenshot(page, 'deploy');
   await page.getByRole('button', { name: 'Create runtime', exact: true }).click();
   await page.waitForURL((url) => {
@@ -312,9 +310,8 @@ async function updateAgent(page, agentId, imageUri) {
   await page.getByRole('button', { name: 'Update agent' }).click();
   await page.getByRole('heading', { level: 1, name: `Update ${agentName}` }).waitFor();
   await expectTitle(page, 'Update agent | Amazon Bedrock AgentCore');
-  const image = page.getByPlaceholder('Enter or choose an image URI');
+  const image = page.getByPlaceholder('Enter image URI');
   await image.fill(nextImage);
-  await page.keyboard.press('Escape');
   await screenshot(page, 'update');
   await page.getByRole('button', { name: 'Update agent', exact: true }).click();
   await expectFlash(page, `Agent ${agentName} updated to version 2.`);
@@ -352,6 +349,7 @@ async function tagsAndTest(page) {
   await screenshot(page, 'tags');
   await dialog.getByRole('button', { name: 'Save changes' }).click();
   await expectFlash(page, 'Tags updated.');
+  await page.getByRole('button', { name: /^Tags/ }).click();
   await page.getByRole('row', { name: /team support/ }).waitFor();
 
   log('Test agent');
@@ -463,8 +461,7 @@ async function uploadAgent(page) {
     mimeType: 'application/zip',
     buffer: Buffer.from(zipSync({ 'main.py': strToU8(AGENT_CODE) })),
   });
-  await page.getByRole('button', { name: /^S3 bucket/ }).click();
-  await page.getByRole('option', { name: bucketName }).click();
+  await page.getByRole('searchbox', { name: 'Destination folder' }).fill(`s3://${bucketName}/`);
   await page.getByRole('textbox', { name: 'Agent entry point' }).fill('main.py');
   await page.getByRole('radio', { name: 'Use another role' }).check();
   await page.getByRole('button', { name: /Service role/ }).click();

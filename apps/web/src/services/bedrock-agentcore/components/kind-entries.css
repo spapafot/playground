@@ -1,0 +1,15 @@
+.kind-entry {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.kind-entry__kind {
+  flex: 0 0 160px;
+}
+
+.kind-entry__text {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 540px;
+}

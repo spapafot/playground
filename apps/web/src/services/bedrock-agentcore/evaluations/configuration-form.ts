@@ -19,21 +19,24 @@ import type {
   FilterOperator,
   UpdateEvaluationConfigurationInput,
 } from './evaluations-types';
+import { NAME_CONSTRAINT } from './evaluator-form';
 
 // The emulator's rules (docs/screens/agentcore-evaluations.md "Emulator behaviour")
 const NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,47}$/;
 const NUMBER_PATTERN = /^-?[0-9]+(\.[0-9]+)?$/;
 const WHOLE_NUMBER_PATTERN = /^[1-9][0-9]*$/;
 const MAX_DESCRIPTION_LENGTH = 200;
-const MIN_SAMPLING_PERCENTAGE = 0.01;
-const MAX_SAMPLING_PERCENTAGE = 100;
-const MAX_SESSION_TIMEOUT_MINUTES = 1440;
+export const MIN_SAMPLING_PERCENTAGE = 0.01;
+export const MAX_SAMPLING_PERCENTAGE = 100;
+// The console's limit and default. The service takes up to 1440 minutes and uses 15.
+const MAX_SESSION_TIMEOUT_MINUTES = 60;
+const DEFAULT_SESSION_TIMEOUT = '5';
 const MAX_EVALUATORS = 10;
 const DESCRIPTION_REMOVED = 'The service cannot remove a description. Enter another one.';
 export const MAX_FILTERS = 5;
 
-export const ROLE_NAME_PREFIX = 'AmazonBedrockAgentCoreEvaluationRole';
-export const EVALUATORS_CONSTRAINT = `Choose 1 to ${MAX_EVALUATORS} evaluators.`;
+export const CONFIGURATION_NAME_PREFIX = 'evaluation_quick_start_';
+export const ROLE_NAME_PREFIX = 'AgentCoreEvalRole-';
 
 export type FilterValueType = 'TEXT' | 'NUMBER' | 'BOOLEAN';
 
@@ -78,16 +81,19 @@ export const EMPTY_FILTER: FilterRow = {
   value: '',
 };
 
-export function newConfigurationValues(defaultRoleName: string): ConfigurationFormValues {
+export function newConfigurationValues(
+  name: string,
+  defaultRoleName: string,
+): ConfigurationFormValues {
   return {
-    name: '',
+    name,
     description: '',
     serviceName: '',
     logGroupChoice: 'NAMES',
     logGroups: '',
     evaluatorIds: [],
     samplingPercentage: '10',
-    sessionTimeout: '',
+    sessionTimeout: DEFAULT_SESSION_TIMEOUT,
     filters: [],
     role: { mode: 'new', roleName: defaultRoleName },
     isEnabled: true,
@@ -104,10 +110,9 @@ function samplingError(text: string): string | undefined {
 }
 
 function sessionTimeoutError(text: string): string | undefined {
-  if (!text.trim()) return undefined;
   const isValid =
     WHOLE_NUMBER_PATTERN.test(text.trim()) && Number(text) <= MAX_SESSION_TIMEOUT_MINUTES;
-  return isValid ? undefined : 'Enter a whole number from 1 to 1440.';
+  return isValid ? undefined : `Enter a whole number from 1 to ${MAX_SESSION_TIMEOUT_MINUTES}.`;
 }
 
 // The service's pattern for the key of a filter
@@ -136,16 +141,14 @@ export function validateConfigurationForm(
   const hasEvaluators = evaluatorIds.length > 0 && evaluatorIds.length <= MAX_EVALUATORS;
   let nameError: string | undefined;
   if (!name) nameError = 'Enter a name.';
-  else if (!NAME_PATTERN.test(name)) {
-    nameError = 'Start with a letter. Up to 48 letters, numbers and underscores (_).';
-  }
+  else if (!NAME_PATTERN.test(name)) nameError = NAME_CONSTRAINT;
   return {
     name: nameError,
     description:
       values.description.length > MAX_DESCRIPTION_LENGTH ? 'Use up to 200 characters.' : undefined,
     serviceName: values.serviceName.trim() ? undefined : 'Enter the service name of the agent.',
     logGroups: logGroupsError(values.logGroups),
-    evaluatorIds: hasEvaluators ? undefined : EVALUATORS_CONSTRAINT,
+    evaluatorIds: hasEvaluators ? undefined : `Select 1 to ${MAX_EVALUATORS} evaluators.`,
     samplingPercentage: samplingError(values.samplingPercentage),
     sessionTimeout: sessionTimeoutError(values.sessionTimeout),
     filters: values.filters.map((row) => (isStored(row) ? {} : filterErrors(row))),
@@ -276,12 +279,12 @@ export function describeConfiguration(values: ConfigurationFormValues): FieldTex
   return {
     Description: values.description,
     'Service name': values.serviceName,
-    'Log group names': hasNames ? logGroups : '',
-    'Log group name prefixes': hasNames ? '' : logGroups,
+    'Cloudwatch log groups': hasNames ? logGroups : '',
+    'Cloudwatch log group prefixes': hasNames ? '' : logGroups,
     Evaluators: values.evaluatorIds.join(', '),
-    'Sampling percentage': values.samplingPercentage,
-    'Session timeout': values.sessionTimeout,
+    'Sampling rate': values.samplingPercentage,
+    'Session idle timeout': values.sessionTimeout,
     Filters: values.filters.map(filterText).join(', '),
-    'Service role': describeServiceRole(values.role),
+    'IAM runtime role': describeServiceRole(values.role),
   };
 }

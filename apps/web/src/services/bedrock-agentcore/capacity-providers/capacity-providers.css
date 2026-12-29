@@ -1,0 +1,14 @@
+/* A number with its unit behind it */
+.capacity-amount {
+  display: flex;
+  gap: 8px;
+}
+
+.capacity-amount__input {
+  flex: 0 1 225px;
+  min-inline-size: 0;
+}
+
+.capacity-amount__unit {
+  line-height: 32px;
+}

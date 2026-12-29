@@ -7,21 +7,21 @@ interface ModelFieldProps {
   value: string;
   onChange: (modelId: string) => void;
   errorText?: string | false;
-  description?: string;
 }
 
 /** A model of Amazon Bedrock, chosen from the list or entered by its ID. */
-export function ModelField({ value, onChange, errorText, description }: ModelFieldProps) {
+export function ModelField({ value, onChange, errorText }: ModelFieldProps) {
   const { data, isPending, error } = useModelOptions();
   return (
     <FormField
       label="Model"
-      description={description ?? 'A model of Amazon Bedrock.'}
+      description="Choose the foundation model to use for evaluation"
       errorText={errorText}
+      stretch
     >
       <Autosuggest
         value={value}
-        placeholder="Choose or enter a model ID"
+        placeholder="Select model"
         enteredTextLabel={(text) => `Use "${text}"`}
         options={[
           {

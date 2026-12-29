@@ -1,4 +1,8 @@
-import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
+import Alert from '@cloudscape-design/components/alert';
+import Box from '@cloudscape-design/components/box';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+
+import { DeleteDialog } from '../components/DeleteDialog';
 import { useAssociatedGateways, useDeletePolicyEngine, usePolicies } from './policy-queries';
 import type { PolicyEngine } from './policy-types';
 
@@ -21,23 +25,41 @@ export function DeletePolicyEngineModal({
   onDismiss,
   onDeleted,
 }: DeletePolicyEngineModalProps) {
-  const { data: policies = [] } = usePolicies(engine.id);
-  const { data: gateways = [] } = useAssociatedGateways(engine.id);
+  const { id, name } = engine;
+  const { data: policies = [] } = usePolicies(id);
+  const { data: gateways = [] } = useAssociatedGateways(id);
 
   return (
-    <DeleteResourceModal
-      resourceType="policy engine"
-      name={engine.name}
+    <DeleteDialog
+      title={`Delete policy engine ${name}`}
+      confirmationText="delete"
+      fieldLabel={`Type 'delete' and click Confirm to delete policy engine ${name}`}
+      confirmLabel="Confirm"
       deletion={useDeletePolicyEngine()}
-      variables={engine.id}
+      variables={id}
+      successText={`Policy engine ${name} was deleted.`}
+      failureTitle={`Failed to delete policy engine ${name}`}
       onDismiss={onDismiss}
       onDeleted={onDeleted}
     >
-      Its ID is {engine.id}.{' '}
-      {policies.length > 0 &&
-        `It has ${countOf(policies.length, 'policy', 'policies')}. Delete them first: a policy engine with policies can't be deleted. `}
-      {gateways.length > 0 &&
-        `${countOf(gateways.length, 'gateway names', 'gateways name')} it and will go on naming it: ${gateways.map(({ name }) => name).join(', ')}.`}
-    </DeleteResourceModal>
+      <SpaceBetween size="m">
+        <Box>
+          Are you sure you want to delete policy engine <strong>{name}</strong>? Its ID is {id}.
+        </Box>
+        <Alert type="warning">Once you delete, you cannot restore this policy engine.</Alert>
+        {policies.length > 0 && (
+          <Box>
+            It has {countOf(policies.length, 'policy', 'policies')}. Delete them first: a policy
+            engine with policies can&apos;t be deleted.
+          </Box>
+        )}
+        {gateways.length > 0 && (
+          <Box>
+            {countOf(gateways.length, 'gateway names', 'gateways name')} it and will go on naming
+            it: {gateways.map((gateway) => gateway.name).join(', ')}.
+          </Box>
+        )}
+      </SpaceBetween>
+    </DeleteDialog>
   );
 }

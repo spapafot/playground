@@ -1,118 +1,113 @@
 import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
+import ColumnLayout from '@cloudscape-design/components/column-layout';
 import Container from '@cloudscape-design/components/container';
 import ContentLayout from '@cloudscape-design/components/content-layout';
 import Header from '@cloudscape-design/components/header';
-import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
+import KeyValuePairs, {
+  type KeyValuePairsProps,
+} from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table from '@cloudscape-design/components/table';
+import Table, { type TableProps } from '@cloudscape-design/components/table';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
 import { CopyableValue } from '../../../components/CopyableValue';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { ResourceTable } from '../../../components/ResourceTable';
 import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
 import { formatDateTime } from '../../../utils/format';
+import { cloudwatchPaths } from '../../cloudwatch/cloudwatch-paths';
+import { RoleLink } from '../components/RoleLink';
+import { formatList } from '../components/value-lists';
 import { StatusCell } from '../identity-memory/components/StatusCell';
-import { formatOptional } from '../identity-memory/identity-memory-format';
+import { formatOptional, type StatusDisplay } from '../identity-memory/identity-memory-format';
 import { ConfigurationActions } from './ConfigurationActions';
 import { ConfigurationNotFound } from './ConfigurationNotFound';
 import {
+  builtInDescription,
   evaluationStatus,
   executionStatus,
   FILTER_OPERATOR_LABELS,
+  formatEvaluatorName,
+  formatEvaluatorType,
   formatOtherSettings,
+  isBuiltIn,
   isDeletedEvaluator,
   isProvidedEvaluator,
 } from './evaluations-format';
 import { evaluationPaths } from './evaluations-paths';
 import { useEvaluationConfiguration, useEvaluators } from './evaluations-queries';
-import type { EvaluationConfiguration } from './evaluations-types';
+import type { EvaluationConfiguration, EvaluatorSummary } from './evaluations-types';
 import { CONFIGURATION_LIMITATION } from './limitations';
 
 const DEFAULT_SESSION_TIMEOUT = '15 minutes (default)';
 
-function Lines({ values }: { values: readonly string[] }) {
-  if (values.length === 0) return EMPTY_VALUE;
-  return values.map((value) => <div key={value}>{value}</div>);
+function LogGroupLink({ name }: { name: string }) {
+  return <RouterLink href={cloudwatchPaths.logGroup(name)}>{name}</RouterLink>;
 }
 
-function EvaluatorName({ id }: { id: string }) {
-  const { data: evaluators } = useEvaluators();
-  if (isProvidedEvaluator(id)) return id;
-  if (isDeletedEvaluator(id, evaluators)) return `${id} (deleted)`;
-  return <RouterLink href={evaluationPaths.evaluator(id)}>{id}</RouterLink>;
+/** "Enabled" or "Disabled" once the service is done with the last change. */
+function statusOf({ status, isEnabled }: EvaluationConfiguration): StatusDisplay | null {
+  return status === 'ACTIVE' ? executionStatus(isEnabled) : evaluationStatus(status);
 }
 
-function Evaluators({ ids }: { ids: readonly string[] }) {
-  if (ids.length === 0) return EMPTY_VALUE;
-  return ids.map((id) => (
-    <div key={id}>
-      <EvaluatorName id={id} />
-    </div>
-  ));
-}
-
-function Details({ configuration }: { configuration: EvaluationConfiguration }) {
+function GeneralInformation({ configuration }: { configuration: EvaluationConfiguration }) {
+  const { logGroupNames, logGroupNamePrefixes, outputLogGroupName, otherSettings } = configuration;
+  const { samplingPercentage, sessionTimeoutMinutes } = configuration;
+  // The console fills one column after the other
+  const columns: KeyValuePairsProps.Item[][] = [
+    [
+      { label: 'Evaluation name', value: configuration.name },
+      { label: 'Status', value: <StatusCell status={statusOf(configuration)} /> },
+      { label: 'Evaluation ID', value: configuration.id },
+      { label: 'IAM role', value: <RoleLink roleArn={configuration.roleArn} showsArn /> },
+      { label: 'Service names', value: formatList(configuration.serviceNames) },
+    ],
+    [
+      { label: 'Description', value: formatOptional(configuration.description) },
+      {
+        label: 'Output data source',
+        value: outputLogGroupName ? <LogGroupLink name={outputLogGroupName} /> : EMPTY_VALUE,
+      },
+      logGroupNamePrefixes.length > 0
+        ? { label: 'CloudWatch log group prefixes', value: formatList(logGroupNamePrefixes) }
+        : {
+            label: 'CloudWatch log groups',
+            value: logGroupNames.map((name) => (
+              <div key={name}>
+                <LogGroupLink name={name} />
+              </div>
+            )),
+          },
+    ],
+    [
+      {
+        label: 'Session timeout',
+        value:
+          sessionTimeoutMinutes === null
+            ? DEFAULT_SESSION_TIMEOUT
+            : `${sessionTimeoutMinutes} minutes`,
+      },
+      {
+        label: 'Sampling percentage',
+        value: samplingPercentage === null ? EMPTY_VALUE : `${samplingPercentage}%`,
+      },
+      { label: 'ARN', value: <CopyableValue label="ARN" value={configuration.arn} /> },
+      { label: 'Creation date', value: formatDateTime(configuration.createdAt) },
+      { label: 'Last updated date', value: formatDateTime(configuration.updatedAt) },
+    ],
+  ];
   return (
-    <Container header={<Header variant="h2">Configuration details</Header>}>
-      <KeyValuePairs
-        columns={3}
-        items={[
-          { label: 'Configuration ID', value: configuration.id },
-          { label: 'ARN', value: <CopyableValue label="ARN" value={configuration.arn} /> },
-          {
-            label: 'Status',
-            value: <StatusCell status={evaluationStatus(configuration.status)} />,
-          },
-          {
-            label: 'Execution status',
-            value: <StatusCell status={executionStatus(configuration.isEnabled)} />,
-          },
-          { label: 'Description', value: formatOptional(configuration.description) },
-          { label: 'Service role ARN', value: formatOptional(configuration.roleArn) },
-          { label: 'Created', value: formatDateTime(configuration.createdAt) },
-          { label: 'Last updated', value: formatDateTime(configuration.updatedAt) },
-          {
-            label: 'Results log group',
-            value: formatOptional(configuration.outputLogGroupName),
-          },
-        ]}
-      />
-    </Container>
-  );
-}
-
-function DataSource({ configuration }: { configuration: EvaluationConfiguration }) {
-  const { samplingPercentage, sessionTimeoutMinutes, otherSettings } = configuration;
-  return (
-    <Container header={<Header variant="h2">Data source and evaluators</Header>}>
+    <Container header={<Header variant="h2">General Information</Header>}>
       <SpaceBetween size="l">
-        <KeyValuePairs
-          columns={3}
-          items={[
-            { label: 'Service name', value: <Lines values={configuration.serviceNames} /> },
-            { label: 'Log group names', value: <Lines values={configuration.logGroupNames} /> },
-            {
-              label: 'Log group name prefixes',
-              value: <Lines values={configuration.logGroupNamePrefixes} />,
-            },
-            { label: 'Evaluators', value: <Evaluators ids={configuration.evaluatorIds} /> },
-            {
-              label: 'Sampling percentage',
-              value: samplingPercentage === null ? EMPTY_VALUE : `${samplingPercentage}%`,
-            },
-            {
-              label: 'Session timeout',
-              value:
-                sessionTimeoutMinutes === null
-                  ? DEFAULT_SESSION_TIMEOUT
-                  : `${sessionTimeoutMinutes} minutes`,
-            },
-          ]}
-        />
+        <ColumnLayout columns={3}>
+          {columns.map((items, index) => (
+            <KeyValuePairs key={index} columns={1} items={items} />
+          ))}
+        </ColumnLayout>
         {otherSettings.length > 0 && (
           <Box color="text-body-secondary">
             Other settings: {formatOtherSettings(otherSettings)}
@@ -120,6 +115,80 @@ function DataSource({ configuration }: { configuration: EvaluationConfiguration 
         )}
       </SpaceBetween>
     </Container>
+  );
+}
+
+interface UsedEvaluator {
+  id: string;
+  name: string;
+  description: string | undefined;
+  type: string;
+  hasPage: boolean;
+}
+
+/** The list of the service lacks a deleted evaluator, and it can fail to load. */
+function usedEvaluator(id: string, evaluators: EvaluatorSummary[] | undefined): UsedEvaluator {
+  const evaluator = evaluators?.find((item) => item.id === id);
+  if (!evaluator) {
+    const isDeleted = isDeletedEvaluator(id, evaluators);
+    return {
+      id,
+      name: isDeleted ? `${id} (deleted)` : formatEvaluatorName(id),
+      description: undefined,
+      type: EMPTY_VALUE,
+      hasPage: !isDeleted && !isProvidedEvaluator(id),
+    };
+  }
+  const isProvided = isBuiltIn(evaluator);
+  return {
+    id,
+    name: formatEvaluatorName(evaluator.name),
+    description: isProvided ? builtInDescription(evaluator) : (evaluator.description ?? undefined),
+    type: formatEvaluatorType(evaluator.type),
+    hasPage: !isProvided,
+  };
+}
+
+const EVALUATOR_COLUMNS: TableProps.ColumnDefinition<UsedEvaluator>[] = [
+  {
+    id: 'name',
+    header: 'Name',
+    cell: ({ id, name, hasPage }) =>
+      hasPage ? <RouterLink href={evaluationPaths.evaluator(id)}>{name}</RouterLink> : name,
+    sortingField: 'name',
+    isRowHeader: true,
+  },
+  {
+    id: 'description',
+    header: 'Description',
+    cell: ({ description }) => description ?? EMPTY_VALUE,
+    sortingField: 'description',
+  },
+  { id: 'type', header: 'Type', cell: ({ type }) => type, sortingField: 'type' },
+];
+
+function EvaluatorsTable({ ids }: { ids: readonly string[] }) {
+  const { data, isPending, isFetching, refetch } = useEvaluators();
+  return (
+    <ResourceTable
+      title="Evaluators"
+      variant="container"
+      hidesRefresh
+      query={{
+        // Without the list, the table still names the evaluators
+        data: isPending ? undefined : ids.map((id) => usedEvaluator(id, data)),
+        error: null,
+        isPending,
+        isFetching,
+        refetch,
+      }}
+      columnDefinitions={EVALUATOR_COLUMNS}
+      getKey={({ id }) => id}
+      getName={({ name }) => name}
+      getSearchTexts={({ name, description, type }) => [name, description ?? '', type]}
+      emptyTitle="No evaluators"
+      emptyDescription=""
+    />
   );
 }
 
@@ -142,12 +211,10 @@ function FiltersTable({ filters }: Pick<EvaluationConfiguration, 'filters'>) {
         },
         { id: 'value', header: 'Value', cell: ({ value }) => String(value) },
       ]}
-      empty="No filters"
     />
   );
 }
 
-/** Built without a capture. */
 export function ConfigurationDetailsPage() {
   const { configurationId = '' } = useParams();
   const navigate = useNavigate();
@@ -173,9 +240,9 @@ export function ConfigurationDetailsPage() {
             {configuration.failureReason}
           </Alert>
         )}
-        <Details configuration={configuration} />
-        <DataSource configuration={configuration} />
-        <FiltersTable filters={configuration.filters} />
+        <GeneralInformation configuration={configuration} />
+        <EvaluatorsTable ids={configuration.evaluatorIds} />
+        {configuration.filters.length > 0 && <FiltersTable filters={configuration.filters} />}
       </SpaceBetween>
     );
   }
@@ -189,6 +256,7 @@ export function ConfigurationDetailsPage() {
           actions={
             <ConfigurationActions
               configuration={configuration}
+              isOnDetailsPage
               onDeleted={() => navigate(evaluationPaths.tab('evaluation-configurations'))}
             />
           }

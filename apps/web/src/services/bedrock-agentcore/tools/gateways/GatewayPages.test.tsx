@@ -57,35 +57,38 @@ describe('Gateway pages', () => {
       );
     });
 
-    it('should ask for the targets to be deleted before the gateway', async () => {
+    it('should show in the dialog why a gateway with targets is not deleted', async () => {
       // Arrange
       const user = userEvent.setup();
       const fetchMock = mockApi({
         [API.gateways]: { body: { gateways: [gateway()] } },
-        [API.targets(GATEWAY_ID)]: { body: { targets: [targetSummary()] } },
+        [`DELETE ${API.gateway(GATEWAY_ID)}`]: {
+          status: 409,
+          body: errorBody('ConflictException', 'Gateway has targets associated with it.'),
+        },
       });
       renderApp('/bedrock-agentcore/gateways');
       await user.click(await screen.findByRole('radio', { name: 'Select lc-agentcore-tools-gw' }));
+      await user.click(screen.getByRole('button', { name: 'Delete' }));
+      const dialog = within(
+        await screen.findByRole('dialog', { name: 'Delete lc-agentcore-tools-gw?' }),
+      );
 
       // Act
-      await user.click(screen.getByRole('button', { name: 'Delete' }));
+      await user.type(dialog.getByRole('textbox'), 'delete');
+      await user.click(dialog.getByRole('button', { name: 'Delete' }));
 
       // Assert
-      const dialog = await screen.findByRole('dialog', { name: 'Delete lc-agentcore-tools-gw?' });
-      expect(
-        await within(dialog).findByText(/Delete the targets of this gateway first/),
-      ).toBeVisible();
-      expect(within(dialog).queryByRole('textbox')).toBeNull();
-      expect(getRequestBodies(fetchMock, 'DELETE', API.gateway(GATEWAY_ID))).toHaveLength(0);
+      expect(await dialog.findByText('Gateway has targets associated with it.')).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'DELETE', API.gateway(GATEWAY_ID))).toHaveLength(1);
     });
 
-    it('should delete a gateway without targets', async () => {
+    it('should delete a gateway after the typed confirmation', async () => {
       // Arrange
       const user = userEvent.setup();
       let isDeleted = false;
       const fetchMock = mockApi({
         [API.gateways]: () => ({ body: { gateways: isDeleted ? [] : [gateway()] } }),
-        [API.targets(GATEWAY_ID)]: { body: { targets: [] } },
         [`DELETE ${API.gateway(GATEWAY_ID)}`]: () => {
           isDeleted = true;
           return { status: 204 };
@@ -425,6 +428,35 @@ describe('Gateway pages', () => {
   });
 
   describe('GatewayDetailsPage', () => {
+    it('should start a consent portal for a gateway with JSON Web Tokens only', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let stored = gateway();
+      mockApi({
+        [API.targets(GATEWAY_ID)]: { body: { targets: [] } },
+        [API.gateways]: () => ({ body: { gateways: [stored] } }),
+        [API.gateway(GATEWAY_ID)]: () => ({ body: { gateway: stored } }),
+      });
+      const { unmount } = renderApp(`/bedrock-agentcore/gateways/${GATEWAY_ID}`);
+      await screen.findByRole('heading', { name: 'Inbound Auth' });
+      expect(screen.getByRole('button', { name: 'Create consent portal' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+      unmount();
+      stored = gateway({ authorizerType: 'CUSTOM_JWT' });
+
+      // Act
+      renderApp(`/bedrock-agentcore/gateways/${GATEWAY_ID}`);
+      await screen.findByText('JSON Web Tokens (JWT)');
+      await user.click(screen.getByRole('button', { name: 'Create consent portal' }));
+
+      // Assert
+      expect(
+        await screen.findByRole('button', { name: /^Gateway lc-agentcore-tools-gw/ }),
+      ).toBeVisible();
+    });
+
     it('should link to the policy engine of the gateway', async () => {
       const arn =
         'arn:aws:bedrock-agentcore:us-east-1:000000000000:policy-engine/lc_shop-abcdefghij';
@@ -469,7 +501,7 @@ describe('Gateway pages', () => {
       expect(await screen.findByText(`${id} (deleted)`)).toBeVisible();
 
       // Act
-      await user.click(screen.getByRole('button', { name: 'Disassociate' }));
+      await user.click(screen.getByRole('button', { name: 'Disassociate policy engine' }));
       const dialog = within(await screen.findByRole('dialog', { name: 'Disassociate gateway' }));
       expect(dialog.getByText(/The policy engine itself was deleted/)).toBeVisible();
       await user.click(dialog.getByRole('button', { name: 'Disassociate' }));
@@ -497,12 +529,12 @@ describe('Gateway pages', () => {
       await user.click(
         await screen.findByRole('radio', { name: 'Select lc-agentcore-tools-lambda' }),
       );
-      const synchronize = screen.getByRole('button', { name: 'Synchronize' });
+      const synchronize = screen.getByRole('button', { name: 'Sync' });
       const lambdaDisabled = synchronize.hasAttribute('disabled');
       await user.click(screen.getByRole('radio', { name: 'Select lc-agentcore-tools-mcp' }));
 
       // Act
-      await user.click(screen.getByRole('button', { name: 'Synchronize' }));
+      await user.click(screen.getByRole('button', { name: 'Sync' }));
 
       // Assert
       expect(lambdaDisabled).toBe(true);
@@ -564,10 +596,14 @@ describe('Gateway pages', () => {
       expect(deleteButton).toBeEnabled();
     });
 
-    it('should keep Edit and Delete disabled while the gateway is being created', async () => {
+    it('should keep every change disabled while the gateway is being created', async () => {
       // Arrange
       mockApi({
-        [API.gateway(GATEWAY_ID)]: { body: { gateway: gateway({ status: 'CREATING' }) } },
+        [API.gateway(GATEWAY_ID)]: {
+          body: {
+            gateway: gateway({ status: 'CREATING', authorizerType: 'CUSTOM_JWT' }),
+          },
+        },
         [API.targets(GATEWAY_ID)]: { body: { targets: [] } },
       });
 
@@ -576,7 +612,18 @@ describe('Gateway pages', () => {
 
       // Assert
       expect(await screen.findByText('Creating')).toBeVisible();
-      for (const name of ['Edit', 'Delete', 'Edit target', 'Delete target']) {
+      // A button with a reason stays reachable for the keyboard
+      expect(screen.getByRole('button', { name: 'Create consent portal' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+      for (const name of [
+        'Edit gateway details',
+        'Edit inbound auth',
+        'Delete',
+        'Edit target',
+        'Delete target',
+      ]) {
         expect(screen.getByRole('button', { name })).toBeDisabled();
       }
     });

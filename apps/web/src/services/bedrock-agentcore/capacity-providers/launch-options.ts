@@ -14,7 +14,7 @@ interface CapacityReservation {
 
 const ACTIVE_RESERVATION = 'active';
 
-export type LaunchOptionsQuery = UseQueryResult<AutosuggestProps.Option[], ApiError>;
+type LaunchOptionsQuery = UseQueryResult<AutosuggestProps.Option[], ApiError>;
 
 /** The lookups of the EC2 service, kept under AgentCore's own keys. */
 export function useKeyPairOptions(): LaunchOptionsQuery {

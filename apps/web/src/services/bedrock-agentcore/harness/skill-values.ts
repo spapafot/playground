@@ -5,10 +5,10 @@ import { resourceId } from './harness-format';
 import type { HarnessSkill } from './harness-types';
 
 export const SKILL_TYPE_LABELS: Record<HarnessSkill['type'], string> = {
-  S3: 'Amazon S3',
-  GIT: 'Git repository',
-  PATH: 'Path in the runtime',
-  AWS: 'AWS skills',
+  S3: 'S3',
+  GIT: 'Git',
+  PATH: 'Skills path (in container)',
+  AWS: 'AWS Skills',
 };
 
 export interface SkillValues {
@@ -65,12 +65,13 @@ export function skillBucketArn(uri: string): string {
   return `arn:aws:s3:::${uri.replace(/^s3:\/\//, '').split('/')[0]}`;
 }
 
-export function skillLocation(skill: HarnessSkill): string {
+/** Where the skill is, without the folder of a Git repository. */
+export function skillUrl(skill: HarnessSkill): string {
   switch (skill.type) {
     case 'S3':
       return skill.uri;
     case 'GIT':
-      return skill.path ? `${skill.url}, path ${skill.path}` : skill.url;
+      return skill.url;
     case 'PATH':
       return skill.path;
     case 'AWS':
@@ -79,15 +80,17 @@ export function skillLocation(skill: HarnessSkill): string {
 }
 
 /** The API key for a private repository; null without one. */
-export function skillCredentials(skill: HarnessSkill): string | null {
+function skillCredentials(skill: HarnessSkill): string | null {
   if (skill.type !== 'GIT' || !skill.credentialArn) return null;
   const apiKey = resourceId(skill.credentialArn);
   return skill.username ? `${apiKey}, user name ${skill.username}` : apiKey;
 }
 
-/** "Amazon S3: s3://bucket/skills/my-skill/" */
+/** "S3: s3://bucket/skills/my-skill/" */
 export function describeSkill(skill: HarnessSkill): string {
   const credentials = skillCredentials(skill);
-  const text = `${SKILL_TYPE_LABELS[skill.type]}: ${skillLocation(skill)}`;
-  return credentials ? `${text}, API key ${credentials}` : text;
+  const parts = [`${SKILL_TYPE_LABELS[skill.type]}: ${skillUrl(skill)}`];
+  if (skill.type === 'GIT' && skill.path) parts.push(`path ${skill.path}`);
+  if (credentials) parts.push(`API key ${credentials}`);
+  return parts.join(', ');
 }

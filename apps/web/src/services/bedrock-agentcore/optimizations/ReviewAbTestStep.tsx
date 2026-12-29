@@ -6,7 +6,9 @@ import KeyValuePairs, {
 import Link from '@cloudscape-design/components/link';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
+import type { ServiceRoleChoice } from '../../../components/service-role';
 import { EMPTY_VALUE } from '../../../config';
+import { iamPaths } from '../../iam/iam-paths';
 import { evaluationPaths } from '../evaluations/evaluations-paths';
 import { useEvaluationConfigurations } from '../evaluations/evaluations-queries';
 import { toolsPaths } from '../tools/tools-paths';
@@ -16,7 +18,6 @@ import {
   useGateways,
   useTargets,
 } from '../tools/tools-queries';
-import { describeServiceRole } from '../components/service-role';
 import type { CreateAbTestForm } from './create-ab-test-form';
 import { CANDIDATE_TYPES, idOfArn } from './optimizations-format';
 import type { AbTestCandidate, BundleReference } from './optimizations-types';
@@ -28,6 +29,14 @@ function ResourceLink({ href, children }: { href: string; children: string }) {
       {children}
     </Link>
   );
+}
+
+/** A new role has no page yet. */
+function RoleValue({ role }: { role: ServiceRoleChoice }) {
+  if (role.mode === 'new') return role.roleName;
+  // The name is the last part of the ARN
+  const roleName = idOfArn(role.roleArn ?? '');
+  return <ResourceLink href={iamPaths.role(roleName)}>{roleName}</ResourceLink>;
 }
 
 function GatewayValue({ gatewayId }: { gatewayId: string }) {
@@ -111,8 +120,7 @@ export function ReviewAbTestStep({ form }: { form: CreateAbTestForm }) {
               label: 'Run A/B test upon creation',
               value: form.isStarted ? 'Enable' : 'Disable',
             },
-            // The name is the last part of the ARN of an existing role
-            { label: 'Permissions', value: idOfArn(describeServiceRole(form.role)) },
+            { label: 'Permissions', value: <RoleValue role={form.role} /> },
           ]}
         />
       </Container>

@@ -1,0 +1,8 @@
+/* The content starts under the text of the header, not under its arrow */
+.agentcore-section {
+  padding-inline-start: 18px;
+}
+
+.agentcore-subsection {
+  padding-inline-start: 4px;
+}
