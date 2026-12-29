@@ -16,7 +16,7 @@ import { toFullName, toSubdomain } from './record-names';
 import { checkValues, readValues } from './record-values';
 
 const DEFAULT_TTL_SECONDS = 300;
-const MAX_TTL_SECONDS = 2_147_483_647;
+export const MAX_TTL_SECONDS = 2_147_483_647;
 const MAX_WEIGHT = 255;
 const MAX_BIAS = 99;
 const MAX_RECORD_ID_LENGTH = 128;

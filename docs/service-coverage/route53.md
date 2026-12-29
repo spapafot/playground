@@ -1,6 +1,6 @@
 # Route 53
 
-Playground covers public and private hosted zones with their records: every record type, every routing policy and aliases.
+Playground covers public and private hosted zones with their records: every record type, every routing policy and aliases. It imports zone files and tests what Route 53 answers for a record.
 
 Column values are explained in the [coverage index](../service-coverage.md).
 
@@ -19,6 +19,8 @@ Column values are explained in the [coverage index](../service-coverage.md).
 | Records - Create record (wizard)                                                                   | Action  | Out of scope | Works    | The quick form has every setting of the wizard                                                            |
 | Records - Edit record                                                                              | Action  | Built        | Works    | In the side panel; a new name, type or record ID replaces the record in one change                        |
 | Records - Delete record                                                                            | Action  | Built        | Works    | Several records in one change                                                                             |
+| Hosted zone - Import zone file                                                                     | Page    | Built        | Works    | With a preview; a line that can't be read is named with its reason                                        |
+| Hosted zone - Test record                                                                          | Page    | Built        | Works    | Public hosted zones only, as in AWS; with resolver IP and client subnet                                   |
 | Record type - A, AAAA, CNAME, MX, TXT, PTR, SRV, SPF, NAPTR, CAA, NS, DS, TLSA, SSHFP, HTTPS, SVCB | Setting | Built        | Works    |                                                                                                           |
 | Routing policy - Simple                                                                            | Setting | Built        | Works    |                                                                                                           |
 | Routing policy - Weighted                                                                          | Setting | Built        | Works    |                                                                                                           |

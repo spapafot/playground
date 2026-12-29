@@ -7,19 +7,16 @@ import Form from '@cloudscape-design/components/form';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 
-import { isNotFound } from '../../../api/client';
 import { dialogFailure } from '../../../components/dialog-failure';
 import { DialogError } from '../../../components/DialogError';
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
-import { LoadingState } from '../../../components/LoadingState';
-import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../shell/notifications';
-import { ZoneNotFound } from '../components/ZoneNotFound';
+import { LoadedZone } from '../components/LoadedZone';
 import { route53Paths } from '../route53-paths';
-import { useCreateRecords, useHostedZone, useRecords } from '../route53-queries';
+import { useCreateRecords, useRecords } from '../route53-queries';
 import type { HostedZone } from '../route53-types';
 import { RecordFields } from './fields/RecordFields';
 import {
@@ -162,21 +159,6 @@ function QuickCreateForm({ zone }: { zone: HostedZone }) {
 }
 
 export function CreateRecordPage() {
-  const { zoneId = '' } = useParams();
-  const { data: zone, error, refetch } = useHostedZone(zoneId);
-
-  if (isNotFound(error)) return <ZoneNotFound zoneId={zoneId} />;
-  if (error && !zone) {
-    return (
-      <ResourceErrorAlert
-        error={error}
-        resourceLabel="hosted zone"
-        onRetry={() => void refetch()}
-      />
-    );
-  }
-  if (!zone) return <LoadingState text="Loading hosted zone" />;
-
   return (
     <ContentLayout
       header={
@@ -185,16 +167,20 @@ export function CreateRecordPage() {
         </Header>
       }
     >
-      <SpaceBetween size="l">
-        <QuickCreateForm zone={zone} />
-        <ExpandableSection
-          headerText="View existing records"
-          headerDescription={`The following table lists the existing records in ${zone.name}.`}
-          variant="default"
-        >
-          <RecordsTable zoneId={zoneId} title="Existing records" />
-        </ExpandableSection>
-      </SpaceBetween>
+      <LoadedZone>
+        {(zone) => (
+          <SpaceBetween size="l">
+            <QuickCreateForm zone={zone} />
+            <ExpandableSection
+              headerText="View existing records"
+              headerDescription={`The following table lists the existing records in ${zone.name}.`}
+              variant="default"
+            >
+              <RecordsTable zoneId={zone.id} title="Existing records" />
+            </ExpandableSection>
+          </SpaceBetween>
+        )}
+      </LoadedZone>
     </ContentLayout>
   );
 }

@@ -141,5 +141,41 @@ export const help: ServiceHelp = {
       You can create and edit these records here, but the emulator doesn't look at the zone of the
       client when it answers.
     `,
+    'Import zone file': `
+      Paste a zone file, such as one that another DNS provider exports. The table shows the records
+      that it makes. Lines with the same name and type become one record with several values.
+
+      A name without a dot at its end belongs to the hosted zone, or to the last $ORIGIN line. A
+      record without a TTL has the one of the $TTL line. $INCLUDE and $GENERATE don't work.
+
+      The NS and SOA records of the hosted zone itself are skipped, as Route 53 has its own. One
+      import can have up to 1000 records. All of them are created, or none.
+    `,
+    'Test record': `
+      Shows what Route 53 answers for a name of this hosted zone, by its routing policy and health
+      checks. It works in the emulator, although no DNS server runs on this machine.
+
+      Route 53 can't test the records of a private hosted zone.
+
+      For geolocation the emulator knows only a few addresses, such as 8.8.8.8 (United States) and
+      1.1.1.1 (Australia). For latency and geoproximity every address gets the same answer.
+    `,
+    'Record name - optional': `
+      The part of the name in front of the hosted zone. Leave it blank for the domain itself. A name
+      that only a wildcard record covers works too.
+    `,
+    'Resolver IP address': `
+      The address of the DNS resolver that asks for the client. Geolocation records answer by it.
+
+      IP-based records don't look at it in the emulator. Enter a client subnet IP for them.
+    `,
+    'EDNS0 client subnet IP': `
+      The address of the client itself, which some resolvers send along. It counts more than the
+      address of the resolver. IP-based records answer by it.
+    `,
+    'Subnet mask - optional': `
+      How many bits of the client subnet IP are sent. A location with a smaller CIDR block than that
+      can't be matched. The most is 32 for an IPv4 address and 128 for an IPv6 address.
+    `,
   },
 };

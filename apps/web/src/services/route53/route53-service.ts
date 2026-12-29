@@ -20,10 +20,18 @@ const ZonePage = lazy(async () => ({
 const CreateRecordPage = lazy(async () => ({
   default: (await import('./records/CreateRecordPage')).CreateRecordPage,
 }));
+const ImportZoneFilePage = lazy(async () => ({
+  default: (await import('./zone-file/ImportZoneFilePage')).ImportZoneFilePage,
+}));
+const TestRecordPage = lazy(async () => ({
+  default: (await import('./test-record/TestRecordPage')).TestRecordPage,
+}));
 
 const ZONES_TITLE = 'Hosted zones';
 const CREATE_ZONE_TITLE = 'Create hosted zone';
 const CREATE_RECORD_TITLE = 'Create record';
+const IMPORT_TITLE = 'Import zone file';
+const TEST_RECORD_TITLE = 'Test record';
 
 const ZONES_BREADCRUMB: Breadcrumb = { text: ZONES_TITLE, href: route53Paths.hostedZones };
 const ZONE_PATTERN = `${route53Paths.hostedZones}/:zoneId`;
@@ -90,6 +98,28 @@ export const route53Service: ServiceDefinition = {
       breadcrumbs: (params) => [
         ...zoneBreadcrumbs(params),
         { text: CREATE_RECORD_TITLE, href: route53Paths.createRecord(zoneIdOf(params)) },
+      ],
+      breadcrumbGroup: ZoneBreadcrumbs,
+      closesNavigation: true,
+    },
+    {
+      path: `${ZONE_PATTERN}/import`,
+      component: ImportZoneFilePage,
+      pageTitle: () => IMPORT_TITLE,
+      breadcrumbs: (params) => [
+        ...zoneBreadcrumbs(params),
+        { text: IMPORT_TITLE, href: route53Paths.importZoneFile(zoneIdOf(params)) },
+      ],
+      breadcrumbGroup: ZoneBreadcrumbs,
+      closesNavigation: true,
+    },
+    {
+      path: `${ZONE_PATTERN}/test-record`,
+      component: TestRecordPage,
+      pageTitle: () => TEST_RECORD_TITLE,
+      breadcrumbs: (params) => [
+        ...zoneBreadcrumbs(params),
+        { text: TEST_RECORD_TITLE, href: route53Paths.testRecord(zoneIdOf(params)) },
       ],
       breadcrumbGroup: ZoneBreadcrumbs,
       closesNavigation: true,

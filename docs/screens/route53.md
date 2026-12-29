@@ -16,8 +16,8 @@ Built without a capture (from console conventions):
 
 ## Shared chrome
 
-- **Browser title:** "Hosted zones", "Create hosted zone", "`<zone>` - details", "`<zone>` - edit" and "Create record", each followed by "| Route 53 | `<region>`". Playground has the ID of the hosted zone where the console has its name.
-- **Breadcrumbs:** "Route 53" > "Hosted zones" > `<zone name>` > "Edit" or "Create record".
+- **Browser title:** "Hosted zones", "Create hosted zone", "`<zone>` - details", "`<zone>` - edit", "Create record", "Import zone file" and "Test record", each followed by "| Route 53 | `<region>`". Playground has the ID of the hosted zone where the console has its name.
+- **Breadcrumbs:** "Route 53" > "Hosted zones" > `<zone name>` > "Edit", "Create record", "Import zone file" or "Test record".
 - **Side nav:** "Hosted zones". The forms open with the nav closed.
 - **Missing values** are "-".
 
@@ -31,6 +31,8 @@ Built without a capture (from console conventions):
 | `/route53/hosted-zones/:id`               | Page of a hosted zone |
 | `/route53/hosted-zones/:id/edit`          | Edit hosted zone      |
 | `/route53/hosted-zones/:id/create-record` | Create record         |
+| `/route53/hosted-zones/:id/import`        | Import zone file      |
+| `/route53/hosted-zones/:id/test-record`   | Test record           |
 
 The API is mounted at `/api/route53`.
 
@@ -97,6 +99,23 @@ The description, the tags, and for a private hosted zone its VPCs and "Public DN
 - Routing policies: Simple, Weighted, Geolocation, Latency, Failover, Multivalue answer, IP-based, Geoproximity, Availability Zone affinity. Every policy but the simple one has "Health check ID" and "Record ID".
 - "View existing records" has the table of the hosted zone.
 
+## Import zone file
+
+- "Zone file", "Paste the contents of your zone file below.", a text field, and "If the hosted zone already contains records that appear in the zone file, the import process fails, and no records are created. Enter multiple records on separate lines."
+- "Record preview for `<zone>` (n)" with Record name, Type, Value/Route traffic to and TTL (seconds), which follows the text. Empty: "This table displays records based on the contents of your zone file."
+- "Cancel", "Import". All records are created in one change, up to 1000.
+- **What is read** (convention): names relative to the hosted zone or to `$ORIGIN`, `@`, a line without a name, `$TTL`, TTLs with units ("1h30m"), the class IN before or after the TTL, comments, parentheses over several lines, and quoted strings. Lines with the same name and type become one record.
+- **What is changed:** a name in a value gets its origin and a dot at the end. Text without quotation marks gets them. A special character written as a decimal number, as zone files do, becomes the octal number of Route 53.
+- **What is skipped:** the NS and SOA records of the hosted zone itself.
+- **What is refused,** with the number of the line: `$INCLUDE`, `$GENERATE`, another class, a type that Route 53 doesn't have, a name outside of the hosted zone, two TTLs for one name and type, a record without a TTL, and a value that doesn't fit its type.
+
+## Test record
+
+- "Record to test": Hosted zone, Record name - optional (with the names of the hosted zone as suggestions), Record type.
+- "Settings to simulate DNS queries - optional": Resolver IP address, and under "Additional configuration" EDNS0 client subnet IP and Subnet mask - optional.
+- "Cancel", "Get response". Then "Response returned by Route 53" with the question, DNS response code ("No Error"), Protocol and the values, one on each line.
+- A private hosted zone can't be tested. The button on its page is disabled, and the page says why.
+
 ## Left out
 
 - "Automatic mode" of the search field.
@@ -114,6 +133,7 @@ The description, the tags, and for a private hosted zone its VPCs and "Public DN
 - **TXT:** each string needs quotation marks and can have up to 255 characters. Quoting, several strings and blanks come back as they were sent.
 - **Policies:** the records of one name and type need the same policy, and weighted ones the same TTL. The primary record of a failover needs a health check, or an alias that evaluates its target.
 - **Answers:** weighted, failover, multivalue and IP-based records are answered as in AWS. Geolocation knows the place of only a few addresses (`8.8.8.8` is in the United States, `1.1.1.1` in Australia) and gives every other client the default record. Latency, geoproximity and Availability Zone affinity give every client the same answer; for the first two it is the record of `us-east-1` if there is one.
+- **Test record:** the client subnet IP counts more than the resolver IP. IP-based records look only at the client subnet IP. A name without a record answers `NXDOMAIN`, and a name without a record of the type answers `NOERROR` without values.
 - **Alias targets** are checked only inside of the hosted zone. A load balancer answers with `127.0.0.1`; an S3 website endpoint and a VPC endpoint answer with their name.
 - **Coordinates** can have two decimals and six characters. The emulator answers a longer one with an XML error, so the form checks them.
 - **A hosted zone with records** can't be deleted (`HostedZoneNotEmpty`), with the reason of Route 53.

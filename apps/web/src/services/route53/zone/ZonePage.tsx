@@ -5,20 +5,17 @@ import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tabs from '@cloudscape-design/components/tabs';
 import { useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
-import { isNotFound } from '../../../api/client';
 import { InfoLink } from '../../../components/InfoLink';
-import { LoadingState } from '../../../components/LoadingState';
-import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { LoadedZone } from '../components/LoadedZone';
 import { TagsTab } from '../components/TagsTab';
-import { ZoneNotFound } from '../components/ZoneNotFound';
 import { ChangeTierModal } from '../hosted-zones/ChangeTierModal';
 import { DeleteHostedZoneModal } from '../hosted-zones/DeleteHostedZoneModal';
 import { RecordsTab } from '../records/RecordsTab';
 import { tierLabel, zoneTypeLabel } from '../route53-format';
 import { route53Paths } from '../route53-paths';
-import { useHostedZone, useTags } from '../route53-queries';
+import { useTags } from '../route53-queries';
 import type { HostedZoneDetail } from '../route53-types';
 import {
   readZoneTab,
@@ -127,19 +124,5 @@ function ZoneContent({ zone }: { zone: HostedZoneDetail }) {
 }
 
 export function ZonePage() {
-  const { zoneId = '' } = useParams();
-  const { data: zone, error, refetch } = useHostedZone(zoneId);
-
-  if (isNotFound(error)) return <ZoneNotFound zoneId={zoneId} />;
-  if (error && !zone) {
-    return (
-      <ResourceErrorAlert
-        error={error}
-        resourceLabel="hosted zone"
-        onRetry={() => void refetch()}
-      />
-    );
-  }
-  if (!zone) return <LoadingState text="Loading hosted zone" />;
-  return <ZoneContent zone={zone} />;
+  return <LoadedZone>{(zone) => <ZoneContent zone={zone} />}</LoadedZone>;
 }
