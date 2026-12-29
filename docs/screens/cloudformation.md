@@ -24,7 +24,7 @@ Built without a capture (from console conventions):
 - **Browser title:** "Stack", "Create stack", "Stack `<name>`", "Update stack", "Create change set" and "Change set details", each followed by "| CloudFormation | `<region>`". "Drifts" and "Exports" (convention).
 - **Breadcrumbs:** "CloudFormation" > "Stacks" > the stack > the page. A change set has "Change sets: `<name>`".
 - **Side nav:** "Stacks" and "Exports". The page of a stack, the forms and a change set open with the nav closed.
-- **Dates:** `2026-12-01 10:00:00 UTC+0200`, in the time zone of the browser.
+- **Dates:** `2026-12-01 10:00:00 UTC+0100`, in the time zone of the browser.
 - **Statuses** are shown as CloudFormation writes them, for example `CREATE_COMPLETE`. A status with ROLLBACK or FAILED is red, also `UPDATE_ROLLBACK_COMPLETE` (convention), one that ends in `_IN_PROGRESS` blue, another one that ends in `_COMPLETE` green.
 - **Info:** the console has one "Info" link on these pages, at "Specify template".
 
