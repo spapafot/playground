@@ -5,7 +5,7 @@ import PropertyFilter from '@cloudscape-design/components/property-filter';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table, { type TableProps } from '@cloudscape-design/components/table';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactElement } from 'react';
 
 import { EmptyState } from '../../../components/EmptyState';
 import { InfoLink } from '../../../components/InfoLink';
@@ -123,8 +123,8 @@ export interface RecordsSelection {
 interface RecordsTableProps {
   zoneId: string;
   title: string;
-  /** The buttons after Refresh. */
-  actions?: ReactNode;
+  /** The buttons after Refresh, each with a key. */
+  actions?: ReactElement[];
   /** Without it the rows can't be selected. */
   selection?: RecordsSelection;
 }

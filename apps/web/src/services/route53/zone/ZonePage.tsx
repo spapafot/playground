@@ -28,6 +28,7 @@ import {
   zoneTabsFor,
 } from './zone-tabs';
 import { ZoneDetails } from './ZoneDetails';
+import './zone-page.css';
 
 const PRIVATE_TEST_REASON = 'Route 53 cannot test the records of a private hosted zone.';
 
@@ -70,11 +71,11 @@ function ZoneContent({ zone }: { zone: HostedZoneDetail }) {
         <Header
           variant="h1"
           info={
-            <SpaceBetween direction="horizontal" size="xs" alignItems="center">
+            <span className="pg-r53-zone-badges">
               <Badge>{tierLabel(zone.tier)}</Badge>
               <Badge>{zoneTypeLabel(zone)}</Badge>
               <InfoLink topic="Hosted zone details" />
-            </SpaceBetween>
+            </span>
           }
           actions={
             <SpaceBetween direction="horizontal" size="xs">

@@ -20,6 +20,7 @@ import type { RecordFieldProps, ZoneRecords } from './field-props';
 import { HealthCheckField } from './HealthCheckField';
 import { policyFields } from './PolicyFields';
 import { POLICY_OPTIONS } from './policy-options';
+import './record-fields.css';
 
 const TTL_BUTTONS = [
   { text: '1m', label: 'Set the TTL to 1 minute', seconds: 60 },
@@ -39,7 +40,15 @@ function TtlField({ values, errors, onChange }: RecordFieldProps) {
       info={<InfoLink topic="TTL (seconds)" />}
       constraintText="Recommended values: 60 to 172800 (two days)"
       errorText={errors.ttl}
-      secondaryControl={
+      stretch
+    >
+      <div className="pg-r53-field-row">
+        <Input
+          type="number"
+          inputMode="numeric"
+          value={values.ttl}
+          onChange={({ detail }) => onChange({ ttl: detail.value })}
+        />
         <SpaceBetween direction="horizontal" size="xs">
           {TTL_BUTTONS.map(({ text, label, seconds }) => (
             <Button
@@ -52,15 +61,7 @@ function TtlField({ values, errors, onChange }: RecordFieldProps) {
             </Button>
           ))}
         </SpaceBetween>
-      }
-      stretch
-    >
-      <Input
-        type="number"
-        inputMode="numeric"
-        value={values.ttl}
-        onChange={({ detail }) => onChange({ ttl: detail.value })}
-      />
+      </div>
     </FormField>
   );
 }
@@ -172,21 +173,21 @@ export function RecordFields({
           info={<InfoLink topic="Record name" />}
           constraintText="Keep blank to create a record for the root domain."
           errorText={errors.subdomain}
-          secondaryControl={
-            <Box variant="span" padding={{ top: 'xxs' }}>
+          stretch
+        >
+          <div className="pg-r53-field-row pg-r53-field-row-halves">
+            <Input
+              value={values.subdomain}
+              placeholder="subdomain"
+              spellcheck={false}
+              disabled={hasFixedIdentity}
+              onChange={({ detail }) => onChange({ subdomain: detail.value })}
+            />
+            <Box padding={{ top: 'xxs' }}>
               {columns === 1 ? '.' : ''}
               {zone.name}
             </Box>
-          }
-          stretch
-        >
-          <Input
-            value={values.subdomain}
-            placeholder="subdomain"
-            spellcheck={false}
-            disabled={hasFixedIdentity}
-            onChange={({ detail }) => onChange({ subdomain: detail.value })}
-          />
+          </div>
         </FormField>
         <FormField label="Record type" info={<InfoLink topic="Record type" />} stretch>
           <Select

@@ -60,6 +60,8 @@ export function RecordsTab({ zone }: { zone: HostedZone }) {
   const hasSelection = selectedRows.length > 0;
   const hasZoneRecord = selectedRows.some((row) => isZoneRecord(row.record, zone));
 
+  const isManaged = selected?.record.trafficPolicyInstanceId != null;
+
   function closeEdit(): void {
     isEditTouched.current = false;
     setEditedRecord(null);
@@ -96,7 +98,35 @@ export function RecordsTab({ zone }: { zone: HostedZone }) {
         />
       );
     }
-    if (selected) return <RecordDetailsPanel row={selected} />;
+    if (selected) {
+      return (
+        <SpaceBetween size="m">
+          <SpaceBetween direction="horizontal" size="xs">
+            <Button
+              disabled={isManaged}
+              disabledReason={isManaged ? TRAFFIC_POLICY_REASON : undefined}
+              onClick={() => setEditedRecord(selected.record)}
+            >
+              Edit record
+            </Button>
+            {selected.isProtected ? (
+              <Button
+                onClick={() => setDialog({ kind: 'unprotect', keys: toProtectionKeys([selected]) })}
+              >
+                Remove record protection
+              </Button>
+            ) : (
+              <Button
+                onClick={() => setDialog({ kind: 'protect', keys: toProtectionKeys([selected]) })}
+              >
+                Add record protection
+              </Button>
+            )}
+          </SpaceBetween>
+          <RecordDetailsPanel row={selected} />
+        </SpaceBetween>
+      );
+    }
     return (
       <Box>
         {hasSelection
@@ -106,38 +136,12 @@ export function RecordsTab({ zone }: { zone: HostedZone }) {
     );
   }
 
-  const isManaged = selected?.record.trafficPolicyInstanceId != null;
   const splitPanel = useSplitPanel({
     header: editedRecord
       ? 'Edit record'
       : selected
         ? 'Record details'
         : `${selectedRows.length} records selected`,
-    headerActions:
-      selected && !editedRecord ? (
-        <SpaceBetween direction="horizontal" size="xs">
-          <Button
-            disabled={isManaged}
-            disabledReason={isManaged ? TRAFFIC_POLICY_REASON : undefined}
-            onClick={() => setEditedRecord(selected.record)}
-          >
-            Edit record
-          </Button>
-          {selected.isProtected ? (
-            <Button
-              onClick={() => setDialog({ kind: 'unprotect', keys: toProtectionKeys([selected]) })}
-            >
-              Remove record protection
-            </Button>
-          ) : (
-            <Button
-              onClick={() => setDialog({ kind: 'protect', keys: toProtectionKeys([selected]) })}
-            >
-              Add record protection
-            </Button>
-          )}
-        </SpaceBetween>
-      ) : undefined,
     content: panelContent(),
     position: 'side',
     size: PANEL_SHARE,
@@ -150,48 +154,52 @@ export function RecordsTab({ zone }: { zone: HostedZone }) {
         zoneId={zone.id}
         title="Records"
         selection={{ selectedRows, selectRows }}
-        actions={
-          <SpaceBetween direction="horizontal" size="xs">
-            <ButtonDropdown
-              disabled={!hasSelection}
-              items={[
-                {
-                  id: 'protect',
-                  text: 'Add record protection',
-                  disabled: selectedRows.every((row) => row.isProtected),
-                },
-                {
-                  id: 'unprotect',
-                  text: 'Remove record protection',
-                  disabled: !selectedRows.some((row) => row.isProtected),
-                },
-              ]}
-              onItemClick={({ detail }) =>
-                setDialog({
-                  kind: detail.id as 'protect' | 'unprotect',
-                  keys: toProtectionKeys(
-                    selectedRows.filter((row) => row.isProtected === (detail.id === 'unprotect')),
-                  ),
-                })
-              }
-            >
-              Manage record protection
-            </ButtonDropdown>
-            <Button
-              disabled={!hasSelection || hasZoneRecord}
-              disabledReason={hasZoneRecord ? ZONE_RECORD_REASON : undefined}
-              onClick={() => setDialog({ kind: 'delete', rows: selectedRows })}
-            >
-              Delete record
-            </Button>
-            <Button onClick={() => navigate(route53Paths.importZoneFile(zone.id))}>
-              Import zone file
-            </Button>
-            <Button variant="primary" onClick={() => navigate(route53Paths.createRecord(zone.id))}>
-              Create record
-            </Button>
-          </SpaceBetween>
-        }
+        actions={[
+          <ButtonDropdown
+            key="protection"
+            disabled={!hasSelection}
+            items={[
+              {
+                id: 'protect',
+                text: 'Add record protection',
+                disabled: selectedRows.every((row) => row.isProtected),
+              },
+              {
+                id: 'unprotect',
+                text: 'Remove record protection',
+                disabled: !selectedRows.some((row) => row.isProtected),
+              },
+            ]}
+            onItemClick={({ detail }) =>
+              setDialog({
+                kind: detail.id as 'protect' | 'unprotect',
+                keys: toProtectionKeys(
+                  selectedRows.filter((row) => row.isProtected === (detail.id === 'unprotect')),
+                ),
+              })
+            }
+          >
+            Manage record protection
+          </ButtonDropdown>,
+          <Button
+            key="delete"
+            disabled={!hasSelection || hasZoneRecord}
+            disabledReason={hasZoneRecord ? ZONE_RECORD_REASON : undefined}
+            onClick={() => setDialog({ kind: 'delete', rows: selectedRows })}
+          >
+            Delete record
+          </Button>,
+          <Button key="import" onClick={() => navigate(route53Paths.importZoneFile(zone.id))}>
+            Import zone file
+          </Button>,
+          <Button
+            key="create"
+            variant="primary"
+            onClick={() => navigate(route53Paths.createRecord(zone.id))}
+          >
+            Create record
+          </Button>,
+        ]}
       />
       {dialog?.kind === 'delete' && (
         <DeleteRecordsModal

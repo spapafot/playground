@@ -1,0 +1,5 @@
+/* Inline, so that the badges follow the name of the zone on the same line. */
+.pg-r53-zone-badges > * {
+  margin-inline-end: 8px;
+  vertical-align: middle;
+}

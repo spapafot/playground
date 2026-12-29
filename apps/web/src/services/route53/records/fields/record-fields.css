@@ -1,0 +1,21 @@
+/* A field with something beside it also where a FormField would put it below the field. */
+.pg-r53-field-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.pg-r53-field-row > :first-child {
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+.pg-r53-field-row-halves {
+  gap: 20px;
+}
+
+.pg-r53-field-row-halves > * {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}

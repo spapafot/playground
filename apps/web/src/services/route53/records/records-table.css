@@ -1,15 +1,18 @@
-/* The search box takes what the three filters beside it leave. */
+/* The search box takes what the three filters beside it leave. They wrap on a narrow page. */
 .pg-r53-record-filters {
-  display: grid;
-  grid-template-columns: minmax(14rem, 1fr) repeat(3, minmax(6rem, 9rem));
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  align-items: start;
+  align-items: flex-start;
 }
 
-@media (max-width: 700px) {
-  .pg-r53-record-filters {
-    grid-template-columns: 1fr;
-  }
+.pg-r53-record-filters > * {
+  flex: 0 1 8.5rem;
+  min-inline-size: 6rem;
+}
+
+.pg-r53-record-filters > :first-child {
+  flex: 1 1 14rem;
 }
 
 /* One value on each line, as they are stored. A long TXT value breaks inside of a word. */
