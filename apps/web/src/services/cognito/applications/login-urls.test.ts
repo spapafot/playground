@@ -27,11 +27,11 @@ describe('emulatorDomainUrl', () => {
 });
 
 describe('tokenIssuer', () => {
-  it.each([
-    ['ORIGINAL' as const, 'https://cognito-idp.us-east-1.amazonaws.com/us-east-1_abc'],
-    ['UPDATED' as const, 'https://issuer-cognito-idp.us-east-1.amazonaws.com/us-east-1_abc'],
-  ])('should name the issuer of a pool with the type %s', (issuerType, issuer) => {
-    expect(tokenIssuer({ id: 'us-east-1_abc', issuerType })).toBe(issuer);
+  it('should name the address that the discovery document is served below', () => {
+    const openIdConfigurationUrl =
+      'https://127.0.0.1:9297/us-east-1_abc/.well-known/openid-configuration';
+
+    expect(tokenIssuer({ openIdConfigurationUrl })).toBe('https://127.0.0.1:9297/us-east-1_abc');
   });
 });
 

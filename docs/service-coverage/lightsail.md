@@ -36,18 +36,18 @@ Column values are explained in the [coverage index](../service-coverage.md).
 
 ## Databases
 
-| Console area                        | Kind   | Playground    | Emulator | Notes                                                                                                                       |
-| ----------------------------------- | ------ | ------------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Databases (empty state)             | Page   | Built         | Works    | -                                                                                                                           |
-| Databases with resources            | Page   | Built         | Works    | Cards with Start/Stop, Reboot, Delete (final snapshot option)                                                               |
-| Create a database                   | Page   | Built         | Works    | Standard and High Availability plans, credentials, master database name; `?snapshot=` creates from a database snapshot      |
-| Database page - Connect             | Tab    | Built         | Works    | `<emulator host>:<port>` (the emulator answers 0.0.0.0); MySQL serves SQL on it; password shown on request; Change password |
-| Database page - Networking          | Tab    | Built         | Works    | Public mode                                                                                                                 |
-| Database page - Snapshots & backups | Tab    | Built         | Works    | Automatic backups and windows, manual snapshots, create from snapshot                                                       |
-| Database page - Logs                | Tab    | Built         | Works    | Log streams, events, and recent events. MySQL streams are error, general and slowquery                                      |
-| Database page - Tags, Delete        | Tab    | Built         | Works    | -                                                                                                                           |
-| Database page - Metrics             | Tab    | Not supported | Partial  | The emulator answers no data                                                                                                |
-| Point-in-time restore               | Action | Not supported | Partial  | The emulator takes no automated backups of a Lightsail database and refuses the restore                                     |
+| Console area                        | Kind   | Playground    | Emulator | Notes                                                                                                                                                                         |
+| ----------------------------------- | ------ | ------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Databases (empty state)             | Page   | Built         | Works    | -                                                                                                                                                                             |
+| Databases with resources            | Page   | Built         | Works    | Cards with Start/Stop, Reboot, Delete (final snapshot option)                                                                                                                 |
+| Create a database                   | Page   | Built         | Works    | Standard and High Availability plans, credentials, master database name; `?snapshot=` creates from a database snapshot                                                        |
+| Database page - Connect             | Tab    | Built         | Partial  | Endpoint, port, user name and the password on request; Change password. The emulator reports the usual port of the engine but listens on another one, and does not tell which |
+| Database page - Networking          | Tab    | Built         | Works    | Public mode                                                                                                                                                                   |
+| Database page - Snapshots & backups | Tab    | Built         | Works    | Automatic backups and windows, manual snapshots, create from snapshot                                                                                                         |
+| Database page - Logs                | Tab    | Built         | Works    | Log streams, events, and recent events. MySQL streams are error, general and slowquery                                                                                        |
+| Database page - Tags, Delete        | Tab    | Built         | Works    | -                                                                                                                                                                             |
+| Database page - Metrics             | Tab    | Not supported | Partial  | The emulator answers no data                                                                                                                                                  |
+| Point-in-time restore               | Action | Not supported | Partial  | The emulator takes no automated backups of a Lightsail database and refuses the restore                                                                                       |
 
 ## Containers
 

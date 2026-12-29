@@ -1,6 +1,6 @@
 # Service coverage
 
-What Playground has built of each service's AWS console, and what is missing. Checked against AWS Emulator 1.0.1407. Each service links to a page that lists its console areas one by one.
+What Playground has built of each service's AWS console, and what is missing. Checked against AWS Emulator 1.0.1502. Each service links to a page that lists its console areas one by one.
 
 <!-- coverage:start -->
 
@@ -24,7 +24,7 @@ What Playground has built of each service's AWS console, and what is missing. Ch
 | [Certificate Manager](service-coverage/acm.md)            | 19    | 0       | 0       | 0             | 7            |
 | [KMS](service-coverage/kms.md)                            | 32    | 0       | 0       | 0             | 7            |
 | [Secrets Manager](service-coverage/secretsmanager.md)     | 23    | 4       | 0       | 5             | 4            |
-| [Aurora and RDS](service-coverage/rds.md)                 | 72    | 3       | 0       | 14            | 4            |
+| [Aurora and RDS](service-coverage/rds.md)                 | 73    | 3       | 0       | 13            | 4            |
 | [Lightsail](service-coverage/lightsail.md)                | 66    | 4       | 0       | 5             | 4            |
 | [Amplify](service-coverage/amplify.md)                    | 23    | 3       | 0       | 0             | 2            |
 | [Amazon Bedrock](service-coverage/bedrock.md)             | 72    | 3       | 0       | 18            | 17           |

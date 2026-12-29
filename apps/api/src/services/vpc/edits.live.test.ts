@@ -71,7 +71,7 @@ describeLive('edits of resources made elsewhere (live)', () => {
     expect(await readTags()).toEqual([Team]);
   });
 
-  it('should keep the multipath option of a peering connection when its DNS settings change', async () => {
+  it('should keep the other option of a peering connection when its DNS settings change', async () => {
     // Arrange
     const VpcId = await live.createVpc('10.62.0.0/16');
     const PeerVpcId = await live.createVpc('10.63.0.0/16');
@@ -90,7 +90,7 @@ describeLive('edits of resources made elsewhere (live)', () => {
     await live.client().send(
       new ModifyVpcPeeringConnectionOptionsCommand({
         VpcPeeringConnectionId,
-        RequesterPeeringConnectionOptions: { AllowMultipathResilience: true },
+        RequesterPeeringConnectionOptions: { AllowEgressFromLocalClassicLinkToRemoteVpc: true },
       }),
     );
 
@@ -108,7 +108,7 @@ describeLive('edits of resources made elsewhere (live)', () => {
     );
     expect(VpcPeeringConnections?.[0]?.RequesterVpcInfo?.PeeringOptions).toMatchObject({
       AllowDnsResolutionFromRemoteVpc: true,
-      AllowMultipathResilience: true,
+      AllowEgressFromLocalClassicLinkToRemoteVpc: true,
     });
   });
 

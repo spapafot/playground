@@ -321,6 +321,26 @@ describe('Edit pipe', () => {
     });
   });
 
+  it('should turn off the split of failed batches', async () => {
+    // Arrange
+    const path = `${PIPES}/orders-pipe`;
+    const fetchMock = mockApi({ ...routes, [`PUT ${path}`]: { body: { arn: pipe.arn } } });
+    const user = userEvent.setup();
+    renderApp('/eventbridge/pipes/orders-pipe/edit');
+
+    // Act
+    await user.click(await screen.findByRole('checkbox', { name: /Split batch on error/ }));
+    await goThroughEditSteps(user);
+    await user.click(await screen.findByRole('button', { name: 'Save pipe' }));
+
+    // Assert
+    await waitFor(() => expect(getRequestBodies(fetchMock, 'PUT', path)).toHaveLength(1));
+    expect(getRequestBodies(fetchMock, 'PUT', path)[0]).toMatchObject({
+      source: { stream: { splitsFailedBatches: false } },
+      loaded: { source: { stream: { splitsFailedBatches: true } } },
+    });
+  });
+
   it('should keep the typed filter and take over the rest after a change elsewhere', async () => {
     // Arrange
     const user = userEvent.setup();

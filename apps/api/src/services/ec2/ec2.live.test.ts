@@ -121,9 +121,10 @@ describeLive('EC2 shared endpoints against the emulator', () => {
     const micro = instanceTypes.find((type) => type.instanceType === 't3.micro');
     expect(micro).toMatchObject({ source: 'catalog', vcpus: 2, memoryGiB: 1 });
     expect(micro?.onDemandPricing.linux).toMatch(/USD per Hour$/);
-    // Offerings differ per zone: release 1.0.1111 offers t3.micro in five of its six zones
-    // (1.0.553 had three zones and offered it in two)
-    expect(micro?.availabilityZones).toEqual([
+    // Offerings differ per zone: only the types of the first generations are missing in one
+    expect(micro?.availabilityZones).toContain('us-east-1f');
+    const oldType = instanceTypes.find((type) => type.instanceType === 't1.micro');
+    expect(oldType?.availabilityZones).toEqual([
       'us-east-1a',
       'us-east-1b',
       'us-east-1c',

@@ -10,11 +10,28 @@ import { CopyableValue } from '../../../components/CopyableValue';
 import { EMPTY_VALUE } from '../../../config';
 import { ChangePasswordModal } from './ChangePasswordModal';
 import { engineLabel, toDatabaseEngine } from './databases-format';
-import type { DatabaseSummary } from './databases-types';
+import type { DatabaseEndpoint, DatabaseSummary } from './databases-types';
 import { PasswordValue } from './PasswordValue';
 
 function copyable(label: string, value: string | null) {
   return value ? <CopyableValue label={label} value={value} /> : EMPTY_VALUE;
+}
+
+function ConnectionAlert({ endpoint, engine }: { endpoint: DatabaseEndpoint; engine: string }) {
+  const { address, port, emulatorAddress } = endpoint;
+  const engineNote = `Its SQL engine is the emulator's own, so some statements can behave differently from ${engine}.`;
+  if (endpoint.hasUnknownPort) {
+    return (
+      <Alert type="warning" header="The port of this database is not known">
+        {`The emulator reports the endpoint as ${emulatorAddress}:${port}, but nothing answers there. It serves the database on this machine on one of the ports in its EMULATOR_LISTENER_PORT_RANGE, and doesn't report which one. ${engineNote}`}
+      </Alert>
+    );
+  }
+  return (
+    <Alert type="info" header="Connecting from this machine">
+      {`The emulator reports the endpoint as ${emulatorAddress}:${port} and serves the database on ${address}:${port} on this machine. ${engineNote}`}
+    </Alert>
+  );
 }
 
 /** The Connect tab (built without a capture): the endpoint and the master credentials. */
@@ -52,11 +69,7 @@ export function ConnectTab({ database }: { database: DatabaseSummary }) {
           ]}
         />
       </Container>
-      {endpoint && (
-        <Alert type="info" header="Connecting from this machine">
-          {`The emulator reports the endpoint as ${endpoint.emulatorAddress}:${endpoint.port} and serves the database on ${endpoint.address}:${endpoint.port} on this machine. Its SQL engine is the emulator's own, so some statements can behave differently from ${engineLabel(database.engine)}.`}
-        </Alert>
-      )}
+      {endpoint && <ConnectionAlert endpoint={endpoint} engine={engineLabel(database.engine)} />}
       {isChangingPassword && (
         <ChangePasswordModal
           databaseName={database.name}

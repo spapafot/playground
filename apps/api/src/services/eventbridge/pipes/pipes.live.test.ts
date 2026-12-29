@@ -39,6 +39,18 @@ describeLive('EventBridge Pipes against the live emulator', () => {
   let streamArn = '';
   let roleArn = '';
 
+  const streamSource = (splitsFailedBatches: boolean) => ({
+    batchSize: 1,
+    batchingWindowInSeconds: 0,
+    stream: {
+      startingPosition: 'TRIM_HORIZON',
+      maximumRecordAgeInSeconds: -1,
+      maximumRetryAttempts: -1,
+      parallelizationFactor: 1,
+      splitsFailedBatches,
+    },
+  });
+
   const settings = (changes: object = {}) => ({
     source: { batchSize: 1, batchingWindowInSeconds: 0 },
     target: { arn: targetArn },
@@ -46,9 +58,9 @@ describeLive('EventBridge Pipes against the live emulator', () => {
     ...changes,
   });
 
-  async function waitForState(state: string): Promise<PipeDetail> {
+  async function waitForState(state: string, path = pipePath): Promise<PipeDetail> {
     for (let attempt = 0; attempt < POLL_ATTEMPTS; attempt += 1) {
-      const { pipe } = await live.sendJson<{ pipe: PipeDetail }>('GET', pipePath);
+      const { pipe } = await live.sendJson<{ pipe: PipeDetail }>('GET', path);
       if (pipe.state === state) return pipe;
       await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
     }
@@ -199,17 +211,7 @@ describeLive('EventBridge Pipes against the live emulator', () => {
           name: `${prefix}-stream`,
           sourceArn: streamArn,
           ...settings({
-            source: {
-              batchSize: 1,
-              batchingWindowInSeconds: 0,
-              stream: {
-                startingPosition: 'TRIM_HORIZON',
-                maximumRecordAgeInSeconds: -1,
-                maximumRetryAttempts: -1,
-                parallelizationFactor: 1,
-                splitsFailedBatches: false,
-              },
-            },
+            source: streamSource(true),
             target: { arn: functionArn, waitsForResponse: false },
           }),
         },
@@ -226,4 +228,25 @@ describeLive('EventBridge Pipes against the live emulator', () => {
     },
     LAMBDA_LIVE_TEST_TIMEOUT_MS,
   );
+
+  it('should turn off the split of failed batches', async () => {
+    // Arrange
+    const path = `${pipePath}-stream`;
+    const before = await waitForState('RUNNING', path);
+
+    // Act
+    await live.sendJson(
+      'PUT',
+      path,
+      settings({
+        source: streamSource(false),
+        target: { arn: functionArn, waitsForResponse: false },
+      }),
+    );
+
+    // Assert
+    expect(before.source.stream?.splitsFailedBatches).toBe(true);
+    const after = await waitForState('RUNNING', path);
+    expect(after.source.stream?.splitsFailedBatches).toBe(false);
+  });
 });

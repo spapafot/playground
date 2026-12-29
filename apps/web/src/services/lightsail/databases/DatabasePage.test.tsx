@@ -56,6 +56,23 @@ describe('DatabasePage', () => {
       expect(screen.getByText(/reports the endpoint as 0\.0\.0\.0:9300/)).toBeInTheDocument();
     });
 
+    it('should warn when the emulator does not report the port it listens on', async () => {
+      // Arrange
+      const address = 'ls-0123.4567.us-east-1.rds.localhost';
+      const endpoint = { address, port: 3306, emulatorAddress: address, hasUnknownPort: true };
+      mockDatabasePage({
+        [databaseApi(NAME)]: { body: { database: { ...testDatabase(), endpoint } } },
+      });
+
+      // Act
+      renderApp(PAGE);
+
+      // Assert
+      expect(await screen.findByText(`${address}:3306`)).toBeInTheDocument();
+      expect(screen.getByText('The port of this database is not known')).toBeInTheDocument();
+      expect(screen.queryByText('Connecting from this machine')).not.toBeInTheDocument();
+    });
+
     it('should fetch the password only when asked and hide it again', async () => {
       // Arrange
       const user = userEvent.setup();

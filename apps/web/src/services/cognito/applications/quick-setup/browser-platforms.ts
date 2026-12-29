@@ -1,9 +1,8 @@
 import { type GuidePlatform, type GuideValues, singleQuoted } from './guide-types';
 
-const TOKEN_REQUEST_NOTE =
-  'The emulator refuses requests that a web page sends from another site, which AWS accepts. ' +
-  'When the browser shows {"error":"invalid_request"} instead of the sign-in page, select the address bar and press Enter. ' +
-  'For the tokens, let your development server forward the token endpoint without the Origin header.';
+const SIGN_IN_NOTE =
+  'The emulator refuses to open its sign-in page from another site, which AWS allows. ' +
+  'When the browser shows {"error":"invalid_request"} instead of the sign-in page, select the address bar and press Enter.';
 
 function signOutUrlCode(values: GuideValues): string {
   return `${singleQuoted(`${values.domainUrl}/logout?`)} +
@@ -147,7 +146,7 @@ export const BROWSER_PLATFORMS: readonly GuidePlatform[] = [
       { title: 'Configure the sign-in in main.jsx', code: reactSetup(values) },
       { title: 'Add the buttons to App.jsx', code: reactCode(values) },
     ],
-    emulatorNote: () => TOKEN_REQUEST_NOTE,
+    emulatorNote: () => SIGN_IN_NOTE,
   },
   {
     id: 'angular',
@@ -158,7 +157,7 @@ export const BROWSER_PLATFORMS: readonly GuidePlatform[] = [
       { title: 'Add the code to auth.ts', code: authModuleCode(values) },
       { title: 'Add the code to main.ts', code: ANGULAR_CODE },
     ],
-    emulatorNote: () => TOKEN_REQUEST_NOTE,
+    emulatorNote: () => SIGN_IN_NOTE,
   },
   {
     id: 'javascript',
@@ -168,6 +167,6 @@ export const BROWSER_PLATFORMS: readonly GuidePlatform[] = [
       { title: 'Install the package', code: 'npm install oidc-client-ts' },
       { title: 'Add the code to auth.js', code: authModuleCode(values) },
     ],
-    emulatorNote: () => TOKEN_REQUEST_NOTE,
+    emulatorNote: () => SIGN_IN_NOTE,
   },
 ];

@@ -25,7 +25,7 @@ const streamSettingsSchema = z.object({
   maximumRecordAgeInSeconds: z.int().min(NO_LIMIT).max(MAX_RECORD_AGE_SECONDS),
   maximumRetryAttempts: z.int().min(NO_LIMIT).max(MAX_RETRY_ATTEMPTS),
   parallelizationFactor: z.int().min(1).max(MAX_PARALLELIZATION_FACTOR),
-  /** Halves a failed batch and tries both parts. It can't be turned off again. */
+  /** Halves a failed batch and tries both parts. */
   splitsFailedBatches: z.boolean(),
   deadLetterQueueArn: z
     .string()
@@ -112,7 +112,10 @@ export function toPipeFilters(parameters: PipeSourceParameters | undefined): str
   return (parameters?.FilterCriteria?.Filters ?? []).flatMap(({ Pattern }) => Pattern ?? []);
 }
 
-/** UpdatePipe keeps what it isn't sent, so every setting is named, an empty one included. */
+/**
+ * UpdatePipe replaces the parameters of a source as a whole, and older emulators keep what they
+ * aren't sent, so every setting is named, an empty one included.
+ */
 function streamParameters(settings: PipeSourceChange, stream: StreamSettingsInput) {
   return {
     BatchSize: settings.batchSize,

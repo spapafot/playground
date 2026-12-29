@@ -420,7 +420,7 @@ Probed on 2026-11-14 against emulator v1.0.364. No EventBridge operation Playgro
   - Without an input template the target receives the whole source record as JSON, not only its body.
   - A pipe whose source doesn't exist becomes `CREATE_FAILED` with a reason. A role that lacks a permission delivers nothing and reports nothing.
   - A batch size over the target's limit (10 for queues and event buses) gives `ValidationException`. A second start or stop during a change gives `ConflictException`.
-  - `UpdatePipe` keeps every setting that is left out, so Playground sends empty values to clear them. "Split batch on error" can't be turned off again.
+  - `UpdatePipe` keeps a setting that is left out, so Playground sends empty values to clear them. Since release 1.0.1502 it replaces the parameters of the source as a whole, as AWS does, so "Split batch on error" can be turned off again.
   - Logs reach only a CloudWatch log group that exists and that the role may write to. An S3 log destination gets one gzipped object per execution under `<prefix>/AWSLogs/<account>/PipesLogs/<region>/<pipe>/` since release 1.0.1407. A Firehose log destination receives nothing.
 - `DeleteScheduleGroup` puts the group in `DELETING` and removes its schedules shortly after.
 - **Schema registry.** The `aws.events` registry holds the schemas of AWS events (about 1,800, in pages of 100). Its schemas have no ARN, and every write to it answers `ForbiddenException` "Registry aws.events is an AWS-managed registry".
