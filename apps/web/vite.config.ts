@@ -58,6 +58,9 @@ const PREBUNDLED_CLOUDSCAPE_COMPONENTS = [
   'pie-chart',
   // VPC (resource map nodes)
   'toggle-button',
+  // WAF (side panels: cards that lead to other panels, sortable list of rules)
+  'action-card',
+  'list',
 ].map((name) => `@cloudscape-design/components/${name}`);
 /**
  * The Amplify pages' own libraries (DESIGN.md "Amplify pages"), prebundled for the same reason.

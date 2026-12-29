@@ -1,4 +1,3 @@
-import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
@@ -9,13 +8,13 @@ import { type FormEvent, useState } from 'react';
 
 import { saveFailure, useLoadedState } from '../../../api/use-loaded-state';
 import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
-import { FormActions } from '../../../components/FormActions';
 import { JsonBlock } from '../../../components/JsonBlock';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { OpenedForm } from '../../../components/OpenedForm';
 import { useNotifications } from '../../../shell/notifications';
 import { isSameValue } from '../../../utils/changed-fields';
 import { DeleteDialog } from '../components/DeleteDialog';
+import { PanelFormActions } from '../components/PanelFormActions';
 import { usePanelNavigation, useUnsavedInput } from '../panels/panel-navigation';
 import { PanelBody } from '../panels/PanelBody';
 import type { RuleHolderRef } from '../panels/rule-holder';
@@ -83,18 +82,12 @@ function ResponseBodyForm({ holder: { kind, key }, openedWith, bodyName }: Respo
         <PanelBody
           error={saveFailure(save.error, 'Failed to save the custom response body')}
           footer={
-            <SpaceBetween direction="horizontal" size="xs">
-              {!isNew && (
-                <Button formAction="none" onClick={() => setIsDeleting(true)}>
-                  Delete
-                </Button>
-              )}
-              <FormActions
-                submitLabel="Save"
-                isSubmitting={save.isPending}
-                onCancel={() => open(LIST_PANEL)}
-              />
-            </SpaceBetween>
+            <PanelFormActions
+              submitLabel="Save"
+              isSubmitting={save.isPending}
+              onCancel={() => open(LIST_PANEL)}
+              onDelete={isNew ? undefined : () => setIsDeleting(true)}
+            />
           }
         >
           <Container>

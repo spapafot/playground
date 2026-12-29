@@ -10,6 +10,8 @@ Built without a capture (from console conventions):
 
 - What "Configure" of the default action and the pencil next to the description open.
 - The list of custom response bodies with entries, and the form for an existing one.
+- The form for an own rule group in a web ACL, and the settings of the request components and match types that the captures don't show open (oversize handling, fallbacks, included and excluded names).
+- The capacity below a rule form.
 - The scope on the create page, and its section "Customize protection pack (web ACL)" when it is open.
 
 ## Shared chrome
@@ -63,6 +65,22 @@ Title: the name. "JSON" downloads the web ACL as WAF stores it. ARN and Id with 
 - One "Save" for all fields. It sends only those that were changed. A stored value that the user left alone is never checked.
 - **An own response** (Block) has a response code from 200 to 599, one of the custom response bodies, and headers. For the other actions the same place adds headers to the request.
 
+## Rules
+
+- **Manage rules for `<name>`:** "Rules are shown in ascending rule priority order.", each rule with its capacity ("2 WCU") and "Running in Count mode" when it only counts. "Add rule". "Edit rule order" shows drag handles, and "Save rule order" shares the priority numbers that the rules have now in the new order.
+- **Add new rule for `<name>`:** "Custom rule", "AWS-managed rule group", "Custom rule group", each with the console's text, "Cancel", "Next". AWS Marketplace is left out.
+- **Choose rule type for `<name>`:** "IP-based rule", "Geo-based rule", "Rate-based rule", "Custom rule".
+- **Every rule form:** "Visual" and "JSON"; Action (Block, Challenge, CAPTCHA, Count, Allow, each with the console's text); Rule name; the statement; "Custom response - optional"; "Add labels - optional"; the capacity of the rule and of the web ACL with it; "Cancel", "Add rule" or "Delete" and "Save rule".
+- **JSON and visual editor** carry their content over to each other. A rule that has a part without a field opens as JSON, "Visual" is off and says why, and a save sends that part unchanged. Settings without a field in a rule that can be shown, such as its immunity times or its metric, stay as they are. So the visual editor only opens a rule that it can write back exactly as it was.
+- **IP-based:** "Use existing IP set" or "IP address version" and "IP addresses (CIDR format)", which go into a new IP set `<rule>-addresses` (the form says so); "Negate statement (NOT)"; "Source IP address for origin".
+- **Geo-based:** Country, "Negate statement (NOT)", "Source IP address for origin". It says that local requests count as the United States.
+- **Rate-based:** Rate limit (10 to 2,000,000,000), Evaluation window (1, 2, 5 or 10 minutes), Request aggregation (Source IP address, IP address in header, Custom keys, Count all), "Scope of inspection and rate limiting" with the same statement editor as a custom rule. "Count all" needs a statement. Up to 5 custom keys, and an IP address only together with another one.
+- **Custom:** "If a request" (matches the statement, AND, OR, NOT), "Inspect" and the fields of the component, "Match type", "Text transformations". With AND and OR every statement can be negated on its own. AND inside OR is only for the JSON editor.
+- **AWS-managed rule groups:** "Free" and "Paid" with the groups that the emulator lists. The form has Details with the version, Inspection ("All requests" or "Match statement"), Rule overrides and Available labels. The name of the rule can be changed here (convention).
+- **Own rule group:** the group, the override to Count and the overrides of its rules.
+- **A new rule** comes after all others, unless its JSON has a priority.
+- **Changed elsewhere:** the form shows the stored rule and offers to replace it. A deleted rule is added again as the last one. For the order, added rules go to the end of the user's order.
+
 ## Custom response bodies
 
 - Title "Custom response bodies for `<name>`", "Create new custom response body".
@@ -85,5 +103,10 @@ One page. Left out on purpose: "Tell us about your app", the packs of recommende
 
 ## Emulator behaviour
 
+- The rules act on real requests: all statement types, labels, own responses, own rule groups and AWS-managed rule groups were tried on a load balancer. Exceptions:
+  - Local requests come from 127.0.0.1, which counts as the United States. An address in a header has no country, so a country statement about it never matches.
+  - No address has an ASN, so an ASN statement never matches.
+  - CAPTCHA answers 405 and Challenge 202 with the headers of AWS, but the page has nothing to solve.
+  - A rate-based rule acts about 10 seconds after the limit was passed.
 - WAF takes a description only from 3 characters on, with letters, digits, spaces and `+ = : # @ / - , . _`. AWS has the same rule.
 - A web ACL that protected a load balancer, user pool or Amplify app keeps the association after that resource was deleted. It can't be removed any more (`DisassociateWebACL` answers "not found"), and so the web ACL can't be deleted until the emulator starts again. The delete dialog says so. A deleted REST API takes its association with it.

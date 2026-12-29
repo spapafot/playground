@@ -24,6 +24,14 @@ export function parseWafKey(text: string | null): WafKey | null {
   return scope && name && id && rest.length === 0 ? { scope, name, id } : null;
 }
 
+const ARN_RESOURCE_SEGMENT = 5;
+
+/** The scope, name and ID at the end of an ARN: "<scope>/<type>/<name>/<id>". Null for others. */
+export function wafKeyFromArn(arn: string): WafKey | null {
+  const [segment, , name, id] = arn.split(':')[ARN_RESOURCE_SEGMENT]?.split('/') ?? [];
+  return parseWafKey(`${segment}/${name ?? ''}/${id ?? ''}`);
+}
+
 /** The key in the path of a page about one resource. */
 export function wafKeyFromParams(params: Readonly<Record<string, string | undefined>>): WafKey {
   const { scope, name = '', id = '' } = params;
