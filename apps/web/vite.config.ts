@@ -27,6 +27,7 @@ const PREBUNDLED_CLOUDSCAPE_COMPONENTS = [
   'expandable-section',
   'drawer',
   'divider',
+  'error-boundary',
   'key-value-pairs',
   'wizard',
   'toggle',

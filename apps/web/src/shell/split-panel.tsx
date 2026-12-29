@@ -1,3 +1,4 @@
+import ErrorBoundary from '@cloudscape-design/components/error-boundary';
 import SplitPanel, { type SplitPanelProps } from '@cloudscape-design/components/split-panel';
 import {
   createContext,
@@ -6,10 +7,12 @@ import {
   useId,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
 
 import { DEFAULT_SPLIT_PANEL_SHARE, type SplitPanelPosition } from './split-panel-size';
 import type { SplitPanelLayoutProps } from './SplitPanelLayout';
@@ -56,6 +59,13 @@ type Listener = () => void;
 
 interface SplitPanelStore {
   getPanel: () => SplitPanelDefinition | null;
+  /** Another owner is another page or part of a page, whose content starts with new state. */
+  getOwner: () => string | null;
+  /** Holds the content of every panel, wherever the panel is. */
+  contentElement: HTMLElement;
+  isContentPlaced: () => boolean;
+  /** Puts the content into the panel. The result takes it out again. */
+  placeContent: (place: HTMLElement) => () => void;
   subscribe: (listener: Listener) => () => void;
   register: (ownerId: string, panel: SplitPanelDefinition | null) => void;
   unregister: (ownerId: string) => void;
@@ -109,6 +119,24 @@ function createSplitPanelStore(
   let owner: string | null = null;
   let panel: SplitPanelDefinition | null = null;
   const listeners = new Set<Listener>();
+  const contentElement = document.createElement('div');
+  contentElement.style.display = 'contents';
+  /** What had the focus when the panel was taken away to be shown at its other place. */
+  let focusedElement: HTMLElement | null = null;
+
+  function placeContent(place: HTMLElement): () => void {
+    place.append(contentElement);
+    if (document.activeElement === document.body) focusedElement?.focus();
+    focusedElement = null;
+    listeners.forEach((listener) => listener());
+    return () => {
+      const { activeElement } = document;
+      const hasFocus =
+        activeElement instanceof HTMLElement && contentElement.contains(activeElement);
+      focusedElement = hasFocus ? activeElement : null;
+      contentElement.remove();
+    };
+  }
 
   function update(nextOwner: string | null, nextPanel: SplitPanelDefinition | null): void {
     const oldStart = startOf(panel);
@@ -125,6 +153,10 @@ function createSplitPanelStore(
 
   return {
     getPanel: () => panel,
+    getOwner: () => owner,
+    contentElement,
+    isContentPlaced: () => contentElement.isConnected,
+    placeContent,
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -145,6 +177,47 @@ interface SplitPanelContextValue {
 
 export const SplitPanelContext = createContext<SplitPanelContextValue | null>(null);
 
+/** The place of the content inside Cloudscape's panel. */
+function ContentPlace({ store }: { store: SplitPanelStore }) {
+  const placeRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(
+    () => (placeRef.current ? store.placeContent(placeRef.current) : undefined),
+    [store],
+  );
+  return <div ref={placeRef} style={{ display: 'contents' }} />;
+}
+
+/**
+ * Waits for its place in the page before it appears for the first time, so the content can measure
+ * itself and take the focus when it mounts. After that it stays, also while the panel moves.
+ */
+function PlacedContent({ store }: { store: SplitPanelStore }) {
+  const panel = useSyncExternalStore(store.subscribe, store.getPanel);
+  const isPlaced = useSyncExternalStore(store.subscribe, store.isContentPlaced);
+  const [wasPlaced, setWasPlaced] = useState(isPlaced);
+  if (isPlaced && !wasPlaced) setWasPlaced(true);
+  return panel && wasPlaced ? panel.content : null;
+}
+
+/** React writes the error to the browser console itself. */
+function ignoreError(): void {}
+
+/**
+ * The content of the panel. Cloudscape mounts a panel anew when it moves between the side and the
+ * bottom, which would lose the input in it. So the content renders beside the layout, into an
+ * element of its own that only changes its place. The layout's error boundary doesn't reach it there.
+ */
+function SplitPanelContent({ store }: { store: SplitPanelStore }) {
+  const owner = useSyncExternalStore(store.subscribe, store.getOwner);
+  if (owner === null) return null;
+  return createPortal(
+    <ErrorBoundary key={owner} suppressNested onError={ignoreError}>
+      <PlacedContent store={store} />
+    </ErrorBoundary>,
+    store.contentElement,
+  );
+}
+
 function ShellSplitPanel({ store }: { store: SplitPanelStore }) {
   const panel = useSyncExternalStore(store.subscribe, store.getPanel);
   if (!panel) return null;
@@ -159,7 +232,7 @@ function ShellSplitPanel({ store }: { store: SplitPanelStore }) {
       hidePreferencesButton={panel.hidesPreferences}
       i18nStrings={SPLIT_PANEL_I18N_STRINGS}
     >
-      {panel.content}
+      <ContentPlace store={store} />
     </SplitPanel>
   );
 }
@@ -167,6 +240,7 @@ function ShellSplitPanel({ store }: { store: SplitPanelStore }) {
 type SplitPanelControllerProps = Pick<
   SplitPanelLayoutProps,
   | 'splitPanel'
+  | 'splitPanelContent'
   | 'splitPanelOpen'
   | 'onSplitPanelToggle'
   | 'splitPanelShare'
@@ -204,6 +278,7 @@ export function useSplitPanelController(): {
   // that starts undefined as uncontrolled and would ignore later values
   const layoutProps: SplitPanelControllerProps = {
     splitPanel: start ? <ShellSplitPanel store={store} /> : undefined,
+    splitPanelContent: <SplitPanelContent store={store} />,
     splitPanelOpen: isOpen,
     onSplitPanelToggle: ({ detail }) => {
       setIsOpen(detail.open);
