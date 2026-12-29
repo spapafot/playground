@@ -28,18 +28,18 @@ describe('shownEvents', () => {
 });
 
 describe('toEventRows', () => {
-  const show = (isAscending: boolean) =>
-    toEventRows(EVENTS, isAscending).map(({ operationId, children }) => [
+  const show = (events: typeof EVENTS) =>
+    toEventRows(events).map(({ operationId, children }) => [
       operationId,
       children.map(({ id }) => id),
     ]);
 
-  it('should put the events under their operation, newest or oldest first', () => {
-    expect(show(false)).toEqual([
+  it('should put the events under their operation, in the order that they come in', () => {
+    expect(show(EVENTS)).toEqual([
       ['update', ['Topic']],
       ['create', ['Queue', 'Table']],
     ]);
-    expect(show(true)).toEqual([
+    expect(show([...EVENTS].reverse())).toEqual([
       ['create', ['Table', 'Queue']],
       ['update', ['Topic']],
     ]);

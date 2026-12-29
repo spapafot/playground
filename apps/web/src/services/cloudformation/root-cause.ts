@@ -2,7 +2,6 @@ import type { StackEvent } from './cloudformation-types';
 
 export interface EventOperation {
   id: string;
-  /** Newest first. */
   events: StackEvent[];
 }
 
@@ -15,7 +14,7 @@ export function hasFailed({ status }: StackEvent): boolean {
   return status?.endsWith(FAILED_SUFFIX) ?? false;
 }
 
-/** The events of each operation. The operation with the newest event comes first. */
+/** The events of each operation, in the order of `events`. */
 export function groupByOperation(events: readonly StackEvent[]): EventOperation[] {
   const operations = new Map<string, StackEvent[]>();
   for (const event of events) {

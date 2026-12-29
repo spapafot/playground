@@ -113,8 +113,8 @@ A change set for a new stack does not take a stack policy, a timeout, terminatio
 - **Columns:** "Operation ID", "Timestamp" (sorts), "Logical ID", "Status", "Detailed status", "Status reason". The logical ID links to the resource. That of the stack itself is text, because the link would lead to the same page.
 - **"View root cause"** goes to the first failure of the last failed operation, which has the label "Likely root cause". It is disabled without one.
 - **Alert:** "The resource `<logical ID>` is in a `<status>` state", which opens with the reason.
-- **Validation:** the detailed status "VALIDATION_FAILED" opens "These issues have blocked your deployment. Review the errors and update your template." and then the dialog "Validation results" with "Logical ID", "Resource type", "Path" and "Reason".
-- **"Search events"** looks through the columns. The table begins with 50 events, and "Show older events" (convention) adds more.
+- **Validation:** the detailed status "VALIDATION_FAILED" opens "These issues have blocked your deployment. Review the errors and update your template." and then the dialog "Validation results" with "Logical ID", "Resource type", "Path" and "Reason". It has the results of the operation of that event.
+- **"Search events"** looks through the columns. The table begins with 50 events, and "Show older events" (convention) adds more. With the oldest first, it begins with the oldest event of the stack, and the button is "Show newer events".
 - Events without a status are not listed, as in the console: those of a change set that is created.
 
 ### Resources, Outputs, Parameters

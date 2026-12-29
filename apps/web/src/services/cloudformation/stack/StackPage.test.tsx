@@ -372,6 +372,68 @@ describe('the events of a stack', () => {
     expect(events.queryByText('Limit')).toBeNull();
   });
 
+  it('should show the results of the operation that the user asks about', async () => {
+    const user = userEvent.setup();
+    const failedCheck = (operationId: string, reason: string) => [
+      stackEvent(`shop-${operationId}`, {
+        operationId,
+        logicalId: 'shop',
+        status: 'UPDATE_FAILED',
+        detailedStatus: 'VALIDATION_FAILED',
+        resourceType: 'AWS::CloudFormation::Stack',
+      }),
+      stackEvent(`limit-${operationId}`, {
+        operationId,
+        logicalId: 'Limit',
+        status: null,
+        validation: {
+          logicalId: 'Limit',
+          resourceType: 'AWS::SSM::Parameter',
+          name: 'PROPERTY_VALIDATION',
+          path: '/Resources/Limit/Properties',
+          reason,
+        },
+      }),
+    ];
+    mockApi(
+      eventRoutes([
+        ...failedCheck('second', 'Tier must be one of [Standard]'),
+        ...failedCheck('first', 'Type must be one of [String]'),
+      ]),
+    );
+    open('shop', 'events');
+
+    const events = await table('Events');
+    const [, olderStatus] = await events.findAllByRole('button', { name: 'VALIDATION_FAILED' });
+    if (!olderStatus) throw new Error('There is no older event');
+    await user.click(olderStatus);
+    await user.click(await screen.findByRole('link', { name: 'Review the errors' }));
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Validation results' }));
+    expect(dialog.getByText('Type must be one of [String]')).toBeInTheDocument();
+    expect(dialog.queryByText('Tier must be one of [Standard]')).toBeNull();
+  });
+
+  it('should begin with the oldest event of all when they are sorted by it', async () => {
+    const user = userEvent.setup();
+    const events = Array.from({ length: 60 }, (_event, index) => stackEvent(`Queue${index}`));
+    mockApi(eventRoutes(events));
+    open('shop', 'events');
+    const rows = await table('Events');
+    await rows.findByText('Queue0');
+
+    // The second button of the header resizes the column
+    const [sortButton] = rows.getAllByRole('button', { name: /^Timestamp/ });
+    if (!sortButton) throw new Error('The column cannot be sorted');
+    await user.click(sortButton);
+
+    const shown = rows.getAllByText(/^Queue\d+$/).map(({ textContent }) => textContent);
+    expect(shown).toHaveLength(50);
+    expect(shown[0]).toBe('Queue59');
+    await user.click(screen.getByRole('button', { name: 'Show newer events' }));
+    expect(rows.getByText('Queue0')).toBeInTheDocument();
+  });
+
   it('should show the first events and more on request', async () => {
     const user = userEvent.setup();
     const events = Array.from({ length: 60 }, (_event, index) => stackEvent(`Queue${index}`));

@@ -31,17 +31,12 @@ export function shownEvents(events: readonly StackEvent[], searchText = ''): Sta
   return events.filter((event) => event.status !== null && (!text || matches(event, text)));
 }
 
-export function toEventRows(events: readonly StackEvent[], isAscending = false): EventRow[] {
-  const rows = groupByOperation(events).map(({ id, events: group }): EventRow => {
-    const children = group.map((event): EventRow => {
-      return { id: event.id, operationId: id, event, children: [] };
-    });
-    return {
-      id: `operation-${id}`,
-      operationId: id,
-      event: null,
-      children: isAscending ? children.reverse() : children,
-    };
-  });
-  return isAscending ? rows.reverse() : rows;
+/** The operations and their events, both in the order of `events`. */
+export function toEventRows(events: readonly StackEvent[]): EventRow[] {
+  return groupByOperation(events).map(({ id, events: group }) => ({
+    id: `operation-${id}`,
+    operationId: id,
+    event: null,
+    children: group.map((event) => ({ id: event.id, operationId: id, event, children: [] })),
+  }));
 }

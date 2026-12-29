@@ -71,7 +71,7 @@ interface EventColumnsOptions {
   /** Where the resource of an event is in Playground, by its logical ID. */
   hrefs: ReadonlyMap<string, string>;
   rootCauseId: string | undefined;
-  onReview: () => void;
+  onReview: (event: StackEvent) => void;
 }
 
 function eventColumns({
@@ -133,8 +133,8 @@ function eventColumns({
             content={
               <>
                 These issues have blocked your deployment.{' '}
-                <ActionLink onClick={onReview}>Review the errors</ActionLink> and update your
-                template.
+                <ActionLink onClick={() => onReview(event)}>Review the errors</ActionLink> and
+                update your template.
               </>
             }
           >
@@ -173,16 +173,17 @@ export function EventsTab({ stack }: { stack: StackDetail }) {
   const [pageSize, setPageSize] = useState(DEFAULT_EVENT_COUNT);
   const [visibleCount, setVisibleCount] = useState(DEFAULT_EVENT_COUNT);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
-  const [isReviewOpen, setIsReviewOpen] = useState(false);
+  /** The event whose validation results are open. */
+  const [reviewed, setReviewed] = useState<StackEvent | null>(null);
   /** The event to bring into view once its row is there. */
   const [soughtId, setSoughtId] = useState<string | null>(null);
 
   const allEvents = data?.events ?? [];
   const events = shownEvents(allEvents);
   const found = shownEvents(events, searchText);
-  const rows = toEventRows(found.slice(0, visibleCount), isAscending);
+  const sorted = isAscending ? [...found].reverse() : found;
+  const rows = toEventRows(sorted.slice(0, visibleCount));
   const rootCause = findRootCause(events);
-  const failures = rootCause ? validationFailuresOf(rootCause, allEvents) : [];
 
   useEffect(() => {
     if (soughtId === null) return;
@@ -195,7 +196,9 @@ export function EventsTab({ stack }: { stack: StackDetail }) {
   function showRootCause(cause: StackEvent): void {
     setSearchText('');
     setCollapsed(new Set());
-    setVisibleCount(Math.max(visibleCount, events.indexOf(cause) + 1));
+    const newerCount = events.indexOf(cause);
+    const position = isAscending ? events.length - newerCount : newerCount + 1;
+    setVisibleCount(Math.max(visibleCount, position));
     setSoughtId(cause.id);
   }
 
@@ -211,7 +214,7 @@ export function EventsTab({ stack }: { stack: StackDetail }) {
   const columns = eventColumns({
     hrefs,
     rootCauseId: rootCause?.id,
-    onReview: () => setIsReviewOpen(true),
+    onReview: setReviewed,
   });
   return (
     <SpaceBetween size="m">
@@ -221,8 +224,8 @@ export function EventsTab({ stack }: { stack: StackDetail }) {
       {rootCause && (
         <RootCauseAlert
           event={rootCause}
-          failures={failures}
-          onReview={() => setIsReviewOpen(true)}
+          failures={validationFailuresOf(rootCause, allEvents)}
+          onReview={() => setReviewed(rootCause)}
         />
       )}
       <Table
@@ -306,28 +309,28 @@ export function EventsTab({ stack }: { stack: StackDetail }) {
           found.length > visibleCount ? (
             <Box textAlign="center">
               <Button onClick={() => setVisibleCount(visibleCount + pageSize)}>
-                Show older events
+                {isAscending ? 'Show newer events' : 'Show older events'}
               </Button>
             </Box>
           ) : undefined
         }
       />
-      {isReviewOpen && (
+      {reviewed && (
         <Modal
           visible
           size="max"
           header="Validation results"
           closeAriaLabel="Close dialog"
-          onDismiss={() => setIsReviewOpen(false)}
+          onDismiss={() => setReviewed(null)}
           footer={
             <Box float="right">
-              <Button variant="primary" onClick={() => setIsReviewOpen(false)}>
+              <Button variant="primary" onClick={() => setReviewed(null)}>
                 Close
               </Button>
             </Box>
           }
         >
-          <ValidationFailuresTable failures={failures} />
+          <ValidationFailuresTable failures={validationFailuresOf(reviewed, allEvents)} />
         </Modal>
       )}
     </SpaceBetween>
