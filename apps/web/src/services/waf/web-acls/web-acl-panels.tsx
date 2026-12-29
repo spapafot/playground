@@ -1,3 +1,4 @@
+import { ResourcesPanel } from '../resources/ResourcesPanel';
 import { ResponseBodiesPanel } from '../response-bodies/ResponseBodiesPanel';
 import { ResponseBodyPanel } from '../response-bodies/ResponseBodyPanel';
 import type { PanelDefinition } from '../panels/use-panels';
@@ -13,6 +14,8 @@ export function webAclPanel(address: PanelAddress): PanelDefinition {
   switch (panel) {
     case 'details':
       return { title: `Manage ${key.name} details`, content: <DetailsPanel webAclKey={key} /> };
+    case 'resources':
+      return { title: 'Manage resources', content: <ResourcesPanel webAclKey={key} /> };
     case 'response-bodies':
       return {
         title: `Custom response bodies for ${key.name}`,

@@ -12,6 +12,7 @@ Built without a capture (from console conventions):
 - The list of custom response bodies with entries, and the form for an existing one.
 - The form for an own rule group in a web ACL, and the settings of the request components and match types that the captures don't show open (oversize handling, fallbacks, included and excluded names).
 - The capacity below a rule form.
+- The dialogs for the body size limit and for disassociating a resource.
 - The scope on the create page, and its section "Customize protection pack (web ACL)" when it is open.
 
 ## Shared chrome
@@ -81,6 +82,12 @@ Title: the name. "JSON" downloads the web ACL as WAF stores it. ARN and Id with 
 - **A new rule** comes after all others, unless its JSON has a priority.
 - **Changed elsewhere:** the form shows the stored rule and offers to replace it. A deleted rule is added again as the last one. For the order, added rules go to the end of the user's order.
 
+## Manage resources
+
+- The protected resources with a radio button, their name and type. "Cancel", "Disassociate" (asks first, convention), "Add regional resources" or "Add CloudFront or Amplify resources" with the dialog of the create page.
+- **Web request body inspection:** "Body size limit", "The default is 8 KB for Application Load Balancer and 16 KB for other resources.", one line for every type that the web ACL protects, with a pencil that opens a select (convention).
+- A resource that no longer exists shows its ARN and can't be chosen. The panel says why.
+
 ## Custom response bodies
 
 - Title "Custom response bodies for `<name>`", "Create new custom response body".
@@ -109,4 +116,5 @@ One page. Left out on purpose: "Tell us about your app", the packs of recommende
   - CAPTCHA answers 405 and Challenge 202 with the headers of AWS, but the page has nothing to solve.
   - A rate-based rule acts about 10 seconds after the limit was passed.
 - WAF takes a description only from 3 characters on, with letters, digits, spaces and `+ = : # @ / - , . _`. AWS has the same rule.
+- The body size limit acts on a load balancer: text after the limit is not found.
 - A web ACL that protected a load balancer, user pool or Amplify app keeps the association after that resource was deleted. It can't be removed any more (`DisassociateWebACL` answers "not found"), and so the web ACL can't be deleted until the emulator starts again. The delete dialog says so. A deleted REST API takes its association with it.

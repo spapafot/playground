@@ -1,6 +1,6 @@
 # WAF
 
-Playground covers the web ACLs of AWS WAF: the list with its side panels, the details, rules and own responses, and the page that creates one.
+Playground covers the web ACLs of AWS WAF: the list with its side panels, the details, rules, resources and own responses, and the page that creates one.
 
 Column values are explained in the [coverage index](../service-coverage.md).
 
@@ -47,6 +47,10 @@ Column values are explained in the [coverage index](../service-coverage.md).
 | AWS-managed rule groups - Settings of the paid groups      | Setting | Partial      | Works    | Only in the JSON editor, for example the inspection level of Bot Control                                                                                                           |
 | AWS-managed rule groups - Notifications about new versions | Action  | Out of scope | -        | A topic in AWS's own account                                                                                                                                                       |
 | Own rule group in a web ACL                                | Setting | Built        | Works    | With overrides                                                                                                                                                                     |
+| Resources panel                                            | Page    | Built        | Works    | Load balancers, REST API stages, user pools and Amplify apps                                                                                                                       |
+| Resources panel - Add resources                            | Action  | Built        | Works    | Says which web ACL a resource leaves                                                                                                                                               |
+| Resources panel - Disassociate                             | Action  | Built        | Partial  | Not for a resource that was deleted: the emulator refuses it                                                                                                                       |
+| Resources panel - Body size limit                          | Setting | Built        | Works    | -                                                                                                                                                                                  |
 | Create page                                                | Page    | Built        | Works    | -                                                                                                                                                                                  |
 | Create - Tell us about your app                            | Setting | Out of scope | -        | Only chooses the packs that AWS recommends                                                                                                                                         |
 | Create - Select resources to protect                       | Setting | Built        | Works    | Load balancers, REST API stages, user pools and Amplify apps; says which web ACL a resource leaves                                                                                 |

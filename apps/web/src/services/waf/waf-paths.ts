@@ -42,7 +42,7 @@ export const WAF_KEY_PATTERN = ':scope/:name/:id';
 
 /** The panels of a web ACL on the list page. The start panel has no name in the address. */
 export type WebAclPanelId =
-  'details' | 'resources' | 'add-resources' | 'response-bodies' | 'response-body' | RulePanelId;
+  'details' | 'resources' | 'response-bodies' | 'response-body' | RulePanelId;
 
 /** The panels about rules, which web ACLs and rule groups share. */
 export type RulePanelId =
