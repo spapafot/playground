@@ -147,8 +147,13 @@ describeLive('Certificate Manager against the emulator', () => {
     const { services } = await readJson<{
       services: Array<{ id: string; resourceCount: number | null }>;
     }>(await send('GET', '/api/services'));
+    // The list behind the certificate fields of API Gateway, load balancers, Cognito and VPN
+    const { certificates: options } = await readJson<{
+      certificates: Array<{ domainName: string }>;
+    }>(await send('GET', '/api/apigateway/domain-names/certificates'));
 
     // Assert
+    expect(options.map((option) => option.domainName)).toContain(domainName);
     expect(certificate).toMatchObject({
       domainName,
       alternativeNames: [domainName, `*.${domainName}`],
