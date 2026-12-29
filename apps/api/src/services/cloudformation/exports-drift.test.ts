@@ -15,6 +15,12 @@ const TEMPLATE = `Resources:
   Limit:
     Properties:
       Value: !Ref Password
+  Copy:
+    Properties:
+      Value: !Sub '\${Limit.Value}/a'
+  Around:
+    Properties:
+      Fn::If: [IsLarge, {Value: !Ref Password}, {}]
 `;
 
 const cloudFormation = mockClient(CloudFormationClient);
@@ -106,6 +112,61 @@ describe('drift', () => {
     expect(drift?.differences).toEqual([
       { path: '/Value', expected: '****', actual: '****', type: 'NOT_EQUAL' },
       { path: '/Tier', expected: 'Standard', actual: 'Advanced', type: 'NOT_EQUAL' },
+    ]);
+  });
+
+  it.each(['Copy', 'Around'])('should mask the value that reaches %s', async (id) => {
+    cloudFormation.on(DescribeStackResourceDriftsCommand).resolves({
+      StackResourceDrifts: [
+        {
+          StackId: STACK_ID,
+          LogicalResourceId: id,
+          ResourceType: 'AWS::SSM::Parameter',
+          StackResourceDriftStatus: 'MODIFIED',
+          Timestamp: CREATED,
+          PropertyDifferences: [
+            {
+              PropertyPath: '/Value',
+              ExpectedValue: 'clear-old',
+              ActualValue: 'clear-new',
+              DifferenceType: 'NOT_EQUAL',
+            },
+          ],
+        },
+      ],
+    });
+
+    const [drift] = await service.listResourceDrifts(STACK_ID);
+
+    expect(drift?.differences).toMatchObject([{ expected: '****', actual: '****' }]);
+  });
+
+  it('should mask a secret that the template only refers to', async () => {
+    const reference = '{{resolve:secretsmanager:shop:SecretString:password}}';
+    cloudFormation.on(DescribeStackResourceDriftsCommand).resolves({
+      StackResourceDrifts: [
+        {
+          StackId: STACK_ID,
+          LogicalResourceId: 'Other',
+          ResourceType: 'AWS::SSM::Parameter',
+          StackResourceDriftStatus: 'MODIFIED',
+          Timestamp: CREATED,
+          PropertyDifferences: [
+            {
+              PropertyPath: '/Value',
+              ExpectedValue: reference,
+              ActualValue: 'clear-secret',
+              DifferenceType: 'NOT_EQUAL',
+            },
+          ],
+        },
+      ],
+    });
+
+    const [drift] = await service.listResourceDrifts(STACK_ID);
+
+    expect(drift?.differences).toEqual([
+      { path: '/Value', expected: reference, actual: '****', type: 'NOT_EQUAL' },
     ]);
   });
 

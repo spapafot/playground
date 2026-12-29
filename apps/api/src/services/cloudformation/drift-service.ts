@@ -3,15 +3,17 @@ import {
   DescribeStackDriftDetectionStatusCommand,
   DetectStackDriftCommand,
   paginateDescribeStackResourceDrifts,
+  type PropertyDifference,
   type StackResourceDrift,
 } from '@aws-sdk/client-cloudformation';
 import { withMissingStack } from './cloudformation-errors.js';
 import {
-  findSecretAttributes,
+  findSecretResources,
   isSecretPath,
   MASKED_VALUE,
   maskedParameterKeys,
   type SecretAttributes,
+  secretAttributesOf,
 } from './no-echo.js';
 import { toTime } from './stack-mappers.js';
 import type { StacksService } from './stacks-service.js';
@@ -48,6 +50,17 @@ interface ServiceDependencies {
   templates: Pick<TemplatesService, 'getTemplate'>;
 }
 
+/**
+ * CloudFormation answers such a reference as it is in the template. The emulator still compares it
+ * with the value in the resource, and so answers a secret that no parameter holds.
+ */
+const SECRET_REFERENCE = /\{\{resolve:(?:secretsmanager|ssm-secure):/;
+
+function toActualValue({ ActualValue, ExpectedValue }: PropertyDifference): string | null {
+  if (ActualValue === undefined) return null;
+  return SECRET_REFERENCE.test(ExpectedValue ?? '') ? MASKED_VALUE : ActualValue;
+}
+
 function toResourceDrift(drift: StackResourceDrift, secrets: SecretAttributes): ResourceDriftDto {
   return {
     logicalId: drift.LogicalResourceId ?? '',
@@ -61,7 +74,7 @@ function toResourceDrift(drift: StackResourceDrift, secrets: SecretAttributes): 
       return {
         path,
         expected: isSecret ? MASKED_VALUE : (difference.ExpectedValue ?? null),
-        actual: isSecret ? MASKED_VALUE : (difference.ActualValue ?? null),
+        actual: isSecret ? MASKED_VALUE : toActualValue(difference),
         type: difference.DifferenceType ?? '',
       };
     }),
@@ -107,11 +120,9 @@ export function createDriftService({ getClient, stacks, templates }: ServiceDepe
     const secretKeys = maskedParameterKeys(stack.Parameters);
     const template =
       secretKeys.length > 0 ? (await templates.getTemplate({ stackId }, 'Processed')).body : '';
+    const secrets = findSecretResources(template, secretKeys);
     return drifts.map((drift) =>
-      toResourceDrift(
-        drift,
-        findSecretAttributes(template, drift.LogicalResourceId ?? '', secretKeys),
-      ),
+      toResourceDrift(drift, secretAttributesOf(secrets, drift.LogicalResourceId ?? '')),
     );
   }
 

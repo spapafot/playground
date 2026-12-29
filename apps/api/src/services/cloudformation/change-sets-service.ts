@@ -15,13 +15,15 @@ import {
 } from '@aws-sdk/client-cloudformation';
 import { staleChangeSetError, withMissingStack } from './cloudformation-errors.js';
 import {
-  findSecretAttributes,
+  findSecretResources,
   isSecretPath,
   joinSecretAttributes,
   MASKED_VALUE,
   maskedParameterKeys,
   maskResource,
   type SecretAttributes,
+  secretAttributesOf,
+  type SecretResources,
 } from './no-echo.js';
 import {
   isValidationEvent,
@@ -96,7 +98,7 @@ export interface CreatedChangeSetDto {
 }
 
 interface Secrets {
-  template: string;
+  resources: SecretResources;
   parameterKeys: string[];
 }
 
@@ -156,8 +158,8 @@ function maskChange(change: Change, sides: readonly Secrets[]): Change {
   const { ResourceChange: resource } = change;
   if (!resource) return change;
   const secrets = joinSecretAttributes(
-    ...sides.map(({ template, parameterKeys }) =>
-      findSecretAttributes(template, resource.LogicalResourceId ?? '', parameterKeys),
+    ...sides.map(({ resources }) =>
+      secretAttributesOf(resources, resource.LogicalResourceId ?? ''),
     ),
   );
   const secretKeys = sides.flatMap(({ parameterKeys }) => parameterKeys);
@@ -197,7 +199,7 @@ export function createChangeSetsService({ getClient, stacks, templates }: Servic
     if (parameterKeys.length === 0) return [];
     // "Processed" has the resources that a transform makes
     const { body } = await templates.getTemplate(owner, 'Processed');
-    return [{ template: body, parameterKeys }];
+    return [{ resources: findSecretResources(body, parameterKeys), parameterKeys }];
   }
 
   async function listValidationFailures(changeSetId: string): Promise<ValidationFailureDto[]> {

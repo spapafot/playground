@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  findSecretAttributes,
+  findSecretResources,
   isSecretPath,
   joinSecretAttributes,
   maskedParameterKeys,
   maskResource,
+  secretAttributesOf,
 } from './no-echo.js';
 
 const KEYS = ['Password'];
@@ -58,11 +59,35 @@ const JSON_TEMPLATE = JSON.stringify({
 });
 
 function find(template: string, logicalId: string, keys: readonly string[] = KEYS) {
-  const found = findSecretAttributes(template, logicalId, keys);
+  const found = secretAttributesOf(findSecretResources(template, keys), logicalId);
   return found === 'all' ? found : [...found];
 }
 
-describe('findSecretAttributes', () => {
+/** One resource, whose property "Password" is secret, and what else the test needs. */
+function withResources(resources: string, conditions = ''): string {
+  return `${conditions}Resources:
+  First:
+    Type: Custom::Vault
+    Properties:
+      Password: !Ref Password
+${resources}`;
+}
+
+function withValue(value: string, type = 'Custom::Vault', secretProperty = 'Password'): string {
+  return `Resources:
+  First:
+    Type: ${type}
+    Properties:
+      ${secretProperty}: !Ref Password
+  Second:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: second
+      Value: ${value}
+`;
+}
+
+describe('findSecretResources', () => {
   it('should find the properties of a YAML resource that a NoEcho parameter feeds', () => {
     expect(find(YAML_TEMPLATE, 'Database')).toEqual([
       '/Properties/MasterUserPassword',
@@ -97,6 +122,118 @@ describe('findSecretAttributes', () => {
 
   it('should find nothing without NoEcho parameters', () => {
     expect(find(YAML_TEMPLATE, 'Database', [])).toEqual([]);
+  });
+
+  describe('a function above the properties', () => {
+    it.each([
+      [
+        'Fn::If',
+        '      Fn::If:\n        - IsLarge\n        - {Value: !Ref Password}\n        - {}\n',
+      ],
+      ['Fn::Transform', '      Name: a\n      Fn::Transform: {Parameters: {Key: !Ref Password}}\n'],
+    ])('should make all of them secret for %s', (_, properties) => {
+      const template = `Resources:\n  Around:\n    Type: AWS::SSM::Parameter\n    Properties:\n${properties}`;
+
+      expect(find(template, 'Around')).toEqual(['/Properties']);
+    });
+
+    it('should make all of them secret in JSON', () => {
+      const branch = { Value: { Ref: 'Password' } };
+      const template = JSON.stringify({
+        Resources: { Around: { Properties: { 'Fn::If': ['IsLarge', branch, {}] } } },
+      });
+
+      expect(find(template, 'Around')).toEqual(['/Properties']);
+    });
+  });
+
+  describe('a value that travels through a resource', () => {
+    it.each([
+      ['!GetAtt First.Password'],
+      ["!GetAtt 'First.Outputs.Password'"],
+      ['!GetAtt [First, Password]'],
+      ['\n        Fn::GetAtt: First.Password'],
+      ['\n        Fn::GetAtt: # the secret\n          - First\n          - Password'],
+      ['!Sub "x-${First.Password}-y"'],
+      ['!Sub |\n        x-${ First }'],
+      ["!Join ['', [a, !GetAtt First.Password]]"],
+      ['!If [IsLarge, !Ref First, small]'],
+      ['\n        Ref: First'],
+      ['{"Fn::GetAtt": ["First", "Password"]}'],
+      ['!GetAtt [!FindInMap [Names, a, b], Password]'],
+      ['{"Fn::GetAtt": [{"Fn::FindInMap": ["Names", "a", "b"]}, "Password"]}'],
+      ['!GetAtt First.Arn'],
+    ])('should be found in %s', (value) => {
+      expect(find(withValue(value), 'Second')).toEqual(['/Properties/Value']);
+    });
+
+    it.each([['!GetAtt FirstOne.Password'], ['!Sub "${!First.Password}"'], ['First.Password']])(
+      'should not be seen in %s',
+      (value) => {
+        expect(find(withValue(value), 'Second')).toEqual([]);
+      },
+    );
+
+    it('should be followed over several resources, in any order', () => {
+      const template = withResources(`  Fourth:
+    Properties: {Value: !GetAtt Third.Value}
+  Third:
+    Properties:
+      Value: !GetAtt Second.Value
+  Second:
+    Properties:
+      Value: !GetAtt First.Password
+`);
+
+      expect(find(template, 'Second')).toEqual(['/Properties/Value']);
+      expect(find(template, 'Third')).toEqual(['/Properties/Value']);
+      expect(find(template, 'Fourth')).toEqual(['/Properties']);
+    });
+
+    it('should be followed through conditions, whose result tells about it', () => {
+      const template = withResources(
+        `  Second:
+    Properties:
+      Value: !If [IsLong, a, b]
+      Name: !If [IsOther, a, b]
+`,
+        `Conditions:
+  IsKnown: !Equals [!Ref Password, known]
+  IsLong: !Not [!Condition IsKnown]
+  IsOther: !Equals [!Ref Stage, known]
+`,
+      );
+
+      expect(find(template, 'Second')).toEqual(['/Properties/Value']);
+    });
+  });
+
+  describe('the ID and the ARN of a resource', () => {
+    it.each([
+      ['!GetAtt First.Arn'],
+      ['!GetAtt [First, Arn]'],
+      ['!Ref First'],
+      ["!Sub '${First.Arn}:*'"],
+      ['\n        Fn::GetAtt:\n          - First\n          - Arn'],
+      ['{"Fn::GetAtt": ["First", "Arn"]}'],
+    ])('should stay readable in %s when the value cannot be part of them', (value) => {
+      const template = withValue(value, 'AWS::Lambda::Function', 'Environment');
+
+      expect(find(template, 'First')).toEqual(['/Properties/Environment']);
+      expect(find(template, 'Second')).toEqual([]);
+    });
+
+    it('should be secret when the name of the resource is', () => {
+      const template = withValue('!GetAtt First.Arn', 'AWS::Lambda::Function', 'FunctionName');
+
+      expect(find(template, 'Second')).toEqual(['/Properties/Value']);
+    });
+
+    it('should not keep another attribute readable', () => {
+      const template = withValue('!GetAtt First.Value', 'AWS::SSM::Parameter', 'Value');
+
+      expect(find(template, 'Second')).toEqual(['/Properties/Value']);
+    });
   });
 
   it('should take every resource as secret when the template cannot be read', () => {

@@ -180,7 +180,10 @@ Built without a capture. "Exports (n)" with "Export name", "Export value" and "E
 
 ## Hidden parameters
 
-- The API never answers the default of a NoEcho parameter, or a value that CloudFormation gives away: property values in change sets and drift results, and the properties in events.
+- The API never answers the default of a NoEcho parameter, or a value that CloudFormation gives away: property values in change sets and drift results. The properties in events are left out as a whole.
+- **What counts as hidden** in a change set and a drift result: every property that uses the parameter with `Ref`, `Fn::Sub` or any function around them; one that depends on a condition about the parameter; and one that reads a resource with such a property, over any number of resources. When a function stands above the properties (`Fn::If`), all properties of the resource are hidden.
+- **The ID and the ARN** of a resource stay readable only where the hidden property cannot be part of them: the environment of a Lambda function, the value of an SSM parameter, the string of a secret, the master password of a database, the containers of a task definition and the parameters of a nested stack. In any other case both are hidden too.
+- **A reference to a secret** (`{{resolve:secretsmanager:...}}` and `ssm-secure`) is shown as it is in the template. The current value that a drift result compares it with is hidden.
 - **Shown as in AWS:** an output that refers to a NoEcho parameter, and the text of the template with the default in it.
 - A form keeps the value only as long as it is open, and so does the request in the cache.
 
@@ -212,6 +215,7 @@ Built without a capture. "Exports (n)" with "Export name", "Export value" and "E
 - **An update without changes** is refused with "No updates are to be performed.". What an update leaves out stays as it is: parameters, tags, topics, the rollback configuration and the role. An empty list clears it.
 - **Request tokens:** a second create with the same token answers the same stack. A second update is refused with `TokenAlreadyExistsException`, which the API takes as done.
 - **Change sets:** a change set can still be executed after a direct update, and then takes the update back. The API refuses that. A change set that only gives another value to a parameter without use is complete and has no changes. A failed execution leaves it with `EXECUTE_FAILED`. `OnStackFailure` and `DisableRollback` don't go together at execution. When the only change set of a stack in review is deleted, the empty stack stays, and creating a stack with its name is refused. The change set of a nested stack can't be executed by itself.
+- **Drift of a secret reference:** a property with `{{resolve:secretsmanager:...}}` counts as changed, because the reference is compared with the value of the secret.
 - **The summary of a stack's template** describes it after its transforms: it names no transform and leaves `CAPABILITY_AUTO_EXPAND` out, but an update with the existing template needs it. The API compares the original with the processed template, which differ only with a transform, and adds both.
 - **The summary of a new template** is refused when `Fn::ForEach` repeats resources ("Every Resources object must contain a Type member."), so the forms cannot use such a template. CloudFormation in the emulator itself creates the stack.
 - **Failed operations:** a stack with the status ROLLBACK_COMPLETE can only be deleted. CREATE_FAILED and UPDATE_FAILED take an update only with rollback disabled, or a rollback.
