@@ -1,4 +1,3 @@
-import { DEFAULT_REGION } from '../../../config';
 import type { UserPoolDetail } from '../cognito-types';
 import type { AppClientDetail } from './applications-types';
 
@@ -8,13 +7,14 @@ type LoginClient = Pick<
   'clientId' | 'callbackUrls' | 'allowedOAuthFlows' | 'allowedOAuthScopes'
 >;
 
+const DISCOVERY_PATH = '/.well-known/openid-configuration';
+
 /**
- * The issuer that the pool's tokens name. The emulator writes the one of AWS, not the one of its
- * own discovery document, so a library that checks tokens needs it spelled out.
+ * The issuer that the pool's tokens name. The emulator writes its own address, for both issuer
+ * types, and serves the discovery document below it.
  */
-export function tokenIssuer(pool: Pick<UserPoolDetail, 'id' | 'issuerType'>): string {
-  const host = pool.issuerType === 'UPDATED' ? 'issuer-cognito-idp' : 'cognito-idp';
-  return `https://${host}.${DEFAULT_REGION}.amazonaws.com/${pool.id}`;
+export function tokenIssuer(pool: Pick<UserPoolDetail, 'openIdConfigurationUrl'>): string {
+  return pool.openIdConfigurationUrl.replace(DISCOVERY_PATH, '');
 }
 
 /**

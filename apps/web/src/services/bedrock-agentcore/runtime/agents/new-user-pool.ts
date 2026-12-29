@@ -1,5 +1,5 @@
 import { ApiError } from '../../../../api/client';
-import { tokenIssuer } from '../../../cognito/applications/login-urls';
+import { DEFAULT_REGION } from '../../../../config';
 import { getUserPool } from '../../../cognito/cognito-queries';
 import { poolsApi } from '../../../cognito/pools/pools-api';
 import type { SetUpApplicationResult } from '../../../cognito/pools/pools-types';
@@ -28,10 +28,9 @@ async function createUserPool(agentName: string): Promise<SetUpApplicationResult
 }
 
 function toAuthorizer({ userPool, appClient }: SetUpApplicationResult): AuthorizerInput {
-  const issuer = tokenIssuer({ id: userPool.id, issuerType: 'ORIGINAL' });
   return {
     type: 'CUSTOM_JWT',
-    discoveryUrl: `${issuer}/.well-known/openid-configuration`,
+    discoveryUrl: `https://cognito-idp.${DEFAULT_REGION}.amazonaws.com/${userPool.id}/.well-known/openid-configuration`,
     allowedAudiences: [],
     allowedClients: [appClient.clientId],
     allowedScopes: [],
