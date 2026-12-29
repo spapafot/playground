@@ -227,8 +227,11 @@ describeLive('Route 53 health checks', () => {
           securityGroupIds: [SecurityGroups[0]?.GroupId],
         })),
       });
-      expect(creation.status, await creation.text()).toBe(CREATED);
-      const sourceId = (await readSource())?.id ?? '';
+      const { healthCheckSource } = (await creation.json()) as {
+        healthCheckSource: HealthCheckSourceDto;
+      };
+      expect(creation.status, JSON.stringify(healthCheckSource)).toBe(CREATED);
+      const sourceId = healthCheckSource.id;
       cleanUps.push(() => send('DELETE', `/health-check-sources/${sourceId}`));
       await vi.waitFor(async () => expect((await readSource())?.status).toBe('CREATE_COMPLETED'), {
         timeout: SOURCE_TIMEOUT_MS / 2,
@@ -241,6 +244,7 @@ describeLive('Route 53 health checks', () => {
       });
 
       // Assert
+      expect(healthCheckSource).toMatchObject({ name, vpcId });
       expect(check).toMatchObject({ isPrivateEndpoint: true, healthCheckSourceId: sourceId });
       await waitForStatus(check.id, true);
     },

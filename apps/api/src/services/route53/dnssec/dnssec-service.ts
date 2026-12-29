@@ -115,11 +115,11 @@ export function createDnssecService(
     );
   }
 
-  /** Answers with the KMS key when it made one, so that a later step can still take it back. */
+  /** Also answers with the KMS key when it made one, so that a later step can take it back. */
   async function addKey(
     hostedZoneId: string,
     { name, isActive, kmsKey }: NewKeySigningKey,
-  ): Promise<NewKmsKey | null> {
+  ): Promise<{ keySigningKey: KeySigningKeyDto; newKmsKey: NewKmsKey | null }> {
     return withReportedRollback('Delete it in KMS.', async (onFailure) => {
       let arn: string;
       let newKmsKey: NewKmsKey | null = null;
@@ -147,7 +147,7 @@ export function createDnssecService(
         };
         onFailure(newKmsKey.remove, newKmsKey.leftover);
       }
-      await withReason(
+      const { KeySigningKey: key } = await withReason(
         getClient().send(
           new CreateKeySigningKeyCommand({
             HostedZoneId: hostedZoneId,
@@ -158,12 +158,12 @@ export function createDnssecService(
           }),
         ),
       );
-      return newKmsKey;
+      return { keySigningKey: toKeySigningKey(key ?? {}), newKmsKey };
     });
   }
 
-  async function createKey(hostedZoneId: string, key: NewKeySigningKey): Promise<void> {
-    await addKey(hostedZoneId, key);
+  async function createKey(hostedZoneId: string, key: NewKeySigningKey): Promise<KeySigningKeyDto> {
+    return (await addKey(hostedZoneId, key)).keySigningKey;
   }
 
   /** Signs the zone with its active keys, or with a new one that is made first. */
@@ -175,7 +175,7 @@ export function createDnssecService(
     await withReportedRollback(leftoverText, async (onFailure) => {
       if (newKey) {
         const { name } = newKey;
-        const newKmsKey = await addKey(hostedZoneId, { ...newKey, isActive: true });
+        const { newKmsKey } = await addKey(hostedZoneId, { ...newKey, isActive: true });
         let isRemoved = false;
         // The undo steps run newest first, so the key-signing key goes before its KMS key
         if (newKmsKey) {

@@ -5,6 +5,7 @@ import type {
   Dnssec,
   GuardrailStatuses,
   HostedZoneTier,
+  KeySigningKey,
   NewKeySigningKey,
   RecordChange,
   RecordProtection,
@@ -35,11 +36,16 @@ export const zoneFeaturesApi = {
   disableSigning: (zoneId: string): Promise<void> =>
     request<void>(zoneApiPath(zoneId, '/dnssec/disable'), { method: 'POST' }),
 
-  createKeySigningKey: (
+  createKeySigningKey: async (
     zoneId: string,
     key: NewKeySigningKey & { isActive: boolean },
-  ): Promise<void> =>
-    request<void>(zoneApiPath(zoneId, '/key-signing-keys'), { method: 'POST', body: key }),
+  ): Promise<KeySigningKey> =>
+    (
+      await request<{ keySigningKey: KeySigningKey }>(zoneApiPath(zoneId, '/key-signing-keys'), {
+        method: 'POST',
+        body: key,
+      })
+    ).keySigningKey,
 
   changeKeySigningKeyStatus: (zoneId: string, name: string, isActive: boolean): Promise<void> =>
     request<void>(zoneApiPath(zoneId, `/key-signing-keys/${encodeURIComponent(name)}/status`), {

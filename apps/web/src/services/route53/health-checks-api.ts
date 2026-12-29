@@ -64,8 +64,13 @@ export const healthChecksApi = {
   listSources: async (): Promise<HealthCheckSource[]> =>
     (await request<{ healthCheckSources: HealthCheckSource[] }>(SOURCES_PATH)).healthCheckSources,
 
-  createSource: (source: NewHealthCheckSource): Promise<void> =>
-    request<void>(SOURCES_PATH, { method: 'POST', body: source }),
+  createSource: async (source: NewHealthCheckSource): Promise<HealthCheckSource> =>
+    (
+      await request<{ healthCheckSource: HealthCheckSource }>(SOURCES_PATH, {
+        method: 'POST',
+        body: source,
+      })
+    ).healthCheckSource,
 
   deleteSource: (id: string): Promise<void> =>
     request<void>(`${SOURCES_PATH}/${encodeURIComponent(id)}`, { method: 'DELETE' }),

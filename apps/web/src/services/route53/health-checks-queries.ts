@@ -146,9 +146,13 @@ export function useHealthCheckSources(): UseQueryResult<HealthCheckSource[], Api
   });
 }
 
-export function useCreateSource(): UseMutationResult<void, ApiError, NewHealthCheckSource> {
+export function useCreateSource(): UseMutationResult<
+  HealthCheckSource,
+  ApiError,
+  NewHealthCheckSource
+> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, NewHealthCheckSource>({
+  return useMutation<HealthCheckSource, ApiError, NewHealthCheckSource>({
     mutationFn: healthChecksApi.createSource,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: healthCheckKeys.sources }),
   });

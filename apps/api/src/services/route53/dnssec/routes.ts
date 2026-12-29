@@ -40,8 +40,9 @@ export function createDnssecRoutes(dnssec: DnssecService) {
       '/hosted-zones/:hostedZoneId/key-signing-keys',
       validate('json', newKeySchema.extend({ isActive: z.boolean() })),
       async (context) => {
-        await dnssec.createKey(context.req.param('hostedZoneId'), context.req.valid('json'));
-        return context.body(null, CREATED);
+        const { hostedZoneId } = context.req.param();
+        const keySigningKey = await dnssec.createKey(hostedZoneId, context.req.valid('json'));
+        return context.json({ keySigningKey }, CREATED);
       },
     )
     .put(

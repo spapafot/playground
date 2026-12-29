@@ -493,7 +493,9 @@ describe('health check sources', () => {
     const fetchMock = mockApi({
       ...healthCheckRoutes({ checks: [] }),
       [SOURCES_URL]: ({ method }) =>
-        method === 'POST' ? { status: 201 } : { body: { healthCheckSources: [] } },
+        method === 'POST'
+          ? { status: 201, body: { healthCheckSource: healthCheckSource() } }
+          : { body: { healthCheckSources: [] } },
       '/api/ec2/network/vpcs': {
         body: {
           vpcs: [{ vpcId: 'vpc-1', name: 'main', cidrBlock: '10.0.0.0/16', isDefault: false }],
@@ -535,17 +537,17 @@ describe('health check sources', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Create health check source' }));
 
     // Assert
-    await waitFor(() =>
-      expect(getRequestBodies(fetchMock, 'POST', SOURCES_URL)).toEqual([
-        {
-          name: null,
-          vpcId: 'vpc-1',
-          subnets: [
-            { subnetId: 'subnet-a', availabilityZoneId: 'use1-az1', securityGroupIds: ['sg-1'] },
-            { subnetId: 'subnet-b', availabilityZoneId: 'use1-az2', securityGroupIds: ['sg-1'] },
-          ],
-        },
-      ]),
-    );
+    expect(await screen.findByText(/The health check source is being created/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(getRequestBodies(fetchMock, 'POST', SOURCES_URL)).toEqual([
+      {
+        name: null,
+        vpcId: 'vpc-1',
+        subnets: [
+          { subnetId: 'subnet-a', availabilityZoneId: 'use1-az1', securityGroupIds: ['sg-1'] },
+          { subnetId: 'subnet-b', availabilityZoneId: 'use1-az2', securityGroupIds: ['sg-1'] },
+        ],
+      },
+    ]);
   });
 });

@@ -76,8 +76,8 @@ export function createHealthCheckSourcesService(
     name,
     vpcId,
     subnets,
-  }: CreateHealthCheckSourceInput): Promise<void> {
-    await withReason(
+  }: CreateHealthCheckSourceInput): Promise<HealthCheckSourceDto> {
+    const { HealthCheckSourceId, HealthCheckSourceStatus } = await withReason(
       getClient().send(
         new CreateHealthCheckSourceCommand({
           CallerReference: randomUUID(),
@@ -93,6 +93,14 @@ export function createHealthCheckSourcesService(
         }),
       ),
     );
+    return {
+      id: HealthCheckSourceId ?? '',
+      name,
+      status: HealthCheckSourceStatus ?? '',
+      statusReason: null,
+      vpcId,
+      subnets,
+    };
   }
 
   async function deleteSource(id: string): Promise<void> {

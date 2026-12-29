@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -161,6 +161,34 @@ describe('DnssecTab', () => {
     // Assert
     expect(await screen.findByText('Key-signing key ksk_1 was deleted.')).toBeInTheDocument();
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toHaveLength(1);
+  });
+
+  it('should create a key and close the dialog', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...routes({ keySigningKeys: [keySigningKey()] }),
+      [`${ZONE_URL}/key-signing-keys`]: {
+        status: 201,
+        body: { keySigningKey: keySigningKey({ name: 'ksk_2' }) },
+      },
+    });
+    openTab();
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Switch to advanced view' }));
+    await user.click(screen.getByRole('button', { name: 'Create KSK' }));
+    const dialog = screen.getByRole('dialog', { name: 'Create KSK' });
+    await user.type(within(dialog).getByRole('textbox', { name: /KSK name/ }), 'ksk_2');
+    await user.type(within(dialog).getByRole('textbox', { name: /Alias/ }), 'dnssec');
+    await user.click(within(dialog).getByRole('button', { name: 'Create KSK' }));
+
+    // Assert
+    expect(await screen.findByText('KSK ksk_2 was created.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(getRequestBodies(fetchMock, 'POST', `${ZONE_URL}/key-signing-keys`)).toEqual([
+      { name: 'ksk_2', kmsKey: { newAlias: 'dnssec' }, isActive: true },
+    ]);
   });
 
   it('should offer only free keys that sign, and show the reason of a refusal', async () => {

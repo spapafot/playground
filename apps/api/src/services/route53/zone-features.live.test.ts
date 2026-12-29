@@ -1,10 +1,11 @@
 import { afterAll, expect, it, vi } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../test/live-emulator.js';
-import type { DnssecDto } from './dnssec/dnssec-service.js';
+import type { DnssecDto, KeySigningKeyDto } from './dnssec/dnssec-service.js';
 import type { ChangeBatchDto, RecordChangeDto } from './features/features-service.js';
 import type { HostedZoneDetail } from './hosted-zones/hosted-zones-service.js';
 import type { RecordDto } from './records/record-types.js';
 import {
+  CREATED,
   createRecords,
   createZone,
   deleteCreatedZones,
@@ -201,6 +202,30 @@ describeLive('Route 53 zone settings', () => {
       await expectDone('PUT', `${keyPath}/status`, { isActive: false });
       await expectDone('DELETE', keyPath);
       expect(await readDnssec()).toMatchObject({ status: 'NOT_SIGNING', keySigningKeys: [] });
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    'should answer the creation of a key with the key',
+    async () => {
+      // Arrange
+      const zone = await createZone();
+      const alias = uniqueName('pg-r53-live');
+
+      // Act
+      const creation = await send('POST', zonePath(zone, '/key-signing-keys'), {
+        name: 'live_ksk',
+        isActive: false,
+        kmsKey: { newAlias: alias },
+      });
+
+      // Assert
+      const { keySigningKey } = (await creation.json()) as { keySigningKey: KeySigningKeyDto };
+      await discardKmsKey(keySigningKey.kmsKeyArn, alias);
+      expect(creation.status).toBe(CREATED);
+      expect(keySigningKey).toMatchObject({ name: 'live_ksk', status: 'INACTIVE' });
+      await expectDone('DELETE', zonePath(zone, '/key-signing-keys/live_ksk'));
     },
     TIMEOUT_MS,
   );

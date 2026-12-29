@@ -14,6 +14,7 @@ import type {
   Dnssec,
   GuardrailStatuses,
   HostedZoneTier,
+  KeySigningKey,
   NewKeySigningKey,
   RecordChange,
   RecordProtection,
@@ -104,11 +105,11 @@ export function useDnssec(zoneId: string): UseQueryResult<Dnssec, ApiError> {
 }
 
 /** A change of the keys can make a key in KMS too, so its lists are read again. */
-function useKeyMutation<Variables>(
-  mutationFn: (variables: Variables) => Promise<void>,
-): UseMutationResult<void, ApiError, Variables> {
+function useKeyMutation<Result, Variables>(
+  mutationFn: (variables: Variables) => Promise<Result>,
+): UseMutationResult<Result, ApiError, Variables> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, Variables>({
+  return useMutation<Result, ApiError, Variables>({
     mutationFn,
     onSettled: () =>
       Promise.all([
@@ -126,7 +127,7 @@ export function useEnableSigning(
 
 export function useCreateKeySigningKey(
   zoneId: string,
-): UseMutationResult<void, ApiError, NewKeySigningKey & { isActive: boolean }> {
+): UseMutationResult<KeySigningKey, ApiError, NewKeySigningKey & { isActive: boolean }> {
   return useKeyMutation((key) => zoneFeaturesApi.createKeySigningKey(zoneId, key));
 }
 

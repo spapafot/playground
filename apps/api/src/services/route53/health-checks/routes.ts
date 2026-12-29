@@ -132,8 +132,8 @@ export function createHealthCheckRoutes(
       context.json({ healthCheckSources: await sources.listSources() }),
     )
     .post('/health-check-sources', validate('json', createSourceSchema), async (context) => {
-      await sources.createSource(context.req.valid('json'));
-      return context.body(null, CREATED);
+      const healthCheckSource = await sources.createSource(context.req.valid('json'));
+      return context.json({ healthCheckSource }, CREATED);
     })
     .delete('/health-check-sources/:sourceId', async (context) => {
       await sources.deleteSource(context.req.param('sourceId'));
