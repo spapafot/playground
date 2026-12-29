@@ -9,6 +9,7 @@ import {
   networkInterfaceIdSchema,
   subnetIdSchema,
   tagsSchema,
+  transitGatewayIdSchema,
   vpcIdSchema,
 } from '../vpc-ids.js';
 import {
@@ -16,6 +17,7 @@ import {
   createFlowLogs,
   deleteFlowLog,
   FILE_FORMATS,
+  isTransitGateway,
   listFlowLogs,
   resourceTypeOf,
   TRAFFIC_TYPES,
@@ -27,9 +29,13 @@ const MAX_RESOURCES = 50;
 const MAX_LOG_GROUP_NAME_LENGTH = 512;
 const MAX_LOG_FORMAT_LENGTH = 2000;
 
-const resourceIdSchema = z.union([vpcIdSchema, subnetIdSchema, networkInterfaceIdSchema], {
-  error: 'Expected the ID of a VPC, a subnet or a network interface',
-});
+const TRANSIT_GATEWAY_INTERVAL = 60;
+
+// The emulator accepts an attachment of a transit gateway too, but writes no records for it
+const resourceIdSchema = z.union(
+  [vpcIdSchema, subnetIdSchema, networkInterfaceIdSchema, transitGatewayIdSchema],
+  { error: 'Expected the ID of a VPC, a subnet, a network interface or a transit gateway' },
+);
 
 const roleSchema = z.union([
   z.strictObject({
@@ -62,22 +68,39 @@ const destinationSchema = z.discriminatedUnion('type', [
   }),
 ]);
 
-const createSchema = z.object({
-  name: nameSchema.optional(),
-  resourceIds: z
-    .array(resourceIdSchema)
-    .min(1)
-    .max(MAX_RESOURCES)
-    .refine(
-      (ids) => new Set(ids.map(resourceTypeOf)).size === 1,
-      'Choose resources of one kind: VPCs, subnets or network interfaces',
-    ),
-  trafficType: z.enum(TRAFFIC_TYPES),
-  maxAggregationInterval: z.literal(AGGREGATION_INTERVALS),
-  destination: destinationSchema,
-  logFormat: z.string().min(1).max(MAX_LOG_FORMAT_LENGTH).optional(),
-  tags: tagsSchema.default([]),
-});
+const createSchema = z
+  .object({
+    name: nameSchema.optional(),
+    resourceIds: z
+      .array(resourceIdSchema)
+      .min(1)
+      .max(MAX_RESOURCES)
+      .refine(
+        (ids) => new Set(ids.map(resourceTypeOf)).size === 1,
+        'Choose resources of one kind, such as subnets',
+      ),
+    trafficType: z.enum(TRAFFIC_TYPES).optional(),
+    maxAggregationInterval: z.literal(AGGREGATION_INTERVALS),
+    destination: destinationSchema,
+    logFormat: z.string().min(1).max(MAX_LOG_FORMAT_LENGTH).optional(),
+    tags: tagsSchema.default([]),
+  })
+  .refine(
+    ({ resourceIds, trafficType }) =>
+      resourceIds.some(isTransitGateway) === (trafficType === undefined),
+    {
+      path: ['trafficType'],
+      message: 'Choose ACCEPT, REJECT or ALL. Leave it out for transit gateways',
+    },
+  )
+  .refine(
+    ({ resourceIds, maxAggregationInterval }) =>
+      maxAggregationInterval === TRANSIT_GATEWAY_INTERVAL || !resourceIds.some(isTransitGateway),
+    {
+      path: ['maxAggregationInterval'],
+      message: 'Flow logs of transit gateways use 60 seconds',
+    },
+  );
 
 export const createFlowLogsRoutes: VpcAreaRoutes = (context) =>
   new Hono()

@@ -46,7 +46,8 @@ export type FlowLogDestination =
 export interface CreateFlowLogInput {
   name?: string;
   resourceIds: string[];
-  trafficType: FlowLogTrafficType;
+  /** Left out for transit gateways. */
+  trafficType?: FlowLogTrafficType;
   maxAggregationInterval: FlowLogInterval;
   destination: FlowLogDestination;
   /** The default format when left out. */

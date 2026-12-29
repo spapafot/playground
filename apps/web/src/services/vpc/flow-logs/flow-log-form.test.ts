@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { LOG_FIELDS, toLogFormat } from './flow-log-fields';
+import { LOG_FIELDS, toLogFormat, TRANSIT_GATEWAY_LOG_FIELDS } from './flow-log-fields';
 import {
   createFlowLogDraft,
   type FlowLogDraft,
@@ -80,6 +80,23 @@ describe('toCreateFlowLogInput', () => {
       destination: { type: 's3', bucketArn: 'arn:aws:s3:::logs', fileFormat: 'parquet' },
       logFormat: '${action} ${vpc-id}',
     });
+  });
+});
+
+describe('toCreateFlowLogInput for a transit gateway', () => {
+  it('should send its default fields and no traffic type', () => {
+    const input = toCreateFlowLogInput(
+      { ...createFlowLogDraft('flow-logs-role', true), logGroupName: '/tgw' },
+      ['tgw-0a'],
+      NAME_AND_TAGS,
+    );
+
+    expect(input).toMatchObject({ resourceIds: ['tgw-0a'], maxAggregationInterval: 60 });
+    expect(input.trafficType).toBeUndefined();
+    expect(input.logFormat).toBe(toLogFormat(TRANSIT_GATEWAY_LOG_FIELDS));
+    expect(input.logFormat).toMatch(
+      /^\$\{version\} \$\{resource-type\} \$\{account-id\} \$\{tgw-id\}/,
+    );
   });
 });
 

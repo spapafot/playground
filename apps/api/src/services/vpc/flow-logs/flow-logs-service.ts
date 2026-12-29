@@ -28,6 +28,7 @@ const RESOURCE_TYPES: ReadonlyArray<readonly [idPrefix: string, type: FlowLogsRe
   ['vpc-', 'VPC'],
   ['subnet-', 'Subnet'],
   ['eni-', 'NetworkInterface'],
+  ['tgw-', 'TransitGateway'],
 ];
 
 export interface FlowLogSummary {
@@ -67,9 +68,10 @@ export type FlowLogDestination =
 
 export interface CreateFlowLogInput {
   name?: string;
-  /** All of one kind: VPCs, subnets or network interfaces. */
+  /** All of one kind, such as subnets. */
   resourceIds: string[];
-  trafficType: (typeof TRAFFIC_TYPES)[number];
+  /** Left out for transit gateways: EC2 refuses one there. */
+  trafficType?: (typeof TRAFFIC_TYPES)[number];
   maxAggregationInterval: (typeof AGGREGATION_INTERVALS)[number];
   destination: FlowLogDestination;
   /** The default format when left out. */
@@ -99,6 +101,10 @@ export function toFlowLogSummary(flowLog: FlowLog): FlowLogSummary {
 
 export function resourceTypeOf(resourceId: string): FlowLogsResourceType | undefined {
   return RESOURCE_TYPES.find(([prefix]) => resourceId.startsWith(prefix))?.[1];
+}
+
+export function isTransitGateway(resourceId: string): boolean {
+  return resourceTypeOf(resourceId) === 'TransitGateway';
 }
 
 export async function listFlowLogs(

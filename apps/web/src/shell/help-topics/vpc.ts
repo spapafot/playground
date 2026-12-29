@@ -168,8 +168,8 @@ export const help: ServiceHelp = {
     `,
     'Create flow log': `
       A flow log records the connections of a VPC, a subnet or a network interface: who talked to
-      whom, and whether it was accepted. It writes to CloudWatch Logs, S3 or Data Firehose. It does
-      not record the content.
+      whom, and whether it was accepted. The flow log of a transit gateway records what the gateway
+      carries. It writes to CloudWatch Logs, S3 or Data Firehose. It does not record the content.
     `,
     'DHCP option sets': `
       The settings that instances get when they join the network, such as the DNS servers and the

@@ -10,6 +10,12 @@ import {
   renderApp,
 } from '../../../test/test-utils';
 import { NETWORK_MOCKS, SUBNET_ID, VPC_ID } from '../subnets/subnet-test-data';
+import {
+  ATTACHMENTS_API,
+  transitGateway,
+  TRANSIT_GATEWAY_ID,
+  TRANSIT_GATEWAYS_API,
+} from '../transit-gateways/transit-gateway-test-data';
 import type { FlowLogSummary } from './flow-logs-api';
 
 const FLOW_LOGS_API = '/api/vpc/flow-logs';
@@ -248,6 +254,44 @@ describe('Create flow log', () => {
         destination: { type: 's3', bucketArn: 'arn:aws:s3:::traffic', fileFormat: 'parquet' },
       },
     ]);
+  });
+
+  it('should create a flow log for a transit gateway without a filter', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const flowLogsApi = `${FLOW_LOGS_API}?resourceId=${TRANSIT_GATEWAY_ID}`;
+    const gatewayFlowLog = flowLog({ resourceId: TRANSIT_GATEWAY_ID, trafficType: null });
+    const fetchMock = mockApi({
+      ...MOCKS,
+      [TRANSIT_GATEWAYS_API]: { body: { transitGateways: [transitGateway()] } },
+      [`${TRANSIT_GATEWAYS_API}/${TRANSIT_GATEWAY_ID}`]: {
+        body: { transitGateway: transitGateway() },
+      },
+      [ATTACHMENTS_API]: { body: { transitGatewayAttachments: [] } },
+      [flowLogsApi]: { body: { flowLogs: [gatewayFlowLog] } },
+      [`POST ${FLOW_LOGS_API}`]: { status: 201, body: { flowLogIds: [FLOW_LOG_ID] } },
+    });
+    renderApp(`/vpc/transit-gateways/${TRANSIT_GATEWAY_ID}?tab=flow-logs`);
+    await screen.findByText(FLOW_LOG_ID);
+    expect(screen.queryByRole('columnheader', { name: /^Filter/ })).not.toBeInTheDocument();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create flow log' }));
+    await user.type(
+      await screen.findByRole('combobox', { name: /^Destination log group/ }),
+      '/tgw',
+    );
+    expect(screen.queryByRole('radio', { name: 'Accept' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: '10 minutes' })).not.toBeInTheDocument();
+    expect(screen.getByText(/\$\{tgw-attachment-id\}/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Create flow log' }));
+
+    // Assert
+    expect(await screen.findByText(`Flow log ${FLOW_LOG_ID} was created.`)).toBeInTheDocument();
+    const [body] = getRequestBodies(fetchMock, 'POST', FLOW_LOGS_API);
+    expect(body).toMatchObject({ resourceIds: [TRANSIT_GATEWAY_ID], maxAggregationInterval: 60 });
+    expect(body).toHaveProperty('logFormat', expect.stringContaining('${tgw-id}'));
+    expect(body).not.toHaveProperty('trafficType');
   });
 
   it('should keep the form open with the message when the create fails', async () => {
