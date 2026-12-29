@@ -207,6 +207,107 @@ describe('AMI actions', () => {
     expect(getRequestBodies(fetchMock, 'PUT', path)).toEqual([{ deprecateAt: null }]);
   });
 
+  it('should disable an own AMI, which then leaves the list of the owned ones', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const path = `/api/ec2/images/${OWN_IMAGE_ID}/state`;
+    let isDisabled = false;
+    const fetchMock = mockImagesApi({
+      '/api/ec2/images?scope=self': () => ({ body: { images: isDisabled ? [] : [ownImage()] } }),
+      '/api/ec2/images?scope=disabled': () => ({
+        body: { images: isDisabled ? [ownImage({ state: 'disabled' })] : [] },
+      }),
+      [`PUT ${path}`]: () => {
+        isDisabled = true;
+        return { status: 204 };
+      },
+    });
+    renderApp(ec2Paths.amis);
+    await selectRow(user, OWN_IMAGE_ID);
+    await chooseAction(user, 'Disable AMI');
+    const dialog = within(await screen.findByRole('dialog', { name: 'Disable AMI' }));
+    expect(
+      dialog.getByText(/Accounts that the AMI is shared with lose their access/),
+    ).toBeVisible();
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Disable AMI' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`Successfully disabled AMI ${OWN_IMAGE_ID}.`),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', path)).toEqual([{ enabled: false }]);
+    expect(await screen.findByText("You don't own any AMIs in this Region.")).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /AMI scope/ }));
+    await user.click(screen.getByRole('option', { name: 'Disabled images' }));
+    const row = (await screen.findByRole('link', { name: OWN_IMAGE_ID })).closest('tr');
+    expect(within(row as HTMLElement).getByText('Disabled')).toBeInTheDocument();
+  });
+
+  it('should offer a disabled AMI for enabling only, not for a launch or sharing', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const path = `/api/ec2/images/${OWN_IMAGE_ID}/state`;
+    let isDisabled = true;
+    const fetchMock = mockApi({
+      [`/api/ec2/images/${OWN_IMAGE_ID}`]: () => ({
+        body: { image: ownImage({ state: isDisabled ? 'disabled' : 'available' }) },
+      }),
+      [`PUT ${path}`]: () => {
+        isDisabled = false;
+        return { status: 204 };
+      },
+    });
+    renderApp(ec2Paths.ami(OWN_IMAGE_ID));
+    await screen.findByRole('heading', { level: 1, name: OWN_IMAGE_ID });
+    const launch = screen.getByRole('button', { name: 'Launch instance from AMI' });
+    expect(launch).toHaveAttribute('aria-disabled', 'true');
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    for (const name of [/Edit AMI permissions/, /Disable AMI/]) {
+      expect(screen.getByRole('menuitem', { name })).toHaveAttribute('aria-disabled', 'true');
+    }
+
+    // Act
+    await user.click(screen.getByRole('menuitem', { name: 'Enable AMI' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Enable AMI' }));
+    await user.click(dialog.getByRole('button', { name: 'Enable AMI' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`Successfully enabled AMI ${OWN_IMAGE_ID}.`),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', path)).toEqual([{ enabled: true }]);
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Launch instance from AMI' })).toBeEnabled(),
+    );
+  });
+
+  it('should show in the dialog why the AMI was not disabled', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = 'The image is used by another service.';
+    mockImagesApi({
+      [`PUT /api/ec2/images/${OWN_IMAGE_ID}/state`]: {
+        status: 400,
+        body: errorBody('OperationNotPermitted', message),
+      },
+    });
+    renderApp(ec2Paths.amis);
+    await selectRow(user, OWN_IMAGE_ID);
+    await chooseAction(user, 'Disable AMI');
+    const dialog = within(await screen.findByRole('dialog', { name: 'Disable AMI' }));
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Disable AMI' }));
+
+    // Assert
+    await expectErrorInDialog('Disable AMI', {
+      header: `Failed to disable AMI ${OWN_IMAGE_ID}`,
+      message,
+    });
+  });
+
   it('should keep the Amazon AMIs read-only except for Copy AMI', async () => {
     // Arrange
     const user = userEvent.setup();

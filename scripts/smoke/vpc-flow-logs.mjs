@@ -2,8 +2,8 @@
 // running. Usage: node scripts/smoke/vpc-flow-logs.mjs [screenshot directory]
 //
 // It creates its own VPC and subnet in 10.240.0.0/16-10.249.0.0/16 and a bucket through the API.
-// From the pages it creates a flow log to CloudWatch Logs with a new role and one to S3 with a
-// custom format, tags one and deletes it. Clean-up deletes the VPC, bucket, log group and role.
+// From the pages it creates a flow log to CloudWatch Logs with a new role and one to S3 with
+// Parquet files and a custom format, tags one and deletes it. Clean-up deletes the VPC, bucket, log group and role.
 import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
 
 const FIRST_SECOND_OCTET = 240;
@@ -58,6 +58,7 @@ async function walkS3({ page, log, openPage, screenshot, expectText }) {
   await page
     .getByRole('combobox', { name: /^S3 bucket ARN/ })
     .fill(`arn:aws:s3:::${bucketName}/subnet/`);
+  await page.getByRole('radio', { name: 'Parquet' }).check();
   await page.getByRole('radio', { name: 'Custom format' }).check();
   await page.getByRole('button', { name: /^Log fields/ }).click();
   await page.getByRole('option', { name: 'vpc-id', exact: true }).click();
@@ -66,8 +67,9 @@ async function walkS3({ page, log, openPage, screenshot, expectText }) {
   await page.getByRole('button', { name: 'Create flow log', exact: true }).click();
   await expectText(/Flow log fl-\w+ was created\./);
   await page.getByRole('link', { name: `arn:aws:s3:::${bucketName}/subnet/` }).waitFor();
+  await page.getByText('Parquet', { exact: true }).waitFor();
   await screenshot('subnet-flow-logs');
-  log('Created a flow log to S3 with a custom format');
+  log('Created a flow log to S3 with Parquet files and a custom format');
 }
 
 async function walkDelete({ page, log, screenshot, expectText, confirmDeletion }) {

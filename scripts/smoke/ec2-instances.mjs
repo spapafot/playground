@@ -429,6 +429,16 @@ async function stopResizeStart(page) {
   await dialog.getByRole('button', { name: 'Apply' }).click();
   await expectFlash(page, `to ${RESIZED_INSTANCE_TYPE}`);
 
+  log('Change CPU options');
+  await chooseAction(page, 'Change CPU options');
+  const cpuDialog = page.getByRole('dialog', { name: 'Change CPU options' });
+  await cpuDialog.getByRole('radio', { name: 'Specify CPU options' }).check();
+  await cpuDialog.getByRole('button', { name: /Threads per core/ }).click();
+  await page.getByRole('option', { name: '1', exact: true }).click();
+  await screenshot(page, 'change-cpu-options');
+  await cpuDialog.getByRole('button', { name: 'Change', exact: true }).click();
+  await expectFlash(page, `Successfully updated CPU options for ${instanceId}`);
+
   log('Start');
   await chooseState(page, 'Start instance');
   await page
@@ -488,6 +498,29 @@ async function showInstanceTypes(page) {
     .click();
   await page.getByText('On-Demand Ubuntu Pro pricing').first().waitFor();
   await screenshot(page, 'instance-type-split-panel');
+
+  log('Instance type finder');
+  await page.getByRole('button', { name: 'Instance type finder' }).click();
+  const finder = page.getByRole('dialog', { name: 'Get advice on instance type selection' });
+  await finder.getByRole('button', { name: /^CPU manufacturer/ }).click();
+  await page.getByRole('option', { name: 'Intel', exact: true }).click();
+  for (const [parameter, minimum, maximum] of [
+    ['Number of vCPUs', '2', '2'],
+    ['Memory (GiB)', '', '8'],
+    ['Network performance (Gb/s)', '', '20'],
+  ]) {
+    await finder.getByRole('button', { name: /^Add parameters/ }).click();
+    await page.getByRole('option', { name: parameter, exact: true }).click();
+    await finder.getByRole('button', { name: 'Add', exact: true }).click();
+    await finder.getByRole('spinbutton', { name: `${parameter} minimum` }).fill(minimum);
+    await finder.getByRole('spinbutton', { name: `${parameter} maximum` }).fill(maximum);
+  }
+  await screenshot(page, 'instance-type-finder');
+  await finder.getByRole('button', { name: 'Get instance type advice' }).click();
+  await finder.getByRole('radio', { name: 'Select t3.nano' }).waitFor();
+  await screenshot(page, 'instance-type-finder-results');
+  await finder.getByRole('button', { name: 'Close', exact: true }).click();
+  await finder.waitFor({ state: 'hidden' });
 
   log('Download the list, launch with the selected type');
   const download = page.waitForEvent('download');

@@ -8,6 +8,7 @@ import PropertyFilter from '@cloudscape-design/components/property-filter';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import { EmptyState } from '../../../components/EmptyState';
 import { InfoLink } from '../../../components/InfoLink';
@@ -30,6 +31,7 @@ import {
   type InstanceTypeRow,
 } from './instance-type-columns';
 import { InstanceTypeDetails } from './InstanceTypeDetails';
+import { InstanceTypeFinderModal } from './InstanceTypeFinderModal';
 
 /** The captured page shows 50 rows. */
 const DEFAULT_PAGE_SIZE = 50;
@@ -59,6 +61,8 @@ interface ListPreferences {
 export function InstanceTypeListPage() {
   const instanceTypes = useInstanceTypes();
   const followLink = useFollowLink();
+  const navigate = useNavigate();
+  const [isFinding, setIsFinding] = useState(false);
   const [preferences, setPreferences] = useState<ListPreferences>({
     pageSize: DEFAULT_PAGE_SIZE,
     contentDisplay: DEFAULT_CONTENT_DISPLAY,
@@ -159,6 +163,7 @@ export function InstanceTypeListPage() {
                   loading={instanceTypes.isFetching && !instanceTypes.isPending}
                   onClick={() => void instanceTypes.refetch()}
                 />
+                <Button onClick={() => setIsFinding(true)}>Instance type finder</Button>
                 <ButtonDropdown
                   items={[
                     {
@@ -218,6 +223,14 @@ export function InstanceTypeListPage() {
           />
         }
       />
+      {isFinding && (
+        <InstanceTypeFinderModal
+          architecture={null}
+          chooseLabel="Launch instance"
+          onChoose={(instanceType) => void navigate(ec2Paths.launchInstance({ instanceType }))}
+          onDismiss={() => setIsFinding(false)}
+        />
+      )}
     </SpaceBetween>
   );
 }

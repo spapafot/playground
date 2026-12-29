@@ -4,9 +4,9 @@ import type {
   DetachInput,
   InstanceOption,
   IpAddressChange,
+  Ipv6PrefixChange,
   NetworkInterfaceChange,
   NetworkInterfaceSummary,
-  PrefixAssignment,
 } from './network-interface-types';
 
 const NETWORK_INTERFACES_API_PATH = '/ec2/network-interfaces';
@@ -67,10 +67,10 @@ export const networkInterfacesApi = {
       body: change,
     }),
 
-  assignIpv6Prefixes: (networkInterfaceId: string, assignment: PrefixAssignment): Promise<void> =>
+  changeIpv6Prefixes: (networkInterfaceId: string, change: Ipv6PrefixChange): Promise<void> =>
     request<void>(`${interfacePath(networkInterfaceId)}/ipv6-prefixes`, {
-      method: 'POST',
-      body: assignment,
+      method: 'PUT',
+      body: change,
     }),
 
   deleteNetworkInterface: (networkInterfaceId: string): Promise<void> =>

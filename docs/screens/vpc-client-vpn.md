@@ -62,7 +62,7 @@ The fields of Standard, without the IP address types, the client CIDR, the authe
 - An endpoint needs a client IPv4 CIDR block, so the type IPv6 is not offered.
 - Enabling the self-service portal creates no portal and no URL, and an endpoint for a transit gateway gets no attachment. Neither is offered.
 - Left out: "Active Directory authentication" (Playground has no Directory Service to choose a directory from), "Enable device posture" and authorization policies. The emulator stores the last two without a check and accepts no client connections, so they would have no effect.
-- Certificate revocation lists cannot be imported or exported.
+- Left out: importing and exporting a certificate revocation list. The emulator keeps the list, but no client can connect.
 - The emulator accepts a certificate that is not issued, and the ARN of a SAML provider or function that does not exist.
 - A new endpoint is "Pending associate". The first target network makes it "Available", sets its VPC, applies the default security group and adds a route to the VPC.
 - Two subnets of one Availability Zone, and a subnet of another VPC, are refused.

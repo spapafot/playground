@@ -118,6 +118,7 @@ export interface InstanceDetail extends InstanceSummary {
   affinity: string | null;
   hostResourceGroupName: string | null;
   vcpus: number | null;
+  cpuOptions: InstanceCpuCounts | null;
   bootMode: string | null;
   currentInstanceBootMode: string | null;
   usageOperation: string | null;
@@ -196,6 +197,12 @@ export interface MetadataOptionsInput {
   httpPutResponseHopLimit: number;
   httpProtocolIpv6: 'enabled' | 'disabled';
   instanceMetadataTags: 'enabled' | 'disabled';
+}
+
+/** EC2 changes both together, on a stopped instance. */
+export interface InstanceCpuCounts {
+  coreCount: number;
+  threadsPerCore: number;
 }
 
 export type CpuCredits = 'standard' | 'unlimited';

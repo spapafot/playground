@@ -34,7 +34,7 @@ export function isImagePending(image: ImageSummary): boolean {
   return image.state === 'pending';
 }
 
-/** The AMIs of a scope: "public" for the Amazon AMIs, "self" for the account's own. */
+/** The AMIs of a scope. Only "disabled" has the disabled ones: EC2 leaves them out elsewhere. */
 export function useImages(scope: ImageScope): UseQueryResult<ImageSummary[], ApiError> {
   return useQuery<ImageSummary[], ApiError>({
     queryKey: imageQueryKeys.list(scope),
@@ -118,6 +118,15 @@ export function useSetDeprecationTime(
   const queryClient = useQueryClient();
   return useMutation<void, ApiError, string | null>({
     mutationFn: (deprecateAt) => imagesApi.setDeprecationTime(imageId, deprecateAt),
+    onSuccess: () => invalidateEc2Areas(queryClient, ['images']),
+  });
+}
+
+/** Disabling an AMI also takes its launch permissions away, so its permissions refresh too. */
+export function useSetImageEnabled(imageId: string): UseMutationResult<void, ApiError, boolean> {
+  const queryClient = useQueryClient();
+  return useMutation<void, ApiError, boolean>({
+    mutationFn: (enabled) => imagesApi.setEnabled(imageId, enabled),
     onSuccess: () => invalidateEc2Areas(queryClient, ['images']),
   });
 }

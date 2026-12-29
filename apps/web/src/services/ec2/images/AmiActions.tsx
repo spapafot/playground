@@ -14,13 +14,17 @@ import { useNotifications } from '../../../shell/notifications';
 import { ManageTagsModal } from '../components/ManageTagsModal';
 import { ec2Paths } from '../ec2-paths';
 import { resourceTitle } from '../volumes/volume-format';
-import { isOwnImage } from './ami-rules';
+import { isDisabledImage, isOwnImage } from './ami-rules';
 import { isImagePending, useDeregisterImage } from './images-queries';
 import type { DeletedSnapshotResult, ImageSummary } from './images-types';
 import { ManageDeprecationModal } from './ManageDeprecationModal';
+import { SetAmiEnabledModal } from './SetAmiEnabledModal';
 
 const NOT_OWNED_REASON = 'Only AMIs that you own can be changed.';
 const PENDING_REASON = 'This action is available when the AMI is available.';
+const SHARE_DISABLED_REASON = "A disabled AMI can't be shared. Enable it first.";
+const ALREADY_DISABLED_REASON = 'The AMI is disabled.';
+const NOT_DISABLED_REASON = 'This action is available when the AMI is disabled.';
 const SUCCESS_CODE = 'success';
 /** Why a snapshot stayed, by the return code of DeregisterImage. */
 const KEPT_SNAPSHOT_REASONS: Readonly<Record<string, string>> = {
@@ -109,7 +113,7 @@ export function DeregisterAmiModal({ image, onDismiss, onDeregistered }: Deregis
   );
 }
 
-type AmiModalId = 'deregister' | 'deprecation' | 'manage-tags';
+type AmiModalId = 'deregister' | 'deprecation' | 'disable' | 'enable' | 'manage-tags';
 
 /** The dialog keeps its AMI, as the list drops a deregistered one before the dialog is done. */
 interface OpenAmiModal {
@@ -129,21 +133,24 @@ export function AmiActions({ image, onDeregistered }: AmiActionsProps) {
   const [openModal, setOpenModal] = useState<OpenAmiModal | null>(null);
   const isOwned = image !== undefined && isOwnImage(image);
   const isPending = image !== undefined && isImagePending(image);
+  const isDisabled = image !== undefined && isDisabledImage(image);
   const ownedReason = image && !isOwned ? NOT_OWNED_REASON : undefined;
+  const canShare = isOwned && !isDisabled;
+  const pendingReason = isPending ? PENDING_REASON : undefined;
 
   const items: ButtonDropdownProps.Item[] = [
     {
       id: 'edit-permissions',
       text: 'Edit AMI permissions',
-      disabled: !isOwned,
-      disabledReason: ownedReason,
-      href: image && isOwned ? ec2Paths.amiPermissions(image.imageId) : undefined,
+      disabled: !canShare,
+      disabledReason: ownedReason ?? (isDisabled ? SHARE_DISABLED_REASON : undefined),
+      href: image && canShare ? ec2Paths.amiPermissions(image.imageId) : undefined,
     },
     {
       id: 'copy',
       text: 'Copy AMI',
       disabled: !image || isPending,
-      disabledReason: isPending ? PENDING_REASON : undefined,
+      disabledReason: pendingReason,
       href: image && !isPending ? ec2Paths.copyAmi(image.imageId) : undefined,
     },
     {
@@ -151,6 +158,19 @@ export function AmiActions({ image, onDeregistered }: AmiActionsProps) {
       text: 'Manage AMI deprecation',
       disabled: !isOwned,
       disabledReason: ownedReason,
+    },
+    {
+      id: 'disable',
+      text: 'Disable AMI',
+      disabled: !isOwned || isPending || isDisabled,
+      disabledReason:
+        ownedReason ?? pendingReason ?? (isDisabled ? ALREADY_DISABLED_REASON : undefined),
+    },
+    {
+      id: 'enable',
+      text: 'Enable AMI',
+      disabled: !isOwned || !isDisabled,
+      disabledReason: ownedReason ?? (image && !isDisabled ? NOT_DISABLED_REASON : undefined),
     },
     {
       id: 'deregister',
@@ -186,6 +206,13 @@ export function AmiActions({ image, onDeregistered }: AmiActionsProps) {
       )}
       {openModal?.id === 'deprecation' && (
         <ManageDeprecationModal image={openModal.image} onDismiss={() => setOpenModal(null)} />
+      )}
+      {(openModal?.id === 'disable' || openModal?.id === 'enable') && (
+        <SetAmiEnabledModal
+          image={openModal.image}
+          enable={openModal.id === 'enable'}
+          onDismiss={() => setOpenModal(null)}
+        />
       )}
       {openModal?.id === 'manage-tags' && (
         <ManageTagsModal

@@ -7,7 +7,8 @@ import { useState } from 'react';
 import { useNotifications } from '../../../shell/notifications';
 import { useSubnets } from '../shared/network-queries';
 import { ActionModal } from './ActionModal';
-import { useAssignIpv6Prefixes } from './network-interfaces-queries';
+import { AssignedItemRow, toggled } from './AssignedItemRow';
+import { useChangeIpv6Prefixes } from './network-interfaces-queries';
 import type { NetworkInterfaceSummary } from './network-interface-types';
 import {
   EMPTY_PREFIX_DRAFT,
@@ -17,14 +18,8 @@ import {
 } from './prefix-drafts';
 import { PrefixDelegationField } from './PrefixDelegationField';
 
-function AssignedPrefixes({ family, prefixes }: { family: string; prefixes: readonly string[] }) {
-  return (
-    <FormField label={`Assigned ${family} prefixes`}>
-      <Box color={prefixes.length > 0 ? 'inherit' : 'text-status-inactive'}>
-        {prefixes.length > 0 ? prefixes.join(', ') : `No ${family} prefixes assigned`}
-      </Box>
-    </FormField>
-  );
+function NoPrefixes({ family }: { family: string }) {
+  return <Box color="text-status-inactive">No {family} prefixes assigned</Box>;
 }
 
 interface ManagePrefixesModalProps {
@@ -37,29 +32,36 @@ export function ManagePrefixesModal({ networkInterface, onDismiss }: ManagePrefi
   const { notify } = useNotifications();
   const id = networkInterface.networkInterfaceId;
   const subnets = useSubnets(networkInterface.vpcId ?? undefined);
-  const assign = useAssignIpv6Prefixes(id);
+  const change = useChangeIpv6Prefixes(id);
+  const [marked, setMarked] = useState<string[]>([]);
   const [draft, setDraft] = useState(EMPTY_PREFIX_DRAFT);
   const subnet = subnets.data?.find((item) => item.subnetId === networkInterface.subnetId);
   const errors = prefixErrors('IPv6', draft);
-  const assignment = hasPrefixErrors(errors) ? undefined : toPrefixAssignment(draft);
+  const { ipv4Prefixes, ipv6Prefixes } = networkInterface;
+  // A prefix that was unassigned elsewhere has no row to undo, and would fail every save
+  const unassigned = marked.filter((prefix) => ipv6Prefixes.includes(prefix));
+  const assignment = toPrefixAssignment(draft);
+  const hasChanges = unassigned.length > 0 || assignment !== undefined;
 
   function save(): void {
-    if (!assignment) return;
-    assign.mutate(assignment, {
-      onSuccess: () => {
-        notify({ type: 'success', content: `Successfully assigned IPv6 prefixes to ${id}` });
-        onDismiss();
+    change.mutate(
+      { unassign: unassigned, assign: assignment },
+      {
+        onSuccess: () => {
+          notify({ type: 'success', content: `Successfully updated the IPv6 prefixes of ${id}` });
+          onDismiss();
+        },
       },
-    });
+    );
   }
 
   return (
     <ActionModal
       header="Manage prefixes"
       confirmLabel="Save"
-      loading={assign.isPending}
-      confirmDisabled={!assignment}
-      error={assign.error}
+      loading={change.isPending}
+      confirmDisabled={!hasChanges || hasPrefixErrors(errors)}
+      error={change.error}
       onConfirm={save}
       onDismiss={onDismiss}
     >
@@ -67,11 +69,29 @@ export function ManagePrefixesModal({ networkInterface, onDismiss }: ManagePrefi
         <FormField label="Network interface ID">
           <Box>{id}</Box>
         </FormField>
-        <AssignedPrefixes family="IPv4" prefixes={networkInterface.ipv4Prefixes} />
-        <AssignedPrefixes family="IPv6" prefixes={networkInterface.ipv6Prefixes} />
+        <FormField label="Assigned IPv4 prefixes">
+          {ipv4Prefixes.length > 0 ? (
+            <Box>{ipv4Prefixes.join(', ')}</Box>
+          ) : (
+            <NoPrefixes family="IPv4" />
+          )}
+        </FormField>
+        <FormField label="Assigned IPv6 prefixes">
+          <SpaceBetween size="xs">
+            {ipv6Prefixes.length === 0 && <NoPrefixes family="IPv6" />}
+            {ipv6Prefixes.map((prefix) => (
+              <AssignedItemRow
+                key={prefix}
+                item={prefix}
+                isUnassigned={unassigned.includes(prefix)}
+                onToggle={() => setMarked(toggled(unassigned, prefix))}
+              />
+            ))}
+          </SpaceBetween>
+        </FormField>
         <Alert type="info">
-          You can only add IPv6 prefixes here. The emulator cannot change the IPv4 prefixes of an
-          existing network interface: assign them when you create the network interface.
+          The emulator cannot change the IPv4 prefixes of an existing network interface: assign them
+          when you create the network interface.
         </Alert>
         {subnets.error && (
           <Alert type="error" header="Failed to load the subnet">

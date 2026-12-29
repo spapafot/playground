@@ -1,4 +1,4 @@
-/** The fields of a flow log record for VPC traffic, in the order of the VPC user guide. */
+/** The default fields of a flow log record for VPC traffic, in the order of the VPC user guide. */
 export const DEFAULT_LOG_FIELDS = [
   'version',
   'account-id',
@@ -44,6 +44,49 @@ export const LOG_FIELDS: readonly string[] = [
   'ecs-task-arn',
   'ecs-task-id',
   'reject-reason',
+];
+
+/**
+ * The default fields of a record for a transit gateway, in the order of the transit gateway guide,
+ * and all that it can have. AWS has "tgw-pair-attachment-id" after the zones; the emulator refuses
+ * that field.
+ */
+export const TRANSIT_GATEWAY_LOG_FIELDS: readonly string[] = [
+  'version',
+  'resource-type',
+  'account-id',
+  'tgw-id',
+  'tgw-attachment-id',
+  'tgw-src-vpc-account-id',
+  'tgw-dst-vpc-account-id',
+  'tgw-src-vpc-id',
+  'tgw-dst-vpc-id',
+  'tgw-src-subnet-id',
+  'tgw-dst-subnet-id',
+  'tgw-src-eni',
+  'tgw-dst-eni',
+  'tgw-src-az-id',
+  'tgw-dst-az-id',
+  'srcaddr',
+  'dstaddr',
+  'srcport',
+  'dstport',
+  'protocol',
+  'packets',
+  'bytes',
+  'start',
+  'end',
+  'log-status',
+  'type',
+  'packets-lost-no-route',
+  'packets-lost-blackhole',
+  'packets-lost-mtu-exceeded',
+  'packets-lost-ttl-expired',
+  'tcp-flags',
+  'region',
+  'flow-direction',
+  'pkt-src-aws-service',
+  'pkt-dst-aws-service',
 ];
 
 /** The LogFormat text: "${version} ${vpc-id}". */

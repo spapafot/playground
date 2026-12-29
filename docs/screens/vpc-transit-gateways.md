@@ -6,7 +6,7 @@ Left out: Connect and peering attachments, multicast, policy tables, metering an
 
 ## Transit gateways
 
-- **List:** H1 "Transit gateways", columns Name, Transit gateway ID, Owner ID, State. Actions: "Modify transit gateway", "Create transit gateway attachment", "Manage tags", "Delete transit gateway". A deleted gateway stays in the list with the state "Deleted" and takes no action. Only an available one can be modified or get an attachment.
+- **List:** H1 "Transit gateways", columns Name, Transit gateway ID, Owner ID, State. Actions: "Modify transit gateway", "Create transit gateway attachment", "Create flow log", "Manage tags", "Delete transit gateway". A deleted gateway stays in the list with the state "Deleted" and takes no action. Only an available one can be modified or get an attachment or a flow log.
 - **Create:** "Name - optional", "Description - optional", then "Configure the transit gateway" and "Transit gateway CIDR blocks - optional".
   - "Amazon side Autonomous System Number (ASN) - optional": 64512 when empty, otherwise from 64512 to 65534 or from 4200000000 to 4294967294.
   - Checkboxes, all selected at first except the second: "DNS support", "Security Group Referencing support", "VPN ECMP support", "Default route table association", "Default route table propagation".
@@ -14,7 +14,8 @@ Left out: Connect and peering attachments, multicast, policy tables, metering an
 - **Modify transit gateway** (`/modify`): the same fields without the name, with the saved values. The ASN is required. The EC2 API reference allows no other ASN while the gateway has a VPN, Client VPN, Direct Connect gateway or Connect attachment, so the form sends the ASN only when it changed.
   - "Default association route table" and "Default propagation route table" choose the table while their checkbox is selected.
   - "Encryption support" encrypts the traffic between the VPCs of the gateway.
-- **Details:** Transit gateway ID, State, Owner ID, Description, Amazon side ASN, DNS support, Security Group Referencing support, VPN ECMP support, Default route table association, Association route table ID, Default route table propagation, Propagation route table ID, Transit gateway CIDR blocks, Encryption support, Creation time. Tabs "Attachments", "Site-to-Site VPN connections" and "Tags".
+- **Details:** Transit gateway ID, State, Owner ID, Description, Amazon side ASN, DNS support, Security Group Referencing support, VPN ECMP support, Default route table association, Association route table ID, Default route table propagation, Propagation route table ID, Transit gateway CIDR blocks, Encryption support, Creation time. Tabs "Attachments", "Site-to-Site VPN connections", "Flow logs" and "Tags".
+- **Flow logs:** the tab and the form of `vpc.md` "Flow logs", with the fields of a transit gateway. "AWS default format" is the format of the Transit Gateway guide without `tgw-pair-attachment-id`, which the emulator refuses. Playground sends it itself, because the emulator's own default is the format of a VPC.
 - **Delete:** the dialog says that the route tables of the gateway go with it and that its attachments and VPN connections must be deleted first. EC2 refuses it while an attachment is left.
 
 ## Transit gateway attachments
@@ -50,7 +51,8 @@ Left out: Connect and peering attachments, multicast, policy tables, metering an
 ## Emulator behaviour
 
 - A transit gateway carries traffic between instances of its VPCs. The VPC route tables need a route to the gateway, and the attachment of the sender needs an association with a route table that has an active route to the destination. A blackhole route drops the traffic.
-- A flow log for a gateway or an attachment takes no traffic type. Since release 1.0.1407 it gets records (NODATA without traffic); before, it was active and stayed empty. Playground offers none.
+- A flow log for a gateway or an attachment takes no traffic type and only 60 seconds as the interval. Since release 1.0.1407 the one of a gateway gets records (NODATA without traffic). Of the fields of a transit gateway only `resource-type` and `tgw-id` have a value; the attachment, VPC, subnet, interface and zone of both sides and the lost packets are "-".
+- The flow log of an attachment is active and gets no records, also with traffic, so Playground offers none.
 - `DeleteSubnet` and `DeleteVpc` succeed while an attachment uses the resource, and leave the attachment available. Delete VPC of Playground removes the attachments first, and Delete subnet refuses with the ID of the attachment.
 - `DeleteTransitGateway` is refused while a VPN connection uses the gateway, because the connection has an attachment since release 1.0.1407 (it succeeded before). Playground refuses it with the ID of the connection.
 - The attachment of a VPN connection can take static routes. It can't be tagged, and only the deletion of the connection deletes it, so its actions are disabled with the reason.
