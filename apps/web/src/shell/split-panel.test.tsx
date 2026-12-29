@@ -163,7 +163,12 @@ describe('useSplitPanel', () => {
     function PanelPage({ panel }: { panel: SplitPanelDefinition }) {
       const { setOpen } = useSplitPanel(panel);
       onPageRender();
-      return <button onClick={() => setOpen(true)}>Open it</button>;
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>Open it</button>
+          <button onClick={() => setOpen(false)}>Close it from the page</button>
+        </>
+      );
     }
 
     function PanelShell({ panel }: { panel?: SplitPanelDefinition }) {
@@ -242,11 +247,13 @@ describe('useSplitPanel', () => {
       expect(onPageRender).not.toHaveBeenCalled();
     });
 
-    it('should tell the page when the user closes the panel, and not when it opens', async () => {
+    it('should tell the page only when the user closes the panel', async () => {
       // Arrange
       const user = userEvent.setup();
       const onClose = vi.fn();
       render(<PanelShell panel={{ ...HALF, onClose }} />);
+      await user.click(screen.getByRole('button', { name: 'Open it' }));
+      await user.click(screen.getByRole('button', { name: 'Close it from the page' }));
       await user.click(screen.getByRole('button', { name: 'Open it' }));
       expect(onClose).not.toHaveBeenCalled();
 

@@ -26,7 +26,7 @@ export interface SplitPanelDefinition {
   ariaLabel?: string;
   /** Where the panel is until the user moves it. The default is the bottom. */
   position?: SplitPanelPosition;
-  /** The part of the window that a side panel takes until the user resizes it, 0.5 for half. */
+  /** The part of the window that the panel takes until the user resizes it, 0.5 for half. */
   size?: number;
   /** Leaves out the gear that moves the panel. It then stays where the page wants it. */
   hidesPreferences?: boolean;

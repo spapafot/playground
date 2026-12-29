@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useSplitPanelSize, type SplitPanelPosition } from './split-panel-size';
+import { NARROW_SCREEN_QUERY } from './use-narrow-screen';
 
 let windowWidth = 0;
 
@@ -46,6 +47,22 @@ describe('useSplitPanelSize', () => {
   it('should take its part of the width at the side and of the height at the bottom', () => {
     expect(renderSize(HALF).getSize()).toBe(750);
     expect(renderSize({ position: 'bottom', share: 0.5 }).getSize()).toBe(450);
+  });
+
+  it('should take half of the height on a narrow screen, where the panel is at the bottom', () => {
+    // Arrange
+    windowWidth = 390;
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === NARROW_SCREEN_QUERY,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+
+    // Act
+    const panel = renderSize(THIRD);
+
+    // Assert
+    expect(panel.getSize()).toBe(450);
   });
 
   it('should follow the window until the user drags the panel', () => {
