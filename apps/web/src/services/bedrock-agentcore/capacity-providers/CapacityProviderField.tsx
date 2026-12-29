@@ -1,9 +1,9 @@
 import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
+import Link from '@cloudscape-design/components/link';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
-import { RouterLink } from '../../../components/RouterLink';
 import { CAPACITY_LIMITATION, capacityProviderId } from './capacity-format';
 import { capacityPaths } from './capacity-paths';
 import { useCapacityProviders } from './capacity-queries';
@@ -26,7 +26,10 @@ export function CapacityProviderField({ value, onChange, errorText }: CapacityPr
       description={
         <>
           Select an existing capacity provider, or{' '}
-          <RouterLink href={capacityPaths.create}>create new</RouterLink>. {CAPACITY_LIMITATION}
+          <Link external variant="primary" fontSize="inherit" href={capacityPaths.create}>
+            create new
+          </Link>
+          . {CAPACITY_LIMITATION}
         </>
       }
       errorText={errorText}
