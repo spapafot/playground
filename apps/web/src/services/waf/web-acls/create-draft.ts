@@ -7,11 +7,8 @@ import {
   toAction,
 } from '../rules/action-draft';
 import { newManagedGroupRule } from '../rules/new-rule';
+import { findDescriptionError, findMetricNameError, findNameError } from '../waf-fields';
 import type { CreateWebAclInput, ManagedRuleGroup, ResourceCandidate, Scope } from '../waf-types';
-import { findDescriptionError } from './settings-draft';
-
-const NAME_PATTERN = /^[\w-]{1,128}$/;
-const METRIC_NAME_PATTERN = /^[\w#:./-]{1,255}$/;
 
 export interface CreateDraft {
   scope: Scope;
@@ -48,15 +45,10 @@ export interface CreateErrors {
 export function findCreateErrors(draft: CreateDraft): CreateErrors {
   const { name, description, defaultAction, metricName } = draft;
   return {
-    name: NAME_PATTERN.test(name)
-      ? undefined
-      : 'Enter 1-128 characters. Valid characters are letters, numbers, hyphens (-) and underscores (_).',
+    name: findNameError(name),
     description: findDescriptionError(description),
     defaultAction: findActionErrors(defaultAction),
-    metricName:
-      metricName === null || METRIC_NAME_PATTERN.test(metricName)
-        ? undefined
-        : 'Enter 1-255 characters. Valid characters are letters, numbers and # : . / - _',
+    metricName: metricName === null ? undefined : findMetricNameError(metricName),
   };
 }
 

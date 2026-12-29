@@ -5,6 +5,12 @@ export const SCOPE_LABELS: Readonly<Record<Scope, string>> = {
   CLOUDFRONT: 'CloudFront (Global)',
 };
 
+/** Everything regional is in the only Region of the emulator. */
+export const REGION_LABELS: Readonly<Record<Scope, string>> = {
+  REGIONAL: 'US East (N. Virginia)',
+  CLOUDFRONT: 'Global (CloudFront)',
+};
+
 export const RESOURCE_TYPE_LABELS: Readonly<Record<ProtectableType, string>> = {
   APPLICATION_LOAD_BALANCER: 'Application Load Balancer',
   API_GATEWAY: 'Amazon API Gateway REST API',

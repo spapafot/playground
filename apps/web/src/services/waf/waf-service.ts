@@ -1,9 +1,16 @@
 import { lazy } from 'react';
 
 import { SERVICE_ICONS } from '../../components/service-icons';
-import type { Breadcrumb, ServiceDefinition } from '../types';
+import type { Breadcrumb, RouteParams, ServiceDefinition, ServiceRoute } from '../types';
 import { WEB_ACL_LIST_TITLE } from './waf-labels';
-import { readPanelQuery, WAF_BASE_PATH, wafPaths } from './waf-paths';
+import {
+  readPanelQuery,
+  WAF_BASE_PATH,
+  WAF_KEY_PATTERN,
+  wafKeyFromParams,
+  wafKeyText,
+  wafPaths,
+} from './waf-paths';
 
 const WebAclsPage = lazy(async () => ({
   default: (await import('./web-acls/WebAclsPage')).WebAclsPage,
@@ -12,9 +19,87 @@ const CreateWebAclPage = lazy(async () => ({
   default: (await import('./web-acls/CreateWebAclPage')).CreateWebAclPage,
 }));
 
+const IpSetsPage = lazy(async () => ({
+  default: (await import('./sets/ip-set-pages')).IpSetsPage,
+}));
+const CreateIpSetPage = lazy(async () => ({
+  default: (await import('./sets/ip-set-pages')).CreateIpSetPage,
+}));
+const IpSetPage = lazy(async () => ({
+  default: (await import('./sets/ip-set-pages')).IpSetPage,
+}));
+const EditIpSetPage = lazy(async () => ({
+  default: (await import('./sets/ip-set-pages')).EditIpSetPage,
+}));
+const RegexPatternSetsPage = lazy(async () => ({
+  default: (await import('./sets/regex-pattern-set-pages')).RegexPatternSetsPage,
+}));
+const CreateRegexPatternSetPage = lazy(async () => ({
+  default: (await import('./sets/regex-pattern-set-pages')).CreateRegexPatternSetPage,
+}));
+const RegexPatternSetPage = lazy(async () => ({
+  default: (await import('./sets/regex-pattern-set-pages')).RegexPatternSetPage,
+}));
+const EditRegexPatternSetPage = lazy(async () => ({
+  default: (await import('./sets/regex-pattern-set-pages')).EditRegexPatternSetPage,
+}));
+
 const CREATE_WEB_ACL_TITLE = 'Create protection pack (web ACL)';
 
 const webAclsCrumb: Breadcrumb = { text: WEB_ACL_LIST_TITLE, href: wafPaths.webAcls };
+const ipSetsCrumb: Breadcrumb = { text: 'IP sets', href: wafPaths.ipSets };
+const regexPatternSetsCrumb: Breadcrumb = {
+  text: 'Regex pattern sets',
+  href: wafPaths.regexPatternSets,
+};
+
+interface SetPages {
+  listCrumb: Breadcrumb;
+  /** In a sentence. */
+  label: string;
+  /** From the list to the edit page. */
+  components: Record<'list' | 'create' | 'set' | 'edit', ServiceRoute['component']>;
+}
+
+/** The pages of IP sets and those of regex pattern sets have the same addresses. */
+function setRoutes({ listCrumb, label, components }: SetPages): ServiceRoute[] {
+  const createTitle = `Create ${label}`;
+  const editTitle = `Edit ${label}`;
+  const setPath = `${listCrumb.href}/${WAF_KEY_PATTERN}`;
+  const setCrumbs = (params: RouteParams): Breadcrumb[] => {
+    const key = wafKeyFromParams(params);
+    return [listCrumb, { text: key.name, href: `${listCrumb.href}/${wafKeyText(key)}` }];
+  };
+  return [
+    {
+      path: listCrumb.href,
+      component: components.list,
+      pageTitle: () => listCrumb.text,
+      breadcrumbs: () => [listCrumb],
+    },
+    {
+      path: `${listCrumb.href}/create`,
+      component: components.create,
+      pageTitle: () => createTitle,
+      breadcrumbs: () => [listCrumb, { text: createTitle, href: `${listCrumb.href}/create` }],
+    },
+    {
+      path: setPath,
+      component: components.set,
+      pageTitle: ({ name }) => name ?? listCrumb.text,
+      breadcrumbs: setCrumbs,
+    },
+    {
+      path: `${setPath}/edit`,
+      component: components.edit,
+      pageTitle: () => editTitle,
+      breadcrumbs: (params) => [
+        ...setCrumbs(params),
+        { text: editTitle, href: `${listCrumb.href}/${wafKeyText(wafKeyFromParams(params))}/edit` },
+      ],
+    },
+  ];
+}
 
 export const wafService: ServiceDefinition = {
   id: 'waf',
@@ -30,7 +115,11 @@ export const wafService: ServiceDefinition = {
     {
       type: 'section',
       text: 'AWS WAF',
-      items: [{ type: 'link', text: WEB_ACL_LIST_TITLE, href: wafPaths.webAcls }],
+      items: [
+        { type: 'link', text: WEB_ACL_LIST_TITLE, href: wafPaths.webAcls },
+        { type: 'link', text: ipSetsCrumb.text, href: ipSetsCrumb.href },
+        { type: 'link', text: regexPatternSetsCrumb.text, href: regexPatternSetsCrumb.href },
+      ],
     },
   ],
   routes: [
@@ -55,5 +144,25 @@ export const wafService: ServiceDefinition = {
       ],
       closesNavigation: true,
     },
+    ...setRoutes({
+      listCrumb: ipSetsCrumb,
+      label: 'IP set',
+      components: {
+        list: IpSetsPage,
+        create: CreateIpSetPage,
+        set: IpSetPage,
+        edit: EditIpSetPage,
+      },
+    }),
+    ...setRoutes({
+      listCrumb: regexPatternSetsCrumb,
+      label: 'regex pattern set',
+      components: {
+        list: RegexPatternSetsPage,
+        create: CreateRegexPatternSetPage,
+        set: RegexPatternSetPage,
+        edit: EditRegexPatternSetPage,
+      },
+    }),
   ],
 };

@@ -13,11 +13,9 @@ import { refreshAfterDelete } from '../../api/remove-queries-once-unused';
 import { wafApi } from './waf-api';
 import { wafKeyText } from './waf-paths';
 import type {
-  IpSet,
   ManagedRuleGroup,
   ManagedRuleGroupDetail,
   ProtectedResource,
-  RegexPatternSet,
   ResourceCandidate,
   RuleGroupDetail,
   RuleGroupRow,
@@ -137,24 +135,10 @@ export function useIpSets(): UseQueryResult<WafResource[], ApiError> {
   });
 }
 
-export function useIpSet(key: WafKey): UseQueryResult<IpSet, ApiError> {
-  return useQuery<IpSet, ApiError>({
-    queryKey: wafKeys.detail('ip-sets', key),
-    queryFn: () => wafApi.getIpSet(key),
-  });
-}
-
 export function useRegexPatternSets(): UseQueryResult<WafResource[], ApiError> {
   return useQuery<WafResource[], ApiError>({
     queryKey: wafKeys.list('regex-pattern-sets'),
     queryFn: wafApi.listRegexPatternSets,
-  });
-}
-
-export function useRegexPatternSet(key: WafKey): UseQueryResult<RegexPatternSet, ApiError> {
-  return useQuery<RegexPatternSet, ApiError>({
-    queryKey: wafKeys.detail('regex-pattern-sets', key),
-    queryFn: () => wafApi.getRegexPatternSet(key),
   });
 }
 

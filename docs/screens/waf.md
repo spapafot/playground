@@ -13,12 +13,13 @@ Built without a capture (from console conventions):
 - The form for an own rule group in a web ACL, and the settings of the request components and match types that the captures don't show open (oversize handling, fallbacks, included and excluded names).
 - The capacity below a rule form.
 - The dialogs for the body size limit and for disassociating a resource.
+- The page and the edit page of a regex pattern set, which follow those of an IP set, the bulk field of both kinds, and the question before one entry is deleted.
 - The scope on the create page, and its section "Customize protection pack (web ACL)" when it is open.
 
 ## Shared chrome
 
 - **Name:** "WAF & Shield" in the side navigation, the breadcrumbs and the browser title. Services menu category "Security, Identity, & Compliance".
-- **Side navigation:** the section "AWS WAF" with "Protection packs (web ACLs)".
+- **Side navigation:** the section "AWS WAF" with "Protection packs (web ACLs)", "IP sets" and "Regex pattern sets".
 - **Wording:** the console calls a web ACL "protection pack (web ACL)".
 - **Left out everywhere:** the notices about prices and new features, everything about AI traffic, bots and monetization, and AWS Shield.
 
@@ -30,6 +31,11 @@ Built without a capture (from console conventions):
 | `/waf/web-acls`                           | List of web ACLs                                                       |
 | `/waf/web-acls?webAcl=<key>&panel=&item=` | The same list with a panel of the web ACL open; no `panel` = the first |
 | `/waf/web-acls/create`                    | Create protection pack (web ACL)                                       |
+| `/waf/ip-sets`                            | List of IP sets                                                        |
+| `/waf/ip-sets/create`                     | Create IP set                                                          |
+| `/waf/ip-sets/<key>`                      | One IP set                                                             |
+| `/waf/ip-sets/<key>/edit`                 | Edit IP set                                                            |
+| `/waf/regex-pattern-sets`                 | List of regex pattern sets, with the same three pages below it         |
 
 `<key>` is `regional/<name>/<id>` or `global/<name>/<id>`, as the ARN ends. The API uses the same three parts.
 
@@ -108,6 +114,19 @@ One page. Left out on purpose: "Tell us about your app", the packs of recommende
 - **Customize protection pack (web ACL) - optional:** default action, CloudWatch metrics with their name (the name of the web ACL until it is edited), sampled requests.
 - Afterwards the list opens with the panel of the new web ACL.
 
+## IP sets and regex pattern sets
+
+Both kinds have the same four pages. They are pages of their own, not panels.
+
+- **List:** "Manage IP sets", "An IP address set is a collection of IP addresses that can be reused across protection packs (web ACLs)."; table "IP address sets (n)" with "Edit", "Delete" and "Create IP address set", "Search IP sets", the filter "Region scope", and the columns Name, Description, ARN, Scope and Id. For the other kind "Manage regex pattern sets", "Regex pattern sets (n)" and "Create regex pattern set".
+- **Create IP set:** Scope, IP set name ("Must be unique. Use only alphanumeric characters, hyphens, and underscores. Maximum 128 characters."), "Description - optional", IP version ("All addresses in this IP set must use the same version.") with "Individual" and "Bulk", "No IP addresses added.", "Add IP address", "You can add up to 10000 more IP addresses."
+- **Create regex pattern set:** the scope as radio buttons, "Regular expressions" with "Individual" and "Bulk", "Enter the regular expressions for this regex pattern set.", "No regular expressions", "Add pattern", "You can add 10 more regular expressions."
+- **Bulk** is one text with an entry on each line. A set with more than 200 entries only has this way.
+- **One set:** "Delete set", "Edit IP set"; "IP set settings" with Name, Description, IP version, Number of addresses, Scope, Region, ID, ARN and Lock token; "IP addresses (n)" with "Delete" and "Add address". The dialog "Add IP address": "Enter an IP address in CIDR notation. The address will be added to this IP set."
+- **Edit:** the name, scope and version can't be changed.
+- Addresses are checked before they are sent. A regular expression goes to WAF as typed, with its spaces, and WAF says when it takes no such one.
+- **Changed elsewhere:** entries that somebody else added or removed since the page was opened stay so. A save is refused when both changed the description or replaced the same entry. Then the form shows the new entries with the user's changes.
+
 ## Emulator behaviour
 
 - The rules act on real requests: all statement types, labels, own responses, own rule groups and AWS-managed rule groups were tried on a load balancer. Exceptions:
@@ -116,5 +135,7 @@ One page. Left out on purpose: "Tell us about your app", the packs of recommende
   - CAPTCHA answers 405 and Challenge 202 with the headers of AWS, but the page has nothing to solve.
   - A rate-based rule acts about 10 seconds after the limit was passed.
 - WAF takes a description only from 3 characters on, with letters, digits, spaces and `+ = : # @ / - , . _`. AWS has the same rule.
+- IP sets: an address needs its prefix length, `/0` is refused, and IPv6 addresses are stored in their long form. A changed set acts on the next requests.
+- A set or rule group that a rule uses can't be deleted (`WAFAssociatedItemException`).
 - The body size limit acts on a load balancer: text after the limit is not found.
 - A web ACL that protected a load balancer, user pool or Amplify app keeps the association after that resource was deleted. It can't be removed any more (`DisassociateWebACL` answers "not found"), and so the web ACL can't be deleted until the emulator starts again. The delete dialog says so. A deleted REST API takes its association with it.

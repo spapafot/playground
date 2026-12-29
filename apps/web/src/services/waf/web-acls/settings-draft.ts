@@ -9,6 +9,7 @@ import {
   toAction,
   toActionDraft,
 } from '../rules/action-draft';
+import { findDescriptionError } from '../waf-fields';
 import type { SettingsEdit, WebAclDetail, WebAclSettings } from '../waf-types';
 
 /** What WAF uses for a web ACL without an own immunity time, in seconds. */
@@ -16,9 +17,6 @@ const DEFAULT_IMMUNITY_TIME = 300;
 const IMMUNITY_TIME_MAX = 259_200;
 const CAPTCHA_IMMUNITY_TIME_MIN = 60;
 const CHALLENGE_IMMUNITY_TIME_MIN = 300;
-const DESCRIPTION_LENGTH_MAX = 256;
-/** The characters that WAF takes. A description has at least three of them. */
-const DESCRIPTION_PATTERN = /^[\w+=:#@/\-,.][\w+=:#@/\-,.\s]+[\w+=:#@/\-,.]$/;
 const DOMAIN_PATTERN = /^[a-z\d]([\w-]*[a-z\d])?(\.[a-z\d]([\w-]*[a-z\d])?)+$/i;
 
 /** The fields of the panel "Manage details". */
@@ -59,15 +57,6 @@ export function toSettingsDraft(webAcl: WebAclDetail): SettingsDraft {
     challengeImmunityTime: String(settings.challengeImmunityTime ?? DEFAULT_IMMUNITY_TIME),
     tokenDomains: settings.tokenDomains,
   };
-}
-
-export function findDescriptionError(description: string): string | undefined {
-  const text = description.trim();
-  if (text.length > DESCRIPTION_LENGTH_MAX) {
-    return `The description can have up to ${DESCRIPTION_LENGTH_MAX} characters.`;
-  }
-  if (!text || DESCRIPTION_PATTERN.test(text)) return undefined;
-  return 'Enter at least 3 characters. Valid characters are A-Z, a-z, 0-9, spaces and + = : # @ / - , . _';
 }
 
 function findImmunityTimeError(value: string, min: number): string | undefined {
