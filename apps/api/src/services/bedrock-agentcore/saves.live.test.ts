@@ -20,7 +20,8 @@ import {
 } from '@aws-sdk/client-bedrock-agentcore-control';
 import { CreateRoleCommand } from '@aws-sdk/client-iam';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { describeLive, uniqueName } from '../../test/live-emulator.js';
+import { describeLive, liveApp, uniqueName } from '../../test/live-emulator.js';
+import { createLiveKmsKey, deleteLiveKmsKey } from '../bedrock/bedrock-live-context.js';
 import {
   deleteLiveRole,
   liveControlClient,
@@ -207,6 +208,7 @@ describeLive('AgentCore saves keep what they do not show (live)', () => {
     async () => {
       // Arrange
       const control = liveControlClient();
+      const keyId = await createLiveKmsKey(liveApp(), uniqueName('lc-ac-saves'));
       const settings: Partial<CreateGatewayRequest> = {
         protocolType: 'MCP',
         protocolConfiguration: {
@@ -216,7 +218,7 @@ describeLive('AgentCore saves keep what they do not show (live)', () => {
             supportedVersions: ['2025-06-18'],
           },
         },
-        kmsKeyArn: 'arn:aws:kms:us-east-1:000000000000:key/11111111-2222-3333-4444-555555555555',
+        kmsKeyArn: `arn:aws:kms:us-east-1:000000000000:key/${keyId}`,
         exceptionLevel: 'DEBUG',
       };
       const { gatewayId = '' } = await control.send(
@@ -304,6 +306,7 @@ describeLive('AgentCore saves keep what they do not show (live)', () => {
         });
       } finally {
         await control.send(new DeleteGatewayCommand({ gatewayIdentifier: gatewayId }));
+        await deleteLiveKmsKey(liveApp(), keyId);
       }
     },
     TEST_TIMEOUT_MS,

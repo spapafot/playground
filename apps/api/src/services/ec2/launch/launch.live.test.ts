@@ -35,6 +35,8 @@ const HTTP_BAD_REQUEST = 400;
 const INSTANCE_TYPE = 't3.micro';
 const OFFERING_ZONES = ['us-east-1a', 'us-east-1b'];
 // The zone of the default VPC that does not offer t3.micro (us-east-1c up to release 1.0.553)
+/** A type of the first generation, which one zone does not offer. */
+const OLD_INSTANCE_TYPE = 't1.micro';
 const NOT_OFFERING_ZONE = 'us-east-1f';
 const STATE_TIMEOUT_MS = 10_000;
 const POLL_INTERVAL_MS = 250;
@@ -599,7 +601,7 @@ describeLive('EC2 launch against the emulator', () => {
     // Act
     const response = await send('/launch', 'POST', {
       count: 1,
-      settings: { imageId, instanceType: INSTANCE_TYPE, subnetId: subnet?.subnetId },
+      settings: { imageId, instanceType: OLD_INSTANCE_TYPE, subnetId: subnet?.subnetId },
       createSecurityGroup: { groupName, description: 'never created', vpcId, ingress: [] },
     });
 
