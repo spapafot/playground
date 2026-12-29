@@ -48,7 +48,7 @@ describe('toIpAddressChange', () => {
   it('should split the new rows into chosen addresses and a count', () => {
     // Arrange
     const ipv4 = { unassigned: ['10.0.0.5'], added: [' 10.0.0.7 ', '', ''] };
-    const ipv6 = { unassigned: [], added: ['2001:db8::7', ''] };
+    const ipv6 = { unassigned: ['2001:db8::5'], added: ['2001:db8::7', ''] };
 
     // Act
     const change = toIpAddressChange({ ipv4, ipv6, allowReassignment: true });
@@ -58,6 +58,7 @@ describe('toIpAddressChange', () => {
       unassignIpv4: ['10.0.0.5'],
       assignIpv4: ['10.0.0.7'],
       assignIpv4Count: 2,
+      unassignIpv6: ['2001:db8::5'],
       assignIpv6: ['2001:db8::7'],
       assignIpv6Count: 1,
       allowReassignment: true,

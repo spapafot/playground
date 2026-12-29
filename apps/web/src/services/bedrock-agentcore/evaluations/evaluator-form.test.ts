@@ -4,6 +4,7 @@ import { createEvaluator, createJudge, FUNCTION_ARN } from './evaluations-test-d
 import type { RatingScale } from './evaluations-types';
 import {
   EMPTY_RATING_LEVEL,
+  type EvaluatorFormValues,
   evaluatorFormValues,
   hasEvaluatorErrors,
   validateEvaluatorChanges,
@@ -42,6 +43,22 @@ describe('validateEvaluatorChanges', () => {
     ]);
   });
 
+  it('should save another level with a stored instruction that is too long for the form', () => {
+    const instructions = `{context} ${'x'.repeat(5000)}`;
+    const stored = evaluatorFormValues(createEvaluator({ judge: createJudge({ instructions }) }));
+    const errorsOf = (changes: Partial<EvaluatorFormValues>) =>
+      validateEvaluatorChanges({ ...stored, ...changes }, stored);
+    expect(stored.level).not.toBe('SESSION');
+    expect(hasEvaluatorErrors(errorsOf({ level: 'SESSION' }))).toBe(false);
+    // One that the user typed, and one without the placeholder of the new level, are still refused
+    expect(errorsOf({ instructions: `${instructions}!` }).instructions).toMatch(/^Use up to/);
+    const withoutContext = { ...stored, instructions: 'x'.repeat(5001) };
+    expect(
+      validateEvaluatorChanges({ ...withoutContext, level: 'SESSION' }, withoutContext)
+        .instructions,
+    ).toMatch(/placeholder/);
+  });
+
   it('should ask for the values that the stored levels of another scale do not have', () => {
     const levels = [{ label: 'Good', definition: 'Polite' }];
     const stored = withScale({ type: 'CATEGORICAL', levels });
@@ -57,6 +74,6 @@ describe('validateEvaluatorChanges', () => {
     const opened = evaluatorFormValues(createEvaluator({ judge: null, lambda }));
     const values = { ...firstOpened, instructions: '' };
     const errors = validateEvaluatorChanges(values, firstOpened, opened);
-    expect(errors.instructions).toBe('Enter the instructions.');
+    expect(errors.instructions).toBe('Enter the instruction.');
   });
 });

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { resourceHref, resourceNameFromArn } from './resource-pages';
 
 const PREFIX = 'arn:aws:events:us-east-1:000000000000';
+const LOAD_BALANCER_PREFIX = 'arn:aws:elasticloadbalancing:us-east-1:000000000000:loadbalancer';
 const STATES_PREFIX = 'arn:aws:states:us-east-1:000000000000';
 
 describe('resourceNameFromArn', () => {
@@ -11,9 +12,21 @@ describe('resourceNameFromArn', () => {
     expect(resourceNameFromArn(`${PREFIX}:connection/orders-key/0f1e2d3c`)).toBe('orders-key');
   });
 
+  it('should read the name of a load balancer of every type', () => {
+    expect(resourceNameFromArn(`${LOAD_BALANCER_PREFIX}/app/web/4b5a6978`)).toBe('web');
+    expect(resourceNameFromArn(`${LOAD_BALANCER_PREFIX}/net/tcp/0f1e2d3c`)).toBe('tcp');
+    expect(resourceNameFromArn(`${LOAD_BALANCER_PREFIX}/old`)).toBe('old');
+  });
+
   it('should read the last segment of other resources', () => {
     expect(resourceNameFromArn(`${PREFIX}:event-bus/orders`)).toBe('orders');
     expect(resourceNameFromArn('arn:aws:sqs:us-east-1:000000000000:orders')).toBe('orders');
+  });
+
+  it('should give a parameter with levels its leading slash back', () => {
+    const parameters = 'arn:aws:ssm:us-east-1:000000000000:parameter';
+    expect(resourceNameFromArn(`${parameters}/app/prod/url`)).toBe('/app/prod/url');
+    expect(resourceNameFromArn(`${parameters}/api.key`)).toBe('api.key');
   });
 });
 
@@ -33,6 +46,22 @@ describe('resourceHref', () => {
       '/ecr/private-registry/repositories/team%2Fweb',
     ],
     [`${PREFIX}:event-bus/orders`, '/eventbridge/event-buses/orders'],
+    ['arn:aws:acm:us-east-1:000000000000:certificate/4b5a-6978', '/acm/certificates/4b5a-6978'],
+    [`${LOAD_BALANCER_PREFIX}/app/web/4b5a6978`, '/ec2/load-balancers/web'],
+    [`${LOAD_BALANCER_PREFIX}/old`, '/ec2/load-balancers/old?type=classic'],
+    [
+      'arn:aws:apigateway:us-east-1:000000000000:/domainnames/api.example.net',
+      '/apigateway/domain-names/rest/api.example.net',
+    ],
+    [
+      'arn:aws:apigateway:us-east-1::/domainnames/api.example.net',
+      '/apigateway/domain-names/http/api.example.net',
+    ],
+    [
+      'arn:aws:ssm:us-east-1:000000000000:parameter/app/prod/url',
+      '/ssm/parameters/%2Fapp%2Fprod%2Furl/overview',
+    ],
+    ['arn:aws:ssm:us-east-1:000000000000:parameter/api.key', '/ssm/parameters/api.key/overview'],
     [`${STATES_PREFIX}:stateMachine:orders`, '/stepfunctions/state-machines/orders'],
     [`${STATES_PREFIX}:stateMachine:orders:live`, '/stepfunctions/state-machines/orders'],
     [
@@ -47,6 +76,9 @@ describe('resourceHref', () => {
     'arn:aws:kinesis:us-east-1:000000000000:stream/clicks',
     `${PREFIX}:rule/nightly`,
     'arn:aws:kms:us-east-1:000000000000:alias/orders',
+    'arn:aws:elasticloadbalancing:us-east-1:000000000000:targetgroup/web/4b5a6978',
+    'arn:aws:apigateway:us-east-1::/restapis/4b5a6978',
+    'arn:aws:ssm:us-east-1:000000000000:document/orders',
     `${STATES_PREFIX}:activity:approve`,
     `${STATES_PREFIX}:express:orders:order-17:4b5a6978`,
     `${STATES_PREFIX}:mapRun:orders/Each:4b5a6978`,

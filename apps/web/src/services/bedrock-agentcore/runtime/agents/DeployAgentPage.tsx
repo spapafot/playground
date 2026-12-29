@@ -8,14 +8,15 @@ import { useNavigate } from 'react-router-dom';
 import { FormActions } from '../../../../components/FormActions';
 import { InfoLink } from '../../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { suggestName } from '../../components/suggested-names';
 import { runtimePaths } from '../runtime-paths';
 import { useCreateAgentRuntime, useUploadAgentCode } from '../runtime-queries';
 import {
+  AGENT_NAME_PREFIX,
   type AgentFormValues,
   hasErrors,
   initialAgentValues,
-  suggestAgentName,
-  suggestAgentRoleName,
+  ROLE_NAME_PREFIX,
   toConfigurationInput,
   validateAgentForm,
 } from './agent-form';
@@ -29,9 +30,9 @@ export function DeployAgentPage() {
   const reportError = useReportError();
   const createRuntime = useCreateAgentRuntime();
   const uploadCode = useUploadAgentCode();
-  const [defaultRoleName] = useState(suggestAgentRoleName);
+  const [defaultRoleName] = useState(() => suggestName(ROLE_NAME_PREFIX));
   const [values, setValues] = useState<AgentFormValues>(() =>
-    initialAgentValues(suggestAgentName(), defaultRoleName),
+    initialAgentValues(suggestName(AGENT_NAME_PREFIX), defaultRoleName),
   );
   // Errors stay hidden until the first submit, then follow every edit
   const [hasSubmitted, setHasSubmitted] = useState(false);

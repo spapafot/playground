@@ -1,14 +1,16 @@
 import { ec2Paths } from '../../ec2/ec2-paths';
-import { VPC_SEARCH_PARAMS, vpcPaths } from '../vpc-paths';
+import { transitGatewayPaths, VPC_SEARCH_PARAMS, vpcPaths } from '../vpc-paths';
 
 /** What Create flow log needs to know of a kind of resource. */
 interface FlowLogResourceKind {
-  id: 'vpc' | 'subnet' | 'network-interface';
+  id: 'vpc' | 'subnet' | 'network-interface' | 'transit-gateway';
   idPrefix: string;
   listTitle: string;
   listPath: string;
   /** Names the list inside a sentence, as in "Could not load subnets". */
   label: string;
+  /** Its records have other fields, no traffic type and a fixed interval. */
+  isTransitGateway: boolean;
   detailPath: (resourceId: string) => string;
   flowLogsPath: (resourceId: string) => string;
 }
@@ -19,6 +21,7 @@ const VPC_KIND: FlowLogResourceKind = {
   listTitle: 'Your VPCs',
   listPath: vpcPaths.vpcs,
   label: 'VPCs',
+  isTransitGateway: false,
   detailPath: (vpcId) => vpcPaths.vpc(vpcId),
   flowLogsPath: (vpcId) => vpcPaths.vpc(vpcId, 'flow-logs'),
 };
@@ -30,6 +33,7 @@ const OTHER_KINDS: readonly FlowLogResourceKind[] = [
     listTitle: 'Subnets',
     listPath: vpcPaths.subnets,
     label: 'subnets',
+    isTransitGateway: false,
     detailPath: (subnetId) => vpcPaths.subnet(subnetId),
     flowLogsPath: (subnetId) => vpcPaths.subnet(subnetId, 'flow-logs'),
   },
@@ -39,9 +43,20 @@ const OTHER_KINDS: readonly FlowLogResourceKind[] = [
     listTitle: 'Network interfaces',
     listPath: ec2Paths.networkInterfaces,
     label: 'network interfaces',
+    isTransitGateway: false,
     detailPath: (networkInterfaceId) => ec2Paths.networkInterface(networkInterfaceId),
     flowLogsPath: (networkInterfaceId) =>
       ec2Paths.networkInterface(networkInterfaceId, 'flow-logs'),
+  },
+  {
+    id: 'transit-gateway',
+    idPrefix: 'tgw-',
+    listTitle: 'Transit gateways',
+    listPath: transitGatewayPaths.list,
+    label: 'transit gateways',
+    isTransitGateway: true,
+    detailPath: (transitGatewayId) => transitGatewayPaths.details(transitGatewayId),
+    flowLogsPath: (transitGatewayId) => transitGatewayPaths.details(transitGatewayId, 'flow-logs'),
   },
 ];
 

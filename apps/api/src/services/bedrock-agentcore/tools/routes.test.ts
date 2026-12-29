@@ -369,6 +369,13 @@ describe('AgentCore tools routes', () => {
         kmsKeyArn: 'arn:aws:kms:us-east-1:000000000000:key/00000000-0000-0000-0000-000000000000',
         policyEngineConfiguration: { arn: `${ACCOUNT_ARN}:policy-engine/lc`, mode: 'ENFORCE' },
         exceptionLevel: 'DEBUG',
+        interceptorConfigurations: [
+          {
+            interceptor: { lambda: { arn: LAMBDA_ARN } },
+            interceptionPoints: ['REQUEST'],
+          },
+        ],
+        wafConfiguration: { failureMode: 'FAIL_OPEN' },
       };
       const STORED_CLAIM = {
         inboundTokenClaimName: 'team',
@@ -511,6 +518,35 @@ describe('AgentCore tools routes', () => {
             advertisedScopeMapping: { read: 'orders/read' },
           },
         });
+      });
+
+      it('should keep every other setting when the policy engine is changed or taken away', async () => {
+        // Arrange
+        controlMock.on(GetPolicyEngineCommand).resolves({});
+        const { policyEngineConfiguration: stored, ...others } = OTHER_SETTINGS;
+        const policyEngine = { arn: `${ACCOUNT_ARN}:policy-engine/lc-new`, mode: 'LOG_ONLY' };
+        const loaded = { policyEngine: stored };
+
+        // Act
+        const changed = await callRoute(routes, gatewayPath, 'PATCH', { policyEngine, loaded });
+        const removed = await callRoute(routes, gatewayPath, 'PATCH', {
+          policyEngine: null,
+          loaded,
+        });
+
+        // Assert
+        expect([changed.status, removed.status]).toEqual([200, 200]);
+        const kept = {
+          ...others,
+          description: 'Tools',
+          roleArn: ROLE_ARN,
+          authorizerConfiguration: STORED_AUTHORIZER,
+        };
+        const updates = controlMock.commandCalls(UpdateGatewayCommand);
+        expect(updates.map(({ args }) => args[0].input)).toMatchObject([
+          { ...kept, policyEngineConfiguration: policyEngine },
+          { ...kept, policyEngineConfiguration: undefined },
+        ]);
       });
 
       it('should refuse a policy engine that is gone, but not a change next to a stored one', async () => {

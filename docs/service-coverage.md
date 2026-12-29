@@ -16,18 +16,20 @@ What Playground has built of each service's AWS console, and what is missing. Ch
 | [CloudWatch](service-coverage/cloudwatch.md)              | 71    | 3       | 0       | 2             | 12           |
 | [Lambda](service-coverage/lambda.md)                      | 57    | 1       | 0       | 1             | 8            |
 | [API Gateway](service-coverage/apigateway.md)             | 46    | 2       | 0       | 0             | 1            |
-| [EC2](service-coverage/ec2.md)                            | 182   | 7       | 3       | 9             | 35           |
-| [VPC](service-coverage/vpc.md)                            | 97    | 1       | 5       | 14            | 21           |
+| [EC2](service-coverage/ec2.md)                            | 188   | 5       | 0       | 11            | 35           |
+| [VPC](service-coverage/vpc.md)                            | 99    | 1       | 0       | 17            | 24           |
 | [ECS](service-coverage/ecs.md)                            | 44    | 1       | 0       | 3             | 5            |
 | [ECR](service-coverage/ecr.md)                            | 30    | 0       | 0       | 0             | 2            |
 | [Cognito](service-coverage/cognito.md)                    | 91    | 1       | 0       | 2             | 6            |
+| [Certificate Manager](service-coverage/acm.md)            | 19    | 0       | 0       | 0             | 7            |
 | [KMS](service-coverage/kms.md)                            | 32    | 0       | 0       | 0             | 7            |
 | [Secrets Manager](service-coverage/secretsmanager.md)     | 23    | 4       | 0       | 5             | 4            |
 | [Aurora and RDS](service-coverage/rds.md)                 | 72    | 3       | 0       | 14            | 4            |
 | [Lightsail](service-coverage/lightsail.md)                | 66    | 4       | 0       | 5             | 4            |
 | [Amplify](service-coverage/amplify.md)                    | 23    | 3       | 0       | 0             | 2            |
 | [Amazon Bedrock](service-coverage/bedrock.md)             | 72    | 3       | 0       | 18            | 17           |
-| [Amazon Bedrock AgentCore](service-coverage/agentcore.md) | 65    | 0       | 0       | 14            | 9            |
+| [Amazon Bedrock AgentCore](service-coverage/agentcore.md) | 67    | 0       | 0       | 18            | 32           |
+| [Parameter Store](service-coverage/ssm.md)                | 28    | 0       | 0       | 2             | 4            |
 | [Step Functions](service-coverage/stepfunctions.md)       | 35    | 0       | 0       | 0             | 12           |
 
 <!-- coverage:end -->

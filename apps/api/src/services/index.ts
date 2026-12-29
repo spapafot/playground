@@ -1,3 +1,4 @@
+import { acmModule } from './acm/index.js';
 import { amplifyModule } from './amplify/index.js';
 import { apigatewayModule } from './apigateway/index.js';
 import { bedrockModule } from './bedrock/index.js';
@@ -19,6 +20,7 @@ import { secretsManagerModule } from './secretsmanager/index.js';
 import type { ServiceModule } from './service-module.js';
 import { snsModule } from './sns/index.js';
 import { sqsModule } from './sqs/index.js';
+import { ssmModule } from './ssm/index.js';
 import { stepFunctionsModule } from './stepfunctions/index.js';
 import { vpcModule } from './vpc/index.js';
 
@@ -44,5 +46,7 @@ export const serviceModules: ServiceModule[] = [
   lightsailModule,
   vpcModule,
   amplifyModule,
+  acmModule,
+  ssmModule,
   stepFunctionsModule,
 ];

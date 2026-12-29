@@ -11,6 +11,7 @@ import {
 } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
 import {
+  CERTIFICATE_ARN,
   createClassicLoadBalancer,
   createDefaultRule,
   createInstanceOption,
@@ -265,6 +266,67 @@ describe('LoadBalancerDetailPage', () => {
       // Assert
       expect(await screen.findByText(/^Successfully deleted listener .*8080/)).toBeInTheDocument();
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('should give an HTTPS listener another certificate', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const certificateUrl = loadBalancingUrls.classic('old', '/listeners/443/certificate');
+      const otherArn = `${CERTIFICATE_ARN}-other`;
+      const fetchMock = mockApi({
+        ...networkLookups,
+        [loadBalancingUrls.classic('old')]: {
+          body: {
+            loadBalancer: createClassicLoadBalancer({
+              listeners: [80, 443].map((port) => ({
+                protocol: port === 443 ? 'HTTPS' : 'HTTP',
+                port,
+                instanceProtocol: 'HTTP',
+                instancePort: 80,
+                certificateArn: port === 443 ? CERTIFICATE_ARN : null,
+              })),
+            }),
+          },
+        },
+        '/api/apigateway/domain-names/certificates': {
+          body: {
+            certificates: [
+              { arn: CERTIFICATE_ARN, domainName: 'one.example.com', status: 'ISSUED' },
+              { arn: otherArn, domainName: 'two.example.com', status: 'ISSUED' },
+            ],
+          },
+        },
+        [`PUT ${certificateUrl}`]: { status: 204 },
+      });
+      renderApp(ec2Paths.loadBalancer('old', { classic: true }));
+      await user.click(await screen.findByRole('radio', { name: 'Select HTTP:80' }));
+      expect(screen.getByRole('button', { name: 'Change certificate' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+      await user.click(screen.getByRole('radio', { name: 'Select HTTPS:443' }));
+      await user.click(screen.getByRole('button', { name: 'Change certificate' }));
+      const dialog = within(screen.getByRole('dialog', { name: 'Change certificate' }));
+      const choose = async (name: string) => {
+        await user.click(dialog.getByRole('button', { name: /Certificate \(from ACM\)/ }));
+        await user.click(await screen.findByRole('option', { name: new RegExp(name) }));
+        await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+      };
+
+      // Act
+      await choose('one.example.com');
+      expect(
+        dialog.getByText('The listener has this certificate already. Choose another one.'),
+      ).toBeInTheDocument();
+      await choose('two.example.com');
+
+      // Assert
+      expect(
+        await screen.findByText('Successfully changed the certificate of listener HTTPS:443.'),
+      ).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PUT', certificateUrl)).toEqual([
+        { certificateArn: otherArn },
+      ]);
     });
 
     it('should deregister the selected target instances', async () => {

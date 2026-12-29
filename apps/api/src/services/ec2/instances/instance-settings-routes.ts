@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { Ec2Context } from '../ec2-context.js';
+import { coreCountSchema, threadsPerCoreSchema } from '../launch-templates/launch-settings.js';
 import {
   BANDWIDTH_WEIGHTINGS,
   CAPACITY_RESERVATION_PREFERENCES,
@@ -55,6 +56,10 @@ const capacityReservationSchema = z.union([
     })
     .strict(),
 ]);
+const cpuOptionsSchema = z.object({
+  coreCount: coreCountSchema,
+  threadsPerCore: threadsPerCoreSchema,
+});
 const hostnameOptionsSchema = z.object({
   hostnameType: z.enum(HOSTNAME_TYPES).optional(),
   resourceNameDnsARecord: z.boolean().optional(),
@@ -124,6 +129,18 @@ export function createInstanceSettingsRoutes(clients: Pick<Ec2Context, 'ec2'>) {
       validate('json', capacityReservationSchema),
       async (context) => {
         await service.setCapacityReservation(
+          context.req.valid('param').instanceId,
+          context.req.valid('json'),
+        );
+        return context.body(null, 204);
+      },
+    )
+    .put(
+      '/:instanceId/cpu-options',
+      validate('param', instanceParam),
+      validate('json', cpuOptionsSchema),
+      async (context) => {
+        await service.setCpuOptions(
           context.req.valid('param').instanceId,
           context.req.valid('json'),
         );

@@ -22,7 +22,7 @@ const DETAILS_PAGE = `${PAGE}/evaluators/${EVALUATOR_ID}`;
 const loaded = { updatedAt: UPDATED_AT };
 
 const save = () => screen.getByRole('button', { name: 'Save changes' });
-const instructions = () => screen.getByRole('textbox', { name: 'Instructions' });
+const instructions = () => screen.getByRole('textbox', { name: 'Instruction' });
 
 function mockEvaluator(evaluator: Evaluator) {
   return mockApi({
@@ -116,23 +116,28 @@ describe('Create custom evaluator', () => {
       [EVALUATIONS_API.evaluator]: { body: { evaluator: createEvaluator() } },
     });
     const submit = await openForm();
+    const name = screen.getByRole('textbox', { name: 'Evaluator name' });
+    expect(name).toHaveDisplayValue(/^evaluator_quick_start_/);
     await user.click(submit);
-    expect(screen.getByText('Enter the instructions.')).toBeVisible();
+    expect(screen.getByText('Enter the instruction.')).toBeVisible();
     expect(screen.getAllByText('Enter a label.')).toHaveLength(2);
+    expect(screen.getByText('you can add 8 more scale definitions')).toBeVisible();
 
     // Act
-    await user.type(screen.getByRole('textbox', { name: 'Name' }), EVALUATOR_NAME);
+    fireEvent.change(name, { target: { value: EVALUATOR_NAME } });
     fireEvent.change(instructions(), { target: { value: 'Judge it' } });
     expect(screen.getByText('Use at least one of the placeholders of this level.')).toBeVisible();
     fireEvent.change(instructions(), { target: { value: 'Judge {assistant_turn}' } });
     fireEvent.change(screen.getByRole('combobox', { name: 'Model' }), {
       target: { value: 'lc.model' },
     });
-    await user.type(screen.getByRole('textbox', { name: 'Temperature - optional' }), '0.5');
-    const [removeFirst] = screen.getAllByRole('button', { name: /^Remove level/ });
-    await user.click(removeFirst as HTMLElement);
-    await user.type(screen.getByRole('textbox', { name: 'Rating levels Value' }), '1');
-    await user.type(screen.getByRole('textbox', { name: 'Rating levels Label' }), 'Good');
+    await user.click(screen.getByRole('checkbox', { name: 'Set temperature' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Temperature' }), {
+      target: { value: '0.5' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Remove scale definition 1' }));
+    await user.type(screen.getByRole('textbox', { name: 'Scale definitions Value' }), '1');
+    await user.type(screen.getByRole('textbox', { name: 'Scale definitions Label' }), 'Good');
     await user.click(submit);
 
     // Assert
@@ -168,11 +173,17 @@ describe('Create custom evaluator', () => {
     const submit = await openForm();
 
     // Act
-    await user.type(screen.getByRole('textbox', { name: 'Name' }), EVALUATOR_NAME);
-    await user.click(screen.getByRole('radio', { name: /Code-based/ }));
-    fireEvent.change(screen.getByRole('combobox', { name: 'Lambda function' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Evaluator name' }), {
+      target: { value: EVALUATOR_NAME },
+    });
+    await user.click(screen.getByRole('radio', { name: 'Custom code' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Lambda ARN' }), {
       target: { value: FUNCTION_ARN },
     });
+    await user.click(screen.getByRole('checkbox', { name: /^Enable Lambda runtime timeout/ }));
+    expect(screen.getByRole('textbox', { name: 'Lambda runtime timeout in seconds' })).toHaveValue(
+      '60',
+    );
     await user.click(submit);
 
     // Assert
@@ -181,7 +192,7 @@ describe('Create custom evaluator', () => {
       {
         name: EVALUATOR_NAME,
         level: 'TRACE',
-        lambda: { functionArn: FUNCTION_ARN, timeoutSeconds: null },
+        lambda: { functionArn: FUNCTION_ARN, timeoutSeconds: 60 },
       },
     ]);
   });
@@ -193,7 +204,7 @@ describe('Edit evaluator', () => {
     await screen.findByRole('heading', { level: 1, name: `Edit ${EVALUATOR_NAME}` });
   }
 
-  const description = () => screen.getByRole('textbox', { name: 'Description - optional' });
+  const description = () => screen.getByRole('textbox', { name: 'Description' });
 
   it('should send only the settings that the user changed', async () => {
     // Arrange
@@ -205,13 +216,27 @@ describe('Edit evaluator', () => {
     expect(screen.getByText(/stop sequences\. They stay as they are/)).toBeVisible();
 
     // Act
-    await user.clear(screen.getByRole('textbox', { name: 'Maximum tokens - optional' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Set max. output tokens' }));
+    expect(screen.queryByRole('textbox', { name: 'Max. output tokens' })).toBeNull();
     await user.click(save());
 
     // Assert
     await screen.findByText(`Evaluator ${EVALUATOR_NAME} updated.`);
     expect(getRequestBodies(fetchMock, 'PATCH', EVALUATIONS_API.evaluator)).toEqual([
       { judge: { maxTokens: null }, loaded },
+    ]);
+  });
+
+  it('should take every inference parameter away with "Reset"', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockEvaluator(createEvaluator());
+    await openForm();
+    await user.click(screen.getByRole('button', { name: 'Reset' }));
+    expect(screen.getByRole('checkbox', { name: 'Set temperature' })).not.toBeChecked();
+    await user.click(save());
+    await screen.findByText(`Evaluator ${EVALUATOR_NAME} updated.`);
+    expect(getRequestBodies(fetchMock, 'PATCH', EVALUATIONS_API.evaluator)).toEqual([
+      { judge: { maxTokens: null, temperature: null }, loaded },
     ]);
   });
 
@@ -340,9 +365,9 @@ describe('Edit evaluator', () => {
 
     // Act
     await user.click(save());
-    expect(await screen.findByText('Evaluator type: Code-based')).toBeVisible();
-    expect(screen.getByText(`Lambda function: ${FUNCTION_ARN}`)).toBeVisible();
-    expect(screen.getByText('Instructions: none')).toBeVisible();
+    expect(await screen.findByText('Custom evaluator definition: Custom code')).toBeVisible();
+    expect(screen.getByText(`Lambda ARN: ${FUNCTION_ARN}`)).toBeVisible();
+    expect(screen.getByText('Instruction: none')).toBeVisible();
     expect(instructions()).toHaveValue('Mine {context}');
     await user.click(save());
 
@@ -383,7 +408,7 @@ describe('Evaluator details', () => {
       [EVALUATIONS_API.evaluator]: { body: { evaluator: createEvaluator({ isLocked: true }) } },
     });
     renderApp(DETAILS_PAGE);
-    const scale = within(await screen.findByRole('table', { name: 'Rating scale' }));
+    const scale = within(await screen.findByRole('table', { name: 'Scale definitions' }));
     expect(scale.getByRole('row', { name: '1 Good Polite' })).toBeVisible();
     expect(screen.getByText('Judge {assistant_turn}')).toBeVisible();
     expect(screen.getByRole('button', { name: /^Edit/ })).toHaveAttribute('aria-disabled', 'true');

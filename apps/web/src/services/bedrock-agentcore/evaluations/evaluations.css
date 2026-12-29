@@ -1,0 +1,60 @@
+.evaluation-sampling {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.evaluation-sampling__slider {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+/* A short number with its unit behind it */
+.evaluation-number {
+  flex: 0 0 auto;
+  inline-size: 100px;
+}
+
+.evaluation-unit {
+  line-height: 32px;
+  color: var(--playground-color-text-secondary);
+}
+
+.evaluation-timeout {
+  display: flex;
+  gap: 4px;
+}
+
+/* A log group with the button that takes it away */
+.evaluation-log-group {
+  display: flex;
+  gap: 12px;
+}
+
+.evaluation-log-group__input {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+/* The prompt of the judge with the settings of its model beside it */
+.evaluator-judge {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 20px;
+}
+
+.evaluator-judge__configurations {
+  padding-inline-start: 20px;
+  border-inline-start: 1px solid var(--playground-color-border);
+}
+
+@media (max-width: 1100px) {
+  .evaluator-judge {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .evaluator-judge__configurations {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
+}

@@ -143,13 +143,15 @@ const additionalInterfaceSchema = interfaceSchema.extend({
 
 const MAX_CORES = 1024;
 const MAX_THREADS_PER_CORE = 2;
+export const coreCountSchema = z.number().int().min(1).max(MAX_CORES);
+export const threadsPerCoreSchema = z.number().int().min(1).max(MAX_THREADS_PER_CORE);
 /** "0.05": dollars per instance hour. */
 const PRICE_PATTERN = /^\d+(\.\d{1,6})?$/;
 
 const cpuOptionsSchema = z
   .object({
-    coreCount: z.number().int().min(1).max(MAX_CORES).optional(),
-    threadsPerCore: z.number().int().min(1).max(MAX_THREADS_PER_CORE).optional(),
+    coreCount: coreCountSchema.optional(),
+    threadsPerCore: threadsPerCoreSchema.optional(),
     nestedVirtualization: switchSchema.optional(),
     amdSevSnp: switchSchema.optional(),
   })

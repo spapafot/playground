@@ -26,6 +26,7 @@ import {
   validateBundleChanges,
 } from './bundle-form';
 import { BundleFormFields } from './BundleFormFields';
+import { CreateVersionModal } from './CreateVersionModal';
 
 /** A save makes a new version of the bundle on top of the one that the form was opened with. */
 function EditBundleForm({ bundle }: { bundle: ConfigurationBundle }) {
@@ -45,62 +46,87 @@ function EditBundleForm({ bundle }: { bundle: ConfigurationBundle }) {
   });
   const reportFailure = useReportUpdateFailure(`configuration bundle ${bundle.name}`);
   const [hasSubmitted, setHasSubmitted] = useState(false);
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [hasSubmittedDialog, setHasSubmittedDialog] = useState(false);
   const errors = validateBundleChanges(opened, values);
   const detailsPath = toolsPaths.bundle(bundle.id);
 
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
-    if (hasBundleErrors(errors)) return;
-    const changes = bundleChanges(opened, values);
-    if (!changes) {
+    if (hasBundleErrors({ ...errors, commitMessage: null })) return;
+    if (!bundleChanges(opened, values)) {
       navigate(detailsPath);
       return;
     }
+    setHasSubmittedDialog(false);
+    setIsDialogOpen(true);
+  }
+
+  function createVersion(): void {
+    setHasSubmittedDialog(true);
+    const changes = bundleChanges(opened, values);
+    if (!changes || errors.commitMessage) return;
     updateBundle.mutate(changes, {
       onSuccess: ({ name }) => {
         notify({ type: 'success', content: `Configuration bundle ${name} updated.` });
         navigate(detailsPath);
       },
-      onError: (error) => reportFailure(error, reloadAfter(error)),
+      // The form shows what was changed elsewhere, so it must not stay behind the dialog
+      onError: (error) => {
+        setIsDialogOpen(false);
+        reportFailure(error, reloadAfter(error));
+      },
     });
   }
 
   return (
-    <form onSubmit={submit} noValidate>
-      <Form
-        header={
-          <Header variant="h1" description="A save makes a new version of the bundle.">
-            Edit configuration bundle
-          </Header>
-        }
-        actions={
-          <FormActions
-            submitLabel="Save changes"
-            isSubmitting={updateBundle.isPending}
-            onCancel={() => navigate(detailsPath)}
-          />
-        }
-      >
-        <SpaceBetween size="l">
-          <BundleFormFields
-            values={values}
-            onChange={change}
-            errors={hasSubmitted ? errors : null}
-            commitMessageLabel="Commit message"
-            commitMessageDescription="Describes what this version changes."
-            needsComponent={opened.components.length > 0}
-          />
-          {hasChanged && (
-            <ChangedFieldsAlert setting="The configuration bundle" replaced={replaced} />
-          )}
-        </SpaceBetween>
-      </Form>
-    </form>
+    <>
+      <form onSubmit={submit} noValidate>
+        <Form
+          header={
+            <Header variant="h1" description="A save makes a new version of the bundle.">
+              Edit configuration bundle
+            </Header>
+          }
+          actions={
+            <FormActions
+              submitLabel="Create as new version"
+              isSubmitting={updateBundle.isPending}
+              onCancel={() => navigate(detailsPath)}
+            />
+          }
+        >
+          <SpaceBetween size="l">
+            <BundleFormFields
+              values={values}
+              onChange={change}
+              errors={hasSubmitted ? errors : null}
+              storedComponents={bundleFormValues(opened).components}
+              hasCommitMessage={false}
+            />
+            {hasChanged && (
+              <ChangedFieldsAlert setting="The configuration bundle" replaced={replaced} />
+            )}
+          </SpaceBetween>
+        </Form>
+      </form>
+      {isDialogOpen && (
+        <CreateVersionModal
+          branchName={opened.lineage.branchName}
+          commitMessage={values.commitMessage}
+          errorText={hasSubmittedDialog ? errors.commitMessage : null}
+          isSaving={updateBundle.isPending}
+          onChange={(commitMessage) => change({ commitMessage })}
+          onSave={createVersion}
+          onDismiss={() => setIsDialogOpen(false)}
+        />
+      )}
+    </>
   );
 }
 
-/** Built without a capture. */
+/** Built without a capture, after the console's page that makes a version in a new branch. */
 export function EditConfigurationBundlePage() {
   const { bundleId = '' } = useParams();
   const query = useConfigurationBundle(bundleId);

@@ -412,16 +412,17 @@ Fields in captured order:
 
 ### Flow logs tab
 
-On the VPC details and Subnet details pages, and on the page of a network interface (`ec2-network-security.md`). It lists the flow logs made for exactly that resource: a VPC's tab does not repeat the ones of its subnets.
+On the VPC details and Subnet details pages, on the page of a network interface (`ec2-network-security.md`) and on the one of a transit gateway (`vpc-transit-gateways.md`). It lists the flow logs made for exactly that resource: a VPC's tab does not repeat the ones of its subnets.
 
 - **Header:** "Flow logs (n)", search "Find flow logs", Refresh, "Actions" > "Manage tags", "Delete flow log", and the button "Create flow log". One row at a time.
 - **Columns:** Name | Flow log ID | Filter (Accept, Reject, All) | Destination type (CloudWatch Logs, S3) | Destination name (link to the log group or the bucket) | Log file format (Text, Parquet, "-" for CloudWatch Logs) | IAM role (link) | Maximum aggregation interval | Status | Creation time.
+- A transit gateway has no "Filter" column, because its flow logs have no traffic type.
 - **Empty:** "No flow logs", "No flow log records the traffic of this resource.", "Create flow log".
 - **Delete flow log:** the shared delete dialog, with "The records it has already written are kept."
 
 ### Create flow log
 
-From "Create flow log" in the Actions menu of a VPC or of one or more subnets or network interfaces, or from the tab. After a create or "Cancel" the page returns to the tab, or to the list for several resources. The breadcrumbs name that list and a single resource.
+From "Create flow log" in the Actions menu of a VPC, of a transit gateway or of one or more subnets or network interfaces, or from the tab. After a create or "Cancel" the page returns to the tab, or to the list for several resources. The breadcrumbs name that list and a single resource.
 
 - **Selected resources (n):** Name | Resource ID | State. An ID that is not in the list shows the not-found state.
 - **Flow log settings:**
@@ -430,7 +431,8 @@ From "Create flow log" in the Actions menu of a VPC or of one or more subnets or
   - "Maximum aggregation interval": "10 minutes" (default), "1 minute".
   - "Destination": "Send to CloudWatch Logs" (default), "Send to an Amazon S3 bucket". The console's Amazon Data Firehose destinations are left out: the emulator writes no records to them.
   - CloudWatch Logs: "Destination log group" (choose one or enter a new name) and the shared service role field for `vpc-flow-logs.amazonaws.com`, which can create the role.
-  - S3: "S3 bucket ARN" with an optional folder, "Hive-compatible S3 prefix", "Partition logs by hour". The console's "Log file format" (Text, Parquet) is left out: the log files are text. The emulator writes Parquet files only since release 1.0.1407. The API refuses a file format.
+  - S3: "S3 bucket ARN" with an optional folder, "Log file format" ("Text", the default, or "Parquet"), "Hive-compatible S3 prefix", "Partition logs by hour".
+- **For a transit gateway** the form has no "Filter" and shows the "Maximum aggregation interval" as the text "1 minute". The log fields and the default format are the ones of a transit gateway (`vpc-transit-gateways.md` "Flow logs").
 - **Log record format:** "AWS default format" (default) or "Custom format" with "Log fields" (the records keep the order of the choice), and "Format preview".
 - **Tags - optional.** Button "Create flow log".
 - Several subnets or network interfaces get one flow log each. When one of them fails, none is kept, and a role made for them is deleted again. The name of a role that exists is refused before anything is made, so a failure never deletes an older role.

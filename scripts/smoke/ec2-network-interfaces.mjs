@@ -160,7 +160,32 @@ async function walk({ page, log, openPage, screenshot, expectText, confirmDeleti
   await prefixes.getByRole('spinbutton', { name: 'Number of IPv6 prefixes' }).fill('2');
   await screenshot('manage-prefixes');
   await prefixes.getByRole('button', { name: 'Save' }).click();
-  await expectText('Successfully assigned IPv6 prefixes');
+  await expectText('Successfully updated the IPv6 prefixes');
+
+  log('Unassign an IPv6 prefix');
+  const assigned = await openAction('Manage prefixes');
+  await assigned
+    .getByRole('button', { name: /^Unassign / })
+    .first()
+    .click();
+  await assigned.getByText('(will be unassigned)').waitFor();
+  await screenshot('unassign-prefix');
+  await assigned.getByRole('button', { name: 'Save' }).click();
+  await assigned.waitFor({ state: 'hidden' });
+
+  log('Assign an IPv6 address and unassign it');
+  const assign = await openAction('Manage IP addresses');
+  await assign.getByRole('button', { name: 'Assign new IPv6 address' }).click();
+  await assign.getByRole('textbox', { name: 'New IPv6 address 1' }).fill(`${ipv6Address}1`);
+  await assign.getByRole('button', { name: 'Save' }).click();
+  await expectText(`${ipv6Address}1`);
+  const unassign = await openAction('Manage IP addresses');
+  await unassign.getByRole('button', { name: `Unassign ${ipv6Address}1` }).click();
+  await screenshot('unassign-ipv6-address');
+  await unassign.getByRole('button', { name: 'Save' }).click();
+  await unassign.waitFor({ state: 'hidden' });
+  await page.getByText(`${ipv6Address}1`).waitFor({ state: 'hidden' });
+
   const timeouts = await openAction('Modify idle connection tracking timeout');
   await timeouts.getByRole('spinbutton', { name: 'TCP established timeout' }).fill('600');
   await screenshot('idle-timeouts');

@@ -23,6 +23,8 @@ import {
   CreateLoadBalancerListenersCommand,
   DescribeLoadBalancersCommand as DescribeClassicLoadBalancersCommand,
   ElasticLoadBalancingClient,
+  ElasticLoadBalancingServiceException,
+  SetLoadBalancerListenerSSLCertificateCommand,
 } from '@aws-sdk/client-elastic-load-balancing';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -658,6 +660,65 @@ describe('listeners', () => {
         SSLCertificateId: CERTIFICATE_ARN,
       },
     ]);
+  });
+
+  describe('PUT /classic/:name/listeners/:port/certificate', () => {
+    const path = '/classic/old/listeners/443/certificate';
+
+    it('should give the listener another certificate', async () => {
+      // Arrange
+      classicMock.on(SetLoadBalancerListenerSSLCertificateCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, path, 'PUT', { certificateArn: CERTIFICATE_ARN });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(
+        classicMock.commandCalls(SetLoadBalancerListenerSSLCertificateCommand)[0]?.args[0].input,
+      ).toEqual({
+        LoadBalancerName: 'old',
+        LoadBalancerPort: 443,
+        SSLCertificateId: CERTIFICATE_ARN,
+      });
+    });
+
+    it('should delete an imported certificate again when the listener refuses it', async () => {
+      // Arrange
+      acmMock.on(ImportCertificateCommand).resolves({ CertificateArn: CERTIFICATE_ARN });
+      acmMock.on(DeleteCertificateCommand).resolves({});
+      classicMock.on(SetLoadBalancerListenerSSLCertificateCommand).rejects(
+        new ElasticLoadBalancingServiceException({
+          name: 'ListenerNotFound',
+          message: 'The specified listener does not exist.',
+          $fault: 'client',
+          $metadata: { httpStatusCode: 400 },
+        }),
+      );
+
+      // Act
+      const response = await callRoutes(routes, path, 'PUT', {
+        importedCertificate,
+      });
+
+      // Assert
+      expect(response).toMatchObject({
+        status: 404,
+        body: { error: { code: 'ListenerNotFound' } },
+      });
+      expect(acmMock.commandCalls(DeleteCertificateCommand)[0]?.args[0].input).toEqual({
+        CertificateArn: CERTIFICATE_ARN,
+      });
+    });
+
+    it('should refuse a change without a certificate', async () => {
+      // Act
+      const response = await callRoutes(routes, path, 'PUT', {});
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(classicMock.calls()).toHaveLength(0);
+    });
   });
 });
 

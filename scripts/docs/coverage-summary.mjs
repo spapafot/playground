@@ -36,6 +36,7 @@ const SERVICES = [
   'ecs',
   'ecr',
   'cognito',
+  'acm',
   'kms',
   'secretsmanager',
   'rds',
@@ -43,6 +44,7 @@ const SERVICES = [
   'amplify',
   'bedrock',
   'agentcore',
+  'ssm',
   'stepfunctions',
 ];
 

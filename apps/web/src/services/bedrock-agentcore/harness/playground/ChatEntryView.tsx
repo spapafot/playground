@@ -1,6 +1,8 @@
-import Box from '@cloudscape-design/components/box';
+import CopyToClipboard from '@cloudscape-design/components/copy-to-clipboard';
+import Icon, { type IconProps } from '@cloudscape-design/components/icon';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
+import type { ReactNode } from 'react';
 
 import '../harness-chat.css';
 import { JsonBlock } from '../../../../components/JsonBlock';
@@ -37,27 +39,69 @@ function AnswerPart({ part }: { part: HarnessAnswerPart }) {
   );
 }
 
-/** Built without a capture. A message to the harness, or its answer. */
+/** "09:30:15 GMT+1" */
+const timeFormatter = new Intl.DateTimeFormat('en-US', {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+  timeZoneName: 'short',
+});
+
+function EntryRow({
+  from,
+  author,
+  iconName,
+  at,
+  children,
+}: {
+  from: ChatEntry['from'];
+  author: string;
+  iconName: IconProps.Name;
+  at: Date;
+  children: ReactNode;
+}) {
+  return (
+    <div className="agentcore-chat-entry">
+      <div className={`agentcore-chat-avatar agentcore-chat-avatar--${from}`}>
+        <Icon name={iconName} ariaLabel={author} />
+      </div>
+      <div className={`agentcore-chat-entry__content agentcore-chat-entry__content--${from}`}>
+        {children}
+      </div>
+      <time className="agentcore-chat-entry__time" dateTime={at.toISOString()}>
+        {timeFormatter.format(at)}
+      </time>
+    </div>
+  );
+}
+
+/** A message to the harness, or its answer. */
 export function ChatEntryView({ entry, harnessName }: { entry: ChatEntry; harnessName: string }) {
-  if (entry.from === 'user') {
+  const { from, at } = entry;
+  if (from === 'user') {
     return (
-      <SpaceBetween size="xxs">
-        <Box variant="awsui-key-label">{entry.title}</Box>
+      <EntryRow from={from} author={entry.title} iconName="user-profile" at={at}>
         <div className="agentcore-chat-text">{entry.text}</div>
-      </SpaceBetween>
+      </EntryRow>
     );
   }
-  const { parts, inputTokens, outputTokens } = entry.answer;
+  const { parts } = entry.answer;
   return (
-    <SpaceBetween size="xxs">
-      <Box variant="awsui-key-label">{harnessName}</Box>
-      {parts.map((part, index) => (
-        <AnswerPart key={index} part={part} />
-      ))}
-      <Box variant="small" color="text-body-secondary">
-        {inputTokens ?? 0} input tokens, {outputTokens ?? 0} output tokens
-      </Box>
-    </SpaceBetween>
+    <EntryRow from={from} author={harnessName} iconName="gen-ai" at={at}>
+      <SpaceBetween size="xs">
+        {parts.map((part, index) => (
+          <AnswerPart key={index} part={part} />
+        ))}
+        <CopyToClipboard
+          variant="icon"
+          textToCopy={parts.map(partText).join('\n')}
+          copyButtonAriaLabel="Copy answer"
+          copySuccessText="Answer copied"
+          copyErrorText="Failed to copy the answer"
+        />
+      </SpaceBetween>
+    </EntryRow>
   );
 }
 

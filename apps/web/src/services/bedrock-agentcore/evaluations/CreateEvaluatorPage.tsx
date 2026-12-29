@@ -5,10 +5,12 @@ import { useNavigate } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { suggestName } from '../components/suggested-names';
 import { evaluationPaths } from './evaluations-paths';
 import { useCreateEvaluator } from './evaluations-queries';
 import {
   EMPTY_EVALUATOR_FORM,
+  EVALUATOR_NAME_PREFIX,
   type EvaluatorFormValues,
   hasEvaluatorErrors,
   toCreateEvaluatorInput,
@@ -17,13 +19,15 @@ import {
 import { EvaluatorFormFields } from './EvaluatorFormFields';
 import { EVALUATOR_LIMITATION } from './limitations';
 
-/** Built without a capture. */
 export function CreateEvaluatorPage() {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const createEvaluator = useCreateEvaluator();
-  const [values, setValues] = useState<EvaluatorFormValues>(EMPTY_EVALUATOR_FORM);
+  const [values, setValues] = useState<EvaluatorFormValues>(() => ({
+    ...EMPTY_EVALUATOR_FORM,
+    name: suggestName(EVALUATOR_NAME_PREFIX),
+  }));
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = validateEvaluatorForm(values);
 

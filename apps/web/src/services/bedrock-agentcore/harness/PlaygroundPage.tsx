@@ -9,6 +9,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { isNotFound } from '../../../api/client';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { formatDateTime } from '../../../utils/format';
 import { HARNESS_SEARCH_PARAM, harnessPaths } from './harness-paths';
 import { useHarness, useHarnesses } from './harness-queries';
 import { HarnessNotFound } from './HarnessNotFound';
@@ -38,7 +39,11 @@ function Welcome() {
               ariaLabel="Harness"
               placeholder="Select a Harness"
               selectedOption={selected ? { value: selected.id, label: selected.name } : null}
-              options={(harnesses ?? []).map(({ id, name }) => ({ value: id, label: name }))}
+              options={(harnesses ?? []).map(({ id, name, updatedAt }) => ({
+                value: id,
+                label: name,
+                description: `Last updated: ${formatDateTime(updatedAt)}`,
+              }))}
               statusType={isPending ? 'loading' : error ? 'error' : 'finished'}
               loadingText="Loading harnesses"
               errorText="The harnesses could not be loaded."

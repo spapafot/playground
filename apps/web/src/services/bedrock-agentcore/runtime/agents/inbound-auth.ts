@@ -1,5 +1,6 @@
 import { DEFAULT_ACCOUNT_ID, DEFAULT_REGION } from '../../../../config';
 import type { FieldTexts } from '../../../../utils/edited-form';
+import type { KindEntry } from '../../components/KindEntries';
 import {
   type AuthorizerInput,
   type CustomClaim,
@@ -12,13 +13,15 @@ import {
 import { splitList } from '../../components/value-lists';
 
 /** The settings of a token that are one list of texts. */
-export const TOKEN_LISTS = [
-  'allowedAudiences',
-  'allowedClients',
-  'allowedScopes',
-  'allowedGateways',
-] as const;
-export type TokenList = (typeof TOKEN_LISTS)[number];
+export const TEXT_LISTS = ['allowedAudiences', 'allowedClients', 'allowedScopes'] as const;
+export type TextList = (typeof TEXT_LISTS)[number];
+const TOKEN_LISTS = [...TEXT_LISTS, 'allowedGateways'] as const;
+type TokenList = (typeof TOKEN_LISTS)[number];
+
+export type GatewayKind = 'ARN' | 'WORKLOAD_IDENTITY';
+export type GatewayEntry = KindEntry<GatewayKind>;
+export const NEW_GATEWAY: GatewayEntry = { kind: 'ARN', text: '' };
+export const MAX_ALLOWED_GATEWAYS = 10;
 
 export interface ClaimDraft {
   name: string;
@@ -31,11 +34,12 @@ export interface ClaimDraft {
 }
 
 /** One entry for each input. Null while the setting is switched off. */
-export interface InboundAuthValues extends Record<TokenList, string[] | null> {
+export interface InboundAuthValues extends Record<TextList, string[] | null> {
   type: AuthorizerInput['type'];
   /** "Quick create configurations with Cognito": the save makes the provider and the client. */
   isQuickCreate: boolean;
   discoveryUrl: string;
+  allowedGateways: GatewayEntry[] | null;
   customClaims: ClaimDraft[] | null;
   /** The form has no field for it, so it stays as it is stored. */
   advertisedScopeMapping: Record<string, string>;
@@ -63,11 +67,10 @@ export const NO_INBOUND_AUTH_ERRORS: InboundAuthErrors = {
   claimValues: [],
 };
 
-const LIST_NOUNS: Record<TokenList, string> = {
+const LIST_NOUNS: Record<TextList, string> = {
   allowedAudiences: 'an audience',
   allowedClients: 'a client',
   allowedScopes: 'a scope',
-  allowedGateways: 'a gateway',
 };
 
 const CLAIM_NAME_PATTERN = /^[A-Za-z0-9_.\-:/]+$/;
@@ -98,8 +101,12 @@ function toClaimDraft(stored: CustomClaim): ClaimDraft {
   return { name, valueType, operator, valueText: values.join(', '), stored };
 }
 
-function entriesOrOff(entries: readonly string[] = []): string[] | null {
+function entriesOrOff<Entry>(entries: readonly Entry[] = []): Entry[] | null {
   return entries.length > 0 ? [...entries] : null;
+}
+
+function toGatewayEntry(text: string): GatewayEntry {
+  return { kind: text.startsWith('arn:') ? 'ARN' : 'WORKLOAD_IDENTITY', text };
 }
 
 /** An agent without tokens starts with one client to enter, as the console does. */
@@ -111,7 +118,7 @@ export function inboundAuthValues(jwt: JwtAuthorizer | null): InboundAuthValues 
     allowedAudiences: entriesOrOff(jwt?.allowedAudiences),
     allowedClients: jwt ? entriesOrOff(jwt.allowedClients) : [''],
     allowedScopes: entriesOrOff(jwt?.allowedScopes),
-    allowedGateways: entriesOrOff(jwt?.allowedGateways),
+    allowedGateways: entriesOrOff(jwt?.allowedGateways.map(toGatewayEntry)),
     customClaims: jwt && jwt.customClaims.length > 0 ? jwt.customClaims.map(toClaimDraft) : null,
     advertisedScopeMapping: jwt?.advertisedScopeMapping ?? {},
   };
@@ -119,6 +126,10 @@ export function inboundAuthValues(jwt: JwtAuthorizer | null): InboundAuthValues 
 
 function toEntries(entries: readonly string[] | null): string[] {
   return (entries ?? []).map((entry) => entry.trim()).filter(Boolean);
+}
+
+function toGateways(entries: readonly GatewayEntry[] | null): string[] {
+  return toEntries((entries ?? []).map(({ text }) => text));
 }
 
 function toClaimValues({ operator, valueText, stored }: ClaimDraft): string[] {
@@ -134,7 +145,7 @@ function toJwtAuthorizer(values: InboundAuthValues): JwtAuthorizer {
     allowedAudiences: toEntries(values.allowedAudiences),
     allowedClients: toEntries(values.allowedClients),
     allowedScopes: toEntries(values.allowedScopes),
-    allowedGateways: toEntries(values.allowedGateways),
+    allowedGateways: toGateways(values.allowedGateways),
     customClaims: (values.customClaims ?? []).map((claim) => ({
       name: claim.name.trim(),
       valueType: claim.valueType,
@@ -157,15 +168,20 @@ export function countTokenLimits(values: InboundAuthValues): number {
     .length;
 }
 
-function listError(list: TokenList, entries: string[] | null): string | null {
+function listError(list: TextList, entries: string[] | null): string | null {
+  return entries !== null && toEntries(entries).length === 0 ? `Enter ${LIST_NOUNS[list]}.` : null;
+}
+
+function gatewaysError(entries: GatewayEntry[] | null): string | null {
   if (entries === null) return null;
-  const filled = toEntries(entries);
-  if (filled.length === 0) return `Enter ${LIST_NOUNS[list]}.`;
-  const isKnown = (entry: string) =>
-    GATEWAY_ARN_PATTERN.test(entry) || WORKLOAD_IDENTITY_PATTERN.test(entry);
-  return list === 'allowedGateways' && !filled.every(isKnown)
-    ? 'Enter the ARN of a gateway or the name of a workload identity.'
-    : null;
+  if (toGateways(entries).length === 0) return 'Enter a gateway.';
+  const isKnown = ({ kind, text }: GatewayEntry) => {
+    const pattern = kind === 'ARN' ? GATEWAY_ARN_PATTERN : WORKLOAD_IDENTITY_PATTERN;
+    return !text.trim() || pattern.test(text.trim());
+  };
+  return entries.every(isKnown)
+    ? null
+    : 'Enter the ARN of a gateway or the name of a workload identity.';
 }
 
 export function validateInboundAuth(values: InboundAuthValues): InboundAuthErrors {
@@ -173,9 +189,12 @@ export function validateInboundAuth(values: InboundAuthValues): InboundAuthError
   const claims = values.customClaims ?? [];
   return {
     discoveryUrl: isDiscoveryUrl(values.discoveryUrl) ? null : DISCOVERY_URL_ERROR,
-    lists: Object.fromEntries(
-      TOKEN_LISTS.map((list) => [list, listError(list, values[list])]),
-    ) as InboundAuthErrors['lists'],
+    lists: {
+      allowedAudiences: listError('allowedAudiences', values.allowedAudiences),
+      allowedClients: listError('allowedClients', values.allowedClients),
+      allowedScopes: listError('allowedScopes', values.allowedScopes),
+      allowedGateways: gatewaysError(values.allowedGateways),
+    },
     claimNames: claims.map(({ name }) =>
       CLAIM_NAME_PATTERN.test(name.trim()) ? null : 'Enter the name of a claim without spaces.',
     ),

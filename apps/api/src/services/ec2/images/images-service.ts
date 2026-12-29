@@ -5,8 +5,10 @@ import {
   DescribeImageAttributeCommand,
   DescribeImagesCommand,
   type DescribeImagesCommandInput,
+  DisableImageCommand,
   DisableImageDeprecationCommand,
   type EC2Client,
+  EnableImageCommand,
   EnableImageDeprecationCommand,
   type Image,
   type LaunchPermission,
@@ -16,13 +18,19 @@ import {
 } from '@aws-sdk/client-ec2';
 import { type Ec2Tag, nameFromTags, toTags } from '../ec2-mappers.js';
 
-/** "Owned by me" or "Public images". */
-export const IMAGE_SCOPES = ['self', 'public'] as const;
+/** "Owned by me", "Private images", "Public images" and "Disabled images". */
+export const IMAGE_SCOPES = ['self', 'private', 'public', 'disabled'] as const;
 export type ImageScope = (typeof IMAGE_SCOPES)[number];
 
 const SCOPE_FILTERS: Readonly<Record<ImageScope, DescribeImagesCommandInput>> = {
   self: { Owners: ['self'] },
+  private: { Filters: [{ Name: 'is-public', Values: ['false'] }] },
   public: { Filters: [{ Name: 'is-public', Values: ['true'] }] },
+  disabled: {
+    Owners: ['self'],
+    IncludeDisabled: true,
+    Filters: [{ Name: 'state', Values: ['disabled'] }],
+  },
 };
 
 export interface ImageBlockDevice {
@@ -268,6 +276,15 @@ export function createImagesService(getClient: () => EC2Client) {
   }
 
   /**
+   * A disabled AMI starts no instance and leaves the lists of its owner. EC2 also removes its
+   * launch permissions, and enabling the AMI does not bring them back.
+   */
+  async function setEnabled(imageId: string, enabled: boolean): Promise<void> {
+    if (enabled) await getClient().send(new EnableImageCommand({ ImageId: imageId }));
+    else await getClient().send(new DisableImageCommand({ ImageId: imageId }));
+  }
+
+  /**
    * Deregisters the AMI and, when asked, deletes its snapshots in the same call. Answers the
    * result for each snapshot, so a snapshot that stayed can be reported.
    */
@@ -323,6 +340,7 @@ export function createImagesService(getClient: () => EC2Client) {
     copyImage,
     deregisterImage,
     setDeprecationTime,
+    setEnabled,
     getLaunchPermissions,
     setLaunchPermissions,
   };

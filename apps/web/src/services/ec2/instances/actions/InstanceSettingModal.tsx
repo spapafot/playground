@@ -6,6 +6,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Spinner from '@cloudscape-design/components/spinner';
 import type { ReactNode } from 'react';
 
+import { freshData } from '../../../../api/fresh-data';
 import { FormModal } from '../../../../components/FormModal';
 import type { FailureMessage } from '../../../../shell/notifications';
 import { useInstance } from '../instances-queries';
@@ -64,7 +65,7 @@ interface InstanceDetailGateProps {
   header: string;
   instanceId: string;
   onDismiss: () => void;
-  /** Rendered once the instance's details are loaded, so forms can start from them. */
+  /** Rendered once the instance's details are read again, so forms start from the current ones. */
   children: (instance: InstanceDetail) => ReactNode;
 }
 
@@ -76,7 +77,8 @@ export function InstanceDetailGate({
   children,
 }: InstanceDetailGateProps) {
   const detail = useInstance(instanceId);
-  if (detail.data) return <>{children(detail.data)}</>;
+  const instance = freshData(detail);
+  if (instance) return <>{children(instance)}</>;
   return (
     <Modal visible header={header} closeAriaLabel="Close dialog" onDismiss={onDismiss}>
       {detail.error ? (

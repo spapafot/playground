@@ -33,7 +33,12 @@ interface ServiceRoleSelectProps extends Pick<
 > {
   roleArn: string | null;
   onChange: (roleArn: string | null) => void;
+  /** For a form whose console shows no label. Assistive technology still gets it. */
+  isLabelHidden?: boolean;
+  placeholder?: string;
 }
+
+const ROLE_LABEL = 'Service role';
 
 const OWN_ROLE_PATTERN = new RegExp(`^arn:[^:]+:iam::${DEFAULT_ACCOUNT_ID}:role/`);
 
@@ -44,6 +49,8 @@ export function ServiceRoleSelect({
   errorText,
   serviceId,
   servicePrincipal,
+  isLabelHidden = false,
+  placeholder = 'Choose a service role',
 }: ServiceRoleSelectProps) {
   const {
     data: roles,
@@ -73,8 +80,9 @@ export function ServiceRoleSelect({
   }
 
   return (
-    <FormField label="Service role" errorText={errorText}>
+    <FormField label={isLabelHidden ? undefined : ROLE_LABEL} errorText={errorText}>
       <Select
+        ariaLabel={isLabelHidden ? ROLE_LABEL : undefined}
         selectedOption={roleArn ? { value: roleArn, label: describeRole(roleArn) } : null}
         onChange={({ detail }) => onChange(detail.selectedOption.value ?? null)}
         options={sortedRoles.map((role) => ({
@@ -82,7 +90,7 @@ export function ServiceRoleSelect({
           label: role.name,
           description: role.servicePrincipals.join(', ') || undefined,
         }))}
-        placeholder="Choose a service role"
+        placeholder={placeholder}
         statusType={isPending ? 'loading' : error ? 'error' : 'finished'}
         loadingText="Loading roles"
         errorText="The roles could not be loaded."

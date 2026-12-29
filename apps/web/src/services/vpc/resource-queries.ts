@@ -19,7 +19,8 @@ interface ResourceQueriesOptions<Resource, CreateInput> {
 }
 
 interface ResourceQueries<Resource, CreateInput> {
-  useList: () => UseQueryResult<Resource[], ApiError>;
+  /** `enabled: false` waits, for a form that needs the list only for one choice. */
+  useList: (options?: { enabled?: boolean }) => UseQueryResult<Resource[], ApiError>;
   useOne: (id: string) => UseQueryResult<Resource, ApiError>;
   useCreate: () => UseMutationResult<Resource, ApiError, CreateInput>;
   useDelete: () => UseMutationResult<void, ApiError, string>;
@@ -34,10 +35,11 @@ export function createResourceQueries<Resource, CreateInput>({
   isChanging = () => false,
 }: ResourceQueriesOptions<Resource, CreateInput>): ResourceQueries<Resource, CreateInput> {
   return {
-    useList: () =>
+    useList: ({ enabled = true } = {}) =>
       useQuery<Resource[], ApiError>({
         queryKey: [...vpcQueryKeys.area(area), 'list'],
         queryFn: api.list,
+        enabled,
         refetchInterval: ({ state }) => (state.data?.some(isChanging) ? POLL_INTERVAL_MS : false),
       }),
     useOne: (id) =>

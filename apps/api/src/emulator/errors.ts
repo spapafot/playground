@@ -65,6 +65,8 @@ const STATUS_BY_ERROR_NAME = new Map<string, ApiError['status']>([
   ['ConflictException', 409],
   // Secrets Manager answers 400 for a duplicate secret name
   ['ResourceExistsException', 409],
+  // Parameter Store answers 400 for a taken parameter name
+  ['ParameterAlreadyExists', 409],
   // RDS names this one without "s", so the AlreadyExistsFault pattern below misses it
   ['SubscriptionAlreadyExistFault', 409],
   // KMS answers 400 for a taken alias and for a change the key's state does not allow (a key

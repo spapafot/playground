@@ -1,5 +1,5 @@
-// Certificates for the pages that take one from AWS Certificate Manager. Playground has no page
-// that imports a certificate, so this calls the emulator with its own credentials.
+// Certificates for the pages that take one from AWS Certificate Manager. This calls the emulator with
+// its own credentials, so these scripts don't depend on Playground's Certificate Manager.
 import { Buffer } from 'node:buffer';
 import { readFileSync } from 'node:fs';
 import os from 'node:os';

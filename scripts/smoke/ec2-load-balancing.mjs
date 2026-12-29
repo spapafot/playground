@@ -435,6 +435,30 @@ async function createClassicLoadBalancer(page) {
   await expectFlash(page, `Successfully created load balancer: ${classicName}`);
   await page.getByRole('heading', { level: 1, name: classicName }).waitFor();
   await screenshot(page, 'classic-load-balancer');
+
+  log('Give an HTTPS listener another certificate');
+  const fillCertificate = async (dialog) => {
+    const imported = createCaCertificate(certificateDomain);
+    await dialog.getByRole('button', { name: 'Import certificate' }).click();
+    await dialog.getByLabel('Certificate private key').fill(imported.privateKey);
+    await dialog.getByLabel('Certificate body').fill(imported.certificate);
+  };
+  await page.getByRole('button', { name: 'Add listener' }).click();
+  const addDialog = page.getByRole('dialog', { name: 'Add listener' });
+  await addDialog.getByRole('button', { name: /^Listener protocol/ }).click();
+  await page.getByRole('option', { name: 'HTTPS', exact: true }).click();
+  await addDialog.getByLabel('Listener port').fill('443');
+  await fillCertificate(addDialog);
+  await addDialog.getByRole('button', { name: 'Add', exact: true }).click();
+  await expectFlash(page, 'Successfully added the listener.');
+  await page.getByRole('radio', { name: 'Select HTTPS:443' }).check();
+  await page.getByRole('button', { name: 'Change certificate' }).click();
+  const certificateDialog = page.getByRole('dialog', { name: 'Change certificate' });
+  await screenshot(page, 'classic-change-certificate');
+  await fillCertificate(certificateDialog);
+  await certificateDialog.getByRole('button', { name: 'Save changes' }).click();
+  await expectFlash(page, 'Successfully changed the certificate of listener HTTPS:443.');
+
   await page.getByRole('tab', { name: 'Health checks' }).click();
   await page.getByText('HTTP:80/index.html').waitFor();
   await page.getByRole('tab', { name: 'Target instances' }).click();

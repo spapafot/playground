@@ -8,6 +8,7 @@ import type {
   CpuCredits,
   HostnameOptionsInput,
   InstanceBlockDevice,
+  InstanceCpuCounts,
   InstanceDetail,
   InstanceProfileOption,
   InstanceSecurityGroupRule,
@@ -97,6 +98,9 @@ export const instancesApi = {
     instanceId: string,
     setting: CapacityReservationSettingInput,
   ): Promise<void> => put(instanceId, '/capacity-reservation', setting),
+
+  setCpuOptions: (instanceId: string, counts: InstanceCpuCounts): Promise<void> =>
+    put(instanceId, '/cpu-options', counts),
 
   setHostnameOptions: (instanceId: string, options: Partial<HostnameOptionsInput>): Promise<void> =>
     put(instanceId, '/hostname-options', options),

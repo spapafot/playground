@@ -1,8 +1,8 @@
 /** Mirrors of the DTOs of /api/ec2/images (apps/api/src/services/ec2/images/images-service.ts). */
 import type { Ec2Tag } from '../shared/ec2-shared-types';
 
-/** "Owned by me" (the images created or copied in the emulator) or "Public images". */
-export type ImageScope = 'self' | 'public';
+/** "Owned by me", "Private images", "Public images" or "Disabled images". */
+export type ImageScope = 'self' | 'private' | 'public' | 'disabled';
 
 export interface ImageBlockDevice {
   deviceName: string | null;

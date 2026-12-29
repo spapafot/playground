@@ -4,8 +4,10 @@ import {
   DeregisterImageCommand,
   DescribeImageAttributeCommand,
   DescribeImagesCommand,
+  DisableImageCommand,
   DisableImageDeprecationCommand,
   EC2Client,
+  EnableImageCommand,
   EnableImageDeprecationCommand,
   ModifyImageAttributeCommand,
 } from '@aws-sdk/client-ec2';
@@ -110,6 +112,28 @@ describe('EC2 images routes', () => {
     expect(ec2Mock.commandCalls(DescribeImagesCommand)[0]?.args[0].input.Filters).toEqual([
       { Name: 'is-public', Values: ['true'] },
     ]);
+  });
+
+  it.each([
+    ['private', { Filters: [{ Name: 'is-public', Values: ['false'] }] }],
+    [
+      'disabled',
+      {
+        Owners: ['self'],
+        IncludeDisabled: true,
+        Filters: [{ Name: 'state', Values: ['disabled'] }],
+      },
+    ],
+  ])('should list the %s images', async (scope, input) => {
+    // Arrange
+    ec2Mock.on(DescribeImagesCommand).resolves({ Images: [] });
+
+    // Act
+    const response = await callRoutes(routes, `/?scope=${scope}`);
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(ec2Mock.commandCalls(DescribeImagesCommand)[0]?.args[0].input).toMatchObject(input);
   });
 
   it('should answer 404 for an unknown AMI', async () => {
@@ -296,6 +320,46 @@ describe('EC2 images routes', () => {
 
       // Assert
       expect(response.status).toBe(400);
+    });
+  });
+
+  describe('state', () => {
+    it('should disable the image', async () => {
+      // Arrange
+      ec2Mock.on(DisableImageCommand).resolves({ Return: true });
+
+      // Act
+      const response = await callRoutes(routes, `/${IMAGE_ID}/state`, 'PUT', { enabled: false });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.calls().map((call) => call.args[0].input)).toEqual([{ ImageId: IMAGE_ID }]);
+      expect(ec2Mock.commandCalls(DisableImageCommand)).toHaveLength(1);
+    });
+
+    it('should enable the image', async () => {
+      // Arrange
+      ec2Mock.on(EnableImageCommand).resolves({ Return: true });
+
+      // Act
+      const response = await callRoutes(routes, `/${IMAGE_ID}/state`, 'PUT', { enabled: true });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.commandCalls(EnableImageCommand)[0]?.args[0].input).toEqual({
+        ImageId: IMAGE_ID,
+      });
+    });
+
+    it('should refuse a state that is not a switch', async () => {
+      // Act
+      const response = await callRoutes(routes, `/${IMAGE_ID}/state`, 'PUT', {
+        enabled: 'disabled',
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(ec2Mock.calls()).toHaveLength(0);
     });
   });
 

@@ -74,7 +74,7 @@ export function JwtAuthorizerFields({ values, onChange, errors }: JwtAuthorizerF
           This form cannot change them, and saving keeps them.
         </Alert>
       )}
-      {advertisedScopes && (
+      {advertisedScopes !== '' && (
         <Alert type="info">
           Clients see other names for these scopes: {advertisedScopes}. This form cannot change
           them, and saving keeps them.

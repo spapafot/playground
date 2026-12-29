@@ -19,6 +19,7 @@ import { AttachToAutoScalingGroupModal } from './AttachToAutoScalingGroupModal';
 import { CapacityReservationSettingsModal } from './CapacityReservationSettingsModal';
 import { ChangeInstanceTypeModal } from './ChangeInstanceTypeModal';
 import { ChangeSecurityGroupsModal } from './ChangeSecurityGroupsModal';
+import { CpuOptionsModal } from './CpuOptionsModal';
 import {
   AttachNetworkInterfaceModal,
   DetachNetworkInterfaceModal,
@@ -60,6 +61,7 @@ type SettingAction =
   | 'credit-specification'
   | 'hostname-options'
   | 'instance-type'
+  | 'cpu-options'
   | 'user-data'
   | 'metadata-options'
   | 'manage-tags'
@@ -172,6 +174,7 @@ function settingsItems(instances: readonly InstanceSummary[]): ButtonDropdownPro
         item('auto-recovery', 'Change auto-recovery behavior'),
         item('reboot-migration', 'Change instance migration on reboot'),
         stoppedOnly('instance-type', 'Change instance type'),
+        stoppedOnly('cpu-options', 'Change CPU options'),
         stoppedOnly('placement', 'Modify instance placement'),
         stoppedOnly('capacity-reservation', 'Modify Capacity Reservation settings'),
         onlyFor(
@@ -307,6 +310,8 @@ function SettingModal({
       return <HostnameOptionsModal {...props} />;
     case 'instance-type':
       return <ChangeInstanceTypeModal {...props} />;
+    case 'cpu-options':
+      return <CpuOptionsModal {...props} />;
     case 'user-data':
       return <EditUserDataModal {...props} />;
     case 'metadata-options':

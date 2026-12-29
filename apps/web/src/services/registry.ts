@@ -1,3 +1,4 @@
+import { acmService } from './acm/acm-service';
 import { apigatewayService } from './apigateway/apigateway-service';
 import { bedrockService } from './bedrock/bedrock-service';
 import { amplifyService } from './amplify/amplify-service';
@@ -18,6 +19,7 @@ import { s3Service } from './s3/s3-service';
 import { secretsManagerService } from './secretsmanager/secretsmanager-service';
 import { snsService } from './sns/sns-service';
 import { sqsService } from './sqs/sqs-service';
+import { ssmService } from './ssm/ssm-service';
 import { stepFunctionsService } from './stepfunctions/stepfunctions-service';
 import type { ServiceDefinition } from './types';
 import { vpcService } from './vpc/vpc-service';
@@ -49,6 +51,8 @@ export const serviceRegistry: ServiceDefinition[] = [
   lightsailService,
   vpcService,
   amplifyService,
+  acmService,
+  ssmService,
   stepFunctionsService,
 ];
 

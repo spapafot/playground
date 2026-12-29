@@ -209,6 +209,16 @@ export const loadBalancersApi = {
   addClassicListener: (name: string, listener: ClassicListenerInput): Promise<void> =>
     request<void>(classicPath(name, '/listeners'), { method: 'POST', body: listener }),
 
+  changeClassicCertificate: (
+    name: string,
+    port: number,
+    certificate: CertificateInput,
+  ): Promise<void> =>
+    request<void>(classicPath(name, `/listeners/${port}/certificate`), {
+      method: 'PUT',
+      body: certificate,
+    }),
+
   deleteClassicListener: (name: string, port: number): Promise<void> =>
     request<void>(classicPath(name, `/listeners/${port}`), { method: 'DELETE' }),
 

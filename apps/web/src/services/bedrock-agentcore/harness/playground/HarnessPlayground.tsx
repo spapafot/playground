@@ -141,7 +141,7 @@ export function HarnessPlayground({ harness }: { harness: Harness }) {
             ariaLabel="More actions"
             items={[
               { id: 'configs', text: showsConfigs ? 'Hide configs' : 'Show configs' },
-              { id: 'harness', text: 'View harness' },
+              { id: 'harness', text: 'View Harness details' },
             ]}
             onItemClick={({ detail }) => {
               if (detail.id === 'harness') navigate(harnessPaths.harness(harness.id));
