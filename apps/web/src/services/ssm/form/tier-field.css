@@ -1,0 +1,22 @@
+/* The feature lists of the tier tiles. Cloudscape's text content has no 12px list. */
+.ssm-tier-features {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--playground-color-text);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.ssm-tier-features li {
+  padding: 6px 0;
+}
+
+.ssm-tier-features--advanced {
+  padding-left: 0;
+  color: var(--playground-color-accent);
+  list-style: none;
+}
+
+.ssm-tier-features--advanced li {
+  padding: 4px 0;
+}

@@ -44,6 +44,7 @@ const SERVICES = [
   'amplify',
   'bedrock',
   'agentcore',
+  'ssm',
 ];
 
 function splitRow(line) {
