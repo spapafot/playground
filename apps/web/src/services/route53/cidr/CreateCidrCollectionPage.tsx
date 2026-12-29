@@ -14,6 +14,7 @@ import { DialogError } from '../../../components/DialogError';
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { useNotifications } from '../../../shell/notifications';
+import { useSubmittedRows } from '../components/use-submitted-rows';
 import { route53Paths } from '../route53-paths';
 import {
   type LocationDraft,
@@ -34,6 +35,7 @@ export function CreateCidrCollectionPage() {
   const [name, setName] = useState('');
   const [drafts, setDrafts] = useState<LocationDraft[]>([{ key: 0, name: '', blocksText: '' }]);
   const [hasSubmitted, setHasSubmitted] = useState(false);
+  const { isSubmitted, submitRows, forgetRow } = useSubmittedRows();
   const failure = dialogFailure(createCollection.error, 'Failed to create CIDR collection');
   const nameError = validateCollectionName(name);
   const locationErrors = drafts.map((draft, index) =>
@@ -53,9 +55,15 @@ export function CreateCidrCollectionPage() {
     ]);
   }
 
+  function removeDraft(key: number): void {
+    setDrafts((current) => current.filter((draft) => draft.key !== key));
+    forgetRow(key);
+  }
+
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
+    submitRows(drafts);
     if (nameError || locationErrors.some((errors) => Object.keys(errors).length > 0)) return;
     createCollection.mutate(
       { name, locations: drafts.map(toLocation) },
@@ -114,9 +122,7 @@ export function CreateCidrCollectionPage() {
                       <Button
                         formAction="none"
                         ariaLabel={`Remove CIDR location ${index + 1}`}
-                        onClick={() =>
-                          setDrafts((current) => current.filter(({ key }) => key !== draft.key))
-                        }
+                        onClick={() => removeDraft(draft.key)}
                       >
                         Remove
                       </Button>
@@ -128,7 +134,7 @@ export function CreateCidrCollectionPage() {
               >
                 <CidrLocationFields
                   value={draft}
-                  errors={hasSubmitted ? (locationErrors[index] ?? {}) : {}}
+                  errors={isSubmitted(draft) ? (locationErrors[index] ?? {}) : {}}
                   onChange={(change) => changeDraft(draft.key, change)}
                 />
               </Container>

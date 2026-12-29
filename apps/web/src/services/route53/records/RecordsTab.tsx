@@ -39,7 +39,13 @@ function toProtectionKeys(rows: readonly RecordRow[]) {
   ];
 }
 
-export function RecordsTab({ zone }: { zone: HostedZone }) {
+interface RecordsTabProps {
+  zone: HostedZone;
+  /** Says whether the open edit has input that is not saved. Keep it the same function. */
+  onEditTouched: (isTouched: boolean) => void;
+}
+
+export function RecordsTab({ zone, onEditTouched }: RecordsTabProps) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const records = useRecords(zone.id);
@@ -48,9 +54,13 @@ export function RecordsTab({ zone }: { zone: HostedZone }) {
   const [editedRecord, setEditedRecord] = useState<DnsRecord | null>(null);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const isEditTouched = useRef(false);
-  const onTouched = useCallback((isTouched: boolean) => {
-    isEditTouched.current = isTouched;
-  }, []);
+  const onTouched = useCallback(
+    (isTouched: boolean) => {
+      isEditTouched.current = isTouched;
+      onEditTouched(isTouched);
+    },
+    [onEditTouched],
+  );
 
   // The current rows: a row from the moment of the click would show old values after a refresh
   const selectedRows = toRecordRows(records.data ?? [], protections.data).filter((row) =>
@@ -63,7 +73,7 @@ export function RecordsTab({ zone }: { zone: HostedZone }) {
   const isManaged = selected?.record.trafficPolicyInstanceId != null;
 
   function closeEdit(): void {
-    isEditTouched.current = false;
+    onTouched(false);
     setEditedRecord(null);
   }
 
@@ -74,6 +84,8 @@ export function RecordsTab({ zone }: { zone: HostedZone }) {
         id: 'route53-unsaved-record',
         content: 'Save or cancel the record that you are editing before you select another one.',
       });
+      // The message is about a form that a closed panel hides
+      splitPanel.setOpen(true);
       return;
     }
     closeEdit();

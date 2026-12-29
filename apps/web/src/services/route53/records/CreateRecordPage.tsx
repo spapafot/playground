@@ -15,6 +15,7 @@ import { DialogError } from '../../../components/DialogError';
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { LoadedZone } from '../components/LoadedZone';
+import { useSubmittedRows } from '../components/use-submitted-rows';
 import { route53Paths } from '../route53-paths';
 import { useRecords } from '../route53-queries';
 import type { HostedZone } from '../route53-types';
@@ -59,9 +60,8 @@ function QuickCreateForm({ zone, drafts, onChange, onSwitchToWizard }: QuickCrea
   const navigate = useNavigate();
   const records = useRecords(zone.id);
   const { submit, isSubmitting, failure } = useSubmitRecords(zone);
-  // Errors stay hidden until the first submit, then follow every edit
-  const [hasSubmitted, setHasSubmitted] = useState(false);
-  const errors = hasSubmitted ? validateDrafts(drafts, zone) : [];
+  const { isSubmitted, submitRows, forgetRow } = useSubmittedRows();
+  const errors = validateDrafts(drafts, zone);
 
   function changeDraft(key: number, changes: Partial<RecordFormValues>): void {
     onChange(
@@ -71,10 +71,15 @@ function QuickCreateForm({ zone, drafts, onChange, onSwitchToWizard }: QuickCrea
     );
   }
 
+  function removeDraft(key: number): void {
+    onChange(drafts.filter((draft) => draft.key !== key));
+    forgetRow(key);
+  }
+
   function submitForm(event: FormEvent): void {
     event.preventDefault();
-    setHasSubmitted(true);
-    if (validateDrafts(drafts, zone).some((found) => Object.keys(found).length > 0)) return;
+    submitRows(drafts);
+    if (errors.some((found) => Object.keys(found).length > 0)) return;
     submit(drafts);
   }
 
@@ -117,9 +122,9 @@ function QuickCreateForm({ zone, drafts, onChange, onSwitchToWizard }: QuickCrea
             }
           >
             <SpaceBetween size="l">
-              {drafts.map(({ key, values }, index) => (
+              {drafts.map((draft, index) => (
                 <ExpandableSection
-                  key={key}
+                  key={draft.key}
                   defaultExpanded
                   variant="inline"
                   headerText={`Record ${index + 1}`}
@@ -128,7 +133,7 @@ function QuickCreateForm({ zone, drafts, onChange, onSwitchToWizard }: QuickCrea
                       formAction="none"
                       ariaLabel={`Delete record ${index + 1}`}
                       disabled={drafts.length === 1}
-                      onClick={() => onChange(drafts.filter((draft) => draft.key !== key))}
+                      onClick={() => removeDraft(draft.key)}
                     >
                       Delete
                     </Button>
@@ -139,9 +144,9 @@ function QuickCreateForm({ zone, drafts, onChange, onSwitchToWizard }: QuickCrea
                     hasProtection
                     zone={zone}
                     records={records.data ?? []}
-                    values={values}
-                    errors={errors[index] ?? {}}
-                    onChange={(changes) => changeDraft(key, changes)}
+                    values={draft.values}
+                    errors={isSubmitted(draft) ? (errors[index] ?? {}) : {}}
+                    onChange={(changes) => changeDraft(draft.key, changes)}
                   />
                 </ExpandableSection>
               ))}

@@ -76,6 +76,23 @@ describe('CreateCidrCollectionPage', () => {
       { name: 'places', locations: [DESK] },
     ]);
   });
+
+  it('should show no errors on a location that is added after a submit', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockCollections({ collections: [] });
+    renderApp(`${LIST_PATH}/create`);
+    await user.click(await screen.findByRole('button', { name: 'Create CIDR collection' }));
+    const nameFields = () => screen.getAllByRole('textbox', { name: /^CIDR location name/ });
+    expect(nameFields()[0]).toBeInvalid();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Add CIDR location' }));
+
+    // Assert
+    expect(nameFields()).toHaveLength(2);
+    expect(nameFields()[1]).not.toBeInvalid();
+  });
 });
 
 describe('CidrCollectionPage', () => {

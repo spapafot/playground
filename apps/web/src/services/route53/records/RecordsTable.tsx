@@ -34,16 +34,15 @@ const FILTERING_PROPERTIES = [
   { key: 'protection', propertyLabel: 'Record protection', groupValuesLabel: 'Protection values' },
 ];
 
-const NAME_COLUMN: TableProps.ColumnDefinition<RecordRow> = {
-  id: 'name',
-  header: 'Record name',
-  cell: (row) => row.name,
-  sortingComparator: compareRows,
-  isRowHeader: true,
-};
-
+/** Until the user sorts, the rows stand in the order of Route 53: the records of the zone first. */
 const COLUMNS: TableProps.ColumnDefinition<RecordRow>[] = [
-  NAME_COLUMN,
+  {
+    id: 'name',
+    header: 'Record name',
+    cell: (row) => row.name,
+    sortingComparator: compareRows,
+    isRowHeader: true,
+  },
   { id: 'type', header: 'Type', cell: (row) => row.type, sortingField: 'type' },
   { id: 'policy', header: 'Routing policy', cell: (row) => row.policy, sortingField: 'policy' },
   {
@@ -56,7 +55,9 @@ const COLUMNS: TableProps.ColumnDefinition<RecordRow>[] = [
   {
     id: 'target',
     header: 'Value/Route traffic to',
-    cell: (row) => <div className="pg-r53-record-value">{textOrDash(row.target)}</div>,
+    cell: (row) => (
+      <div className="pg-r53-record-value pg-r53-record-value-cell">{textOrDash(row.target)}</div>
+    ),
     sortingField: 'target',
     minWidth: 220,
   },
@@ -166,7 +167,6 @@ export function RecordsTable({ zoneId, title, actions, selection }: RecordsTable
     ),
     trackBy: 'key',
     pageSize,
-    defaultSorting: { sortingColumn: NAME_COLUMN },
   });
   // The page owns the selection. It holds the current rows, not those of the moment of the click
   const selectedKeys = new Set(selection?.selectedRows.map((row) => row.key));

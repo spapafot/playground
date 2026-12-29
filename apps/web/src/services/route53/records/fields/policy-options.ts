@@ -81,18 +81,20 @@ export function readGeolocation(value: string): Geolocation {
   };
 }
 
-/** The default first, then continents, countries and their subdivisions as Route 53 lists them. */
+/** The default first, then the continents and the countries with their subdivisions, by name. */
 export function geolocationOptions(locations: readonly GeoLocation[]): SelectProps.Option[] {
   const toOption = (location: GeoLocation) => ({
     value: geolocationValue(location),
     label: location.name,
     description: location.continentCode ? 'Continent' : undefined,
   });
-  const isDefault = (location: GeoLocation) => location.countryCode === DEFAULT_LOCATION;
-  return [
-    ...locations.filter(isDefault).map(toOption),
-    ...locations.filter((location) => !isDefault(location)).map(toOption),
-  ];
+  const rankOf = ({ countryCode, continentCode }: GeoLocation) =>
+    countryCode === DEFAULT_LOCATION ? 0 : continentCode ? 1 : 2;
+  return [...locations]
+    .sort(
+      (left, right) => rankOf(left) - rankOf(right) || left.name.localeCompare(right.name, 'en'),
+    )
+    .map(toOption);
 }
 
 export function cidrLocationValue({ collectionId, locationName }: CidrChoice): string {

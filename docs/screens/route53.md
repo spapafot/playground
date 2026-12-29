@@ -86,11 +86,12 @@ The description, the tags, and for a private hosted zone its VPCs and "Public DN
 - Buttons: Refresh, "Manage record protection" ("Add record protection", "Remove record protection"), "Delete record", "Import zone file", "Create record".
 - Filter "Filter records by property or value", and the selects Type, Routing policy and Alias.
 - Columns: Record name, Type, Routing policy, Differentiator, Alias (Yes, No), Value/Route traffic to (one value on each line), TTL (seconds) with thousands separators, Health check ID, Evaluate target health (Yes, No, "-" without an alias), Record ID, Record protection (Protected, Not protected).
+- The rows stand in the order of Route 53, with the records of the domain itself first, until the user sorts. A value of more than five lines is cut (convention), and the side panel shows all of it.
 - Differentiator: the weight, the Region, "Primary" or "Secondary", the location, or the CIDR location.
 - **Identity:** name, type and record ID together. Two records with the same name and type are two rows, and selecting, editing and deleting one leaves the other alone.
 - The NS and SOA records of the hosted zone itself can't be deleted, so "Delete record" is disabled while one is selected.
 - The side panel is open from the start: "0 records selected", "Select a record to see its details". For one record it has "Record details" with "Edit record" and "Add record protection".
-- While an edit has input that is not saved, another record can't be selected. A message says so.
+- While an edit has input that is not saved, another record can't be selected. A message says so, and a closed panel opens. Another tab of the hosted zone asks first: "Leave the record without saving?" with "Leave" (convention).
 
 ### Edit record
 
@@ -149,6 +150,8 @@ The description, the tags, and for a private hosted zone its VPCs and "Public DN
 - Record types: A, AAAA, CNAME, MX, TXT, PTR, SRV, SPF, NAPTR, CAA, NS, DS, TLSA, SSHFP, HTTPS, SVCB.
 - "Route traffic to": another record of the hosted zone, an API of API Gateway, an Application or Classic Load Balancer, a Network Load Balancer, an S3 website endpoint, a VPC endpoint. Most record types have only the first one.
 - Routing policies: Simple, Weighted, Geolocation, Latency, Failover, Multivalue answer, IP-based, Geoproximity, Availability Zone affinity. Every policy but the simple one has "Health check ID" and "Record ID".
+- The locations of a geolocation record: Default, the continents, then the countries with their subdivisions, by name (convention).
+- A record that is added after a failed "Create records" shows no errors until the next one.
 - "View existing records" has the table of the hosted zone.
 
 ### Wizard

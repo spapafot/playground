@@ -108,7 +108,7 @@ function LatencyField({ values, errors, onChange }: RecordFieldProps) {
     <FormField
       label="Region"
       description="The Amazon EC2 region where the resource that you specified in this record resides. You can only create one latency record for each Amazon EC2 region. You aren't required to create latency records for all Amazon EC2 regions."
-      constraintText="The emulator stores the region, but does not choose the answer by the latency to the client."
+      constraintText="The emulator stores the Region, but does not choose the answer by the latency to the client."
       errorText={errors.latencyRegion}
       stretch
     >

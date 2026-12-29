@@ -12,6 +12,7 @@ import {
   zoneDetail,
   zoneRoutes,
 } from '../route53-test-data';
+import type { GeoLocation } from '../route53-types';
 
 const PAGE = `${ZONE_PATH}/create-record`;
 const RECORDS_URL = `${ZONE_URL}/records`;
@@ -147,6 +148,83 @@ describe('CreateRecordPage', () => {
     const second = await recordForm(2);
     expect(within(second).getByText(/^Another new record has the same/)).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', RECORDS_URL)).toEqual([]);
+  });
+
+  it('should show no errors on a record that is added after a submit', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(zoneRoutes(STATE));
+    renderApp(PAGE);
+    const first = await recordForm(1);
+    await user.click(screen.getByRole('button', { name: 'Create records' }));
+    expect(within(first).getByRole('textbox', { name: /^Value/ })).toBeInvalid();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Add another record' }));
+
+    // Assert
+    const value = within(await recordForm(2)).getByRole('textbox', { name: /^Value/ });
+    expect(value).not.toBeInvalid();
+    await user.click(screen.getByRole('button', { name: 'Create records' }));
+    expect(value).toBeInvalid();
+  });
+
+  it('should show no errors on a record that takes the place of a removed one', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(zoneRoutes(STATE));
+    renderApp(PAGE);
+    await recordForm(1);
+    await user.click(screen.getByRole('button', { name: 'Add another record' }));
+    await user.click(screen.getByRole('button', { name: 'Create records' }));
+    await user.click(screen.getByRole('button', { name: 'Delete record 2' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Add another record' }));
+
+    // Assert
+    const value = within(await recordForm(2)).getByRole('textbox', { name: /^Value/ });
+    expect(value).not.toBeInvalid();
+  });
+
+  it('should list the default location, then the continents, then the countries by name', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const location = (name: string, codes: Partial<GeoLocation>): GeoLocation => ({
+      continentCode: null,
+      countryCode: null,
+      subdivisionCode: null,
+      name,
+      ...codes,
+    });
+    mockApi({
+      ...zoneRoutes(STATE),
+      '/api/route53/geo-locations': {
+        body: {
+          geoLocations: [
+            location('Default', { countryCode: '*' }),
+            location('United Arab Emirates', { countryCode: 'AE' }),
+            location('Afghanistan', { countryCode: 'AF' }),
+            location('Africa', { continentCode: 'AF' }),
+          ],
+        },
+      },
+    });
+    renderApp(PAGE);
+    const form = await recordForm(1);
+    await choose(user, form, /^Routing policy/, /^Geolocation/);
+
+    // Act
+    await user.click(within(form).getByRole('button', { name: /^Location/ }));
+
+    // Assert
+    const options = await screen.findAllByRole('option');
+    expect(options.map((option) => option.textContent)).toEqual([
+      expect.stringMatching(/^Default/),
+      expect.stringMatching(/^Africa/),
+      expect.stringMatching(/^Afghanistan/),
+      expect.stringMatching(/^United Arab Emirates/),
+    ]);
   });
 
   it('should send an alias of another record of the zone without TTL and values', async () => {

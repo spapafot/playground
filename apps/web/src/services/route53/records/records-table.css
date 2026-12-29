@@ -21,3 +21,11 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* A long key would make a row as high as the page. The panel of the record shows all of it. */
+.pg-r53-record-value-cell {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+}

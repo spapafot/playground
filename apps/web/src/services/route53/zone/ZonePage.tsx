@@ -4,9 +4,10 @@ import ContentLayout from '@cloudscape-design/components/content-layout';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tabs from '@cloudscape-design/components/tabs';
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
+import { FormModal } from '../../../components/FormModal';
 import { InfoLink } from '../../../components/InfoLink';
 import { LoadedZone } from '../components/LoadedZone';
 import { TagsTab } from '../components/TagsTab';
@@ -34,10 +35,16 @@ import './zone-page.css';
 
 const PRIVATE_TEST_REASON = 'Route 53 cannot test the records of a private hosted zone.';
 
-function tabContent(tab: ZoneTabId, zone: HostedZoneDetail, onUpgrade: () => void) {
+interface TabActions {
+  onUpgrade: () => void;
+  onEditTouched: (isTouched: boolean) => void;
+}
+
+function tabContent(tab: ZoneTabId, zone: HostedZoneDetail, actions: TabActions) {
+  const { onUpgrade, onEditTouched } = actions;
   switch (tab) {
     case 'records':
-      return <RecordsTab zone={zone} />;
+      return <RecordsTab zone={zone} onEditTouched={onEditTouched} />;
     case 'recovery':
       return <AcceleratedRecoveryTab zone={zone} />;
     case 'dnssec':
@@ -71,10 +78,21 @@ function ZoneContent({ zone }: { zone: HostedZoneDetail }) {
   const [dialogZone, setDialogZone] = useState(zone);
   const tabLabel = useTabLabel(zone);
   const activeTab = readZoneTab(searchParams, zone);
+  const hasUnsavedRecord = useRef(false);
+  const [tabAfterLeaving, setTabAfterLeaving] = useState<string | null>(null);
+  const onEditTouched = useCallback((isTouched: boolean) => {
+    hasUnsavedRecord.current = isTouched;
+  }, []);
 
   function openDialog(kind: 'delete' | 'upgrade'): void {
     setDialogZone(zone);
     setDialog(kind);
+  }
+
+  function openTab(tab: string): void {
+    hasUnsavedRecord.current = false;
+    setTabAfterLeaving(null);
+    setSearchParams({ [ZONE_TAB_PARAM]: tab }, { replace: true });
   }
 
   return (
@@ -114,17 +132,33 @@ function ZoneContent({ zone }: { zone: HostedZoneDetail }) {
         <Tabs
           activeTabId={activeTab}
           onChange={({ detail }) =>
-            setSearchParams({ [ZONE_TAB_PARAM]: detail.activeTabId }, { replace: true })
+            hasUnsavedRecord.current
+              ? setTabAfterLeaving(detail.activeTabId)
+              : openTab(detail.activeTabId)
           }
           tabs={zoneTabsFor(zone).map((tab) => ({
             id: tab,
             label: tabLabel(tab),
             // Only the open tab: each one reads its own data
             content:
-              tab === activeTab ? tabContent(tab, zone, () => openDialog('upgrade')) : undefined,
+              tab === activeTab
+                ? tabContent(tab, zone, { onUpgrade: () => openDialog('upgrade'), onEditTouched })
+                : undefined,
           }))}
         />
       </SpaceBetween>
+      {tabAfterLeaving !== null && (
+        <FormModal
+          header="Leave the record without saving?"
+          saveLabel="Leave"
+          saving={false}
+          onSave={() => openTab(tabAfterLeaving)}
+          onDismiss={() => setTabAfterLeaving(null)}
+        >
+          The changes to the record that you are editing are not saved. They are lost when you open
+          another tab.
+        </FormModal>
+      )}
       {dialog === 'delete' && (
         <DeleteHostedZoneModal
           zone={dialogZone}

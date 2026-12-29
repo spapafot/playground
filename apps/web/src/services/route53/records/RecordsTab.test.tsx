@@ -233,6 +233,80 @@ describe('RecordsTab', () => {
     expect(screen.getByRole('textbox', { name: /^Record ID/ })).toHaveValue('heavy2');
   });
 
+  it('should open the panel of an edit that keeps another record from being selected', async () => {
+    // Arrange
+    mockApi(zoneRoutes({ zone: zoneDetail(), records: RECORDS }));
+    renderApp(ZONE_PATH);
+    const user = await openEditOf('A record shares.shop.test (heavy)');
+    await user.type(screen.getByRole('textbox', { name: /^Record ID/ }), '2');
+    await user.click(screen.getByRole('button', { name: 'Close panel' }));
+    expect(screen.queryByRole('button', { name: 'Close panel' })).not.toBeInTheDocument();
+
+    // Act
+    await user.click(await select('A record shares.shop.test (light)'));
+
+    // Assert
+    expect(await screen.findByRole('button', { name: 'Close panel' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /^Record ID/ })).toHaveValue('heavy2');
+  });
+
+  it('should ask before another tab drops the input of an edit', async () => {
+    // Arrange
+    mockApi(zoneRoutes({ zone: zoneDetail(), records: RECORDS }));
+    renderApp(ZONE_PATH);
+    const user = await openEditOf('A record shares.shop.test (heavy)');
+    await user.type(screen.getByRole('textbox', { name: /^Record ID/ }), '2');
+    const tagsTab = screen.getByRole('tab', { name: /^Hosted zone tags/ });
+
+    // Act and assert
+    await user.click(tagsTab);
+    let dialog = await screen.findByRole('dialog', { name: 'Leave the record without saving?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('textbox', { name: /^Record ID/ })).toHaveValue('heavy2');
+
+    await user.click(tagsTab);
+    dialog = await screen.findByRole('dialog', { name: 'Leave the record without saving?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Leave' }));
+    expect(await screen.findByRole('button', { name: 'Manage tags' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: /^Record ID/ })).not.toBeInTheDocument();
+  });
+
+  it('should open another tab at once when the edit has no new input', async () => {
+    // Arrange
+    mockApi(zoneRoutes({ zone: zoneDetail(), records: RECORDS }));
+    renderApp(ZONE_PATH);
+    const user = await openEditOf('A record shares.shop.test (heavy)');
+
+    // Act
+    await user.click(screen.getByRole('tab', { name: /^Hosted zone tags/ }));
+
+    // Assert
+    expect(await screen.findByRole('button', { name: 'Manage tags' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('should keep the order of Route 53 until the user sorts', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const records = [
+      NS_RECORD,
+      dnsRecord({ name: 'mail.shop.test' }),
+      dnsRecord({ name: 'a.b.shop.test' }),
+    ];
+    mockApi(zoneRoutes({ zone: zoneDetail(), records }));
+    renderApp(ZONE_PATH);
+    const namesShown = () =>
+      screen
+        .getAllByRole('checkbox', { name: /^Select (A|NS) record/ })
+        .map((checkbox) => checkbox.getAttribute('aria-label')?.split(' ').at(-1));
+
+    // Act and assert
+    await select('NS record shop.test');
+    expect(namesShown()).toEqual(['shop.test', 'mail.shop.test', 'a.b.shop.test']);
+    await user.click(screen.getByRole('button', { name: /^Record name/ }));
+    expect(namesShown()).toEqual(['a.b.shop.test', 'mail.shop.test', 'shop.test']);
+  });
+
   it('should delete the selected one of two records', async () => {
     // Arrange
     const user = userEvent.setup();
