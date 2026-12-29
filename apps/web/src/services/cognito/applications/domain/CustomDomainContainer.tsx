@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { isNotFound } from '../../../../api/client';
+import { CertificateArn } from '../../../../components/CertificateArn';
 import { CopyableValue } from '../../../../components/CopyableValue';
 import { InfoLink } from '../../../../components/InfoLink';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
@@ -98,11 +99,7 @@ function customDomainItems(domain: CustomDomain | null) {
           },
           {
             label: 'ACM certificate',
-            value: domain.certificateArn ? (
-              <CopyableValue label="ACM certificate" value={domain.certificateArn} />
-            ) : (
-              EMPTY_VALUE
-            ),
+            value: <CertificateArn label="ACM certificate" arn={domain.certificateArn} />,
           },
           {
             label: 'Alias target',

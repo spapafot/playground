@@ -34,6 +34,7 @@ describe('resourceHref', () => {
     ],
     ['arn:aws:iam::000000000000:role/service-role/builder', '/iam/roles/builder'],
     ['arn:aws:iam::000000000000:user/ana', '/iam/users/ana'],
+    ['arn:aws:iam::000000000000:group/admins', '/iam/groups/admins'],
     [
       'arn:aws:ecr:us-east-1:000000000000:repository/team/web',
       '/ecr/private-registry/repositories/team%2Fweb',
@@ -58,6 +59,7 @@ describe('resourceHref', () => {
     'arn:aws:kinesis:us-east-1:000000000000:stream/clicks',
     `${PREFIX}:rule/nightly`,
     'arn:aws:kms:us-east-1:000000000000:alias/orders',
+    'arn:aws:iam::000000000000:server-certificate/web',
     'arn:aws:elasticloadbalancing:us-east-1:000000000000:targetgroup/web/4b5a6978',
     'arn:aws:apigateway:us-east-1::/restapis/4b5a6978',
     'not an arn',

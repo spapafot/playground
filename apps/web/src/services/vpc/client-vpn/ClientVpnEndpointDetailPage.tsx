@@ -2,6 +2,7 @@ import type { KeyValuePairsProps } from '@cloudscape-design/components/key-value
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { CertificateArn } from '../../../components/CertificateArn';
 import { CopyableValue } from '../../../components/CopyableValue';
 import { RouterLink } from '../../../components/RouterLink';
 import { cloudwatchPaths } from '../../cloudwatch/cloudwatch-paths';
@@ -30,6 +31,10 @@ function copyable(label: string, value: string | null): KeyValuePairsProps.Item 
   return { label, value: value ? <CopyableValue label={label} value={value} /> : MISSING_VALUE };
 }
 
+function certificate(label: string, arn: string | null): KeyValuePairsProps.Item {
+  return { label, value: <CertificateArn label={label} arn={arn} /> };
+}
+
 function HandlerLink({ functionArn }: { functionArn: string | null }) {
   if (functionArn === null) return <>{MISSING_VALUE}</>;
   const functionName = functionArn.split(':function:')[1] ?? '';
@@ -50,9 +55,9 @@ function toItems(endpoint: ClientVpnEndpointSummary): KeyValuePairsProps.Item[] 
     },
     { label: 'Traffic IP address type', value: formatIpAddressType(endpoint.trafficIpAddressType) },
     { label: 'VPC ID', value: <CopyableVpcLink vpcId={endpoint.vpcId} /> },
-    copyable('Server certificate ARN', endpoint.serverCertificateArn),
+    certificate('Server certificate ARN', endpoint.serverCertificateArn),
     { label: 'Authentication', value: formatAuthentication(endpoint) },
-    copyable('Client certificate ARN', endpoint.clientCertificateArn),
+    certificate('Client certificate ARN', endpoint.clientCertificateArn),
     copyable('SAML provider ARN', endpoint.samlProviderArn),
     { label: 'Connection logging', value: formatEnabled(connectionLog !== null) },
     {

@@ -70,7 +70,8 @@ const PAGES = new Map<string, FindPage>(
     iam: (arn, name) => {
       if (arn.includes(':policy/')) return iamPaths.policy(arn);
       if (arn.includes(':user/')) return iamPaths.user(name);
-      return arn.includes(':group/') ? iamPaths.group(name) : iamPaths.role(name);
+      if (arn.includes(':group/')) return iamPaths.group(name);
+      return arn.includes(':role/') ? iamPaths.role(name) : null;
     },
     kms: (arn, name) => (arn.includes(':key/') ? kmsPaths.customerKey(name) : null),
     secretsmanager: (arn) => secretsManagerPaths.secret(arn),

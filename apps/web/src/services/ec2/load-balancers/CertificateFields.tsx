@@ -4,6 +4,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 import type { ReactNode } from 'react';
 
+import { CertificateActions } from '../../../components/CertificateActions';
 import { CertificateSelect } from '../../../components/CertificateSelect';
 import type { CertificateDraft, CertificateErrors, CertificateSource } from './certificate-draft';
 
@@ -68,7 +69,11 @@ export function CertificateFields({
         />
       </FormField>
       {draft.source === 'acm' ? (
-        <FormField label="Certificate (from ACM)" errorText={errors.certificateArn}>
+        <FormField
+          label="Certificate (from ACM)"
+          errorText={errors.certificateArn}
+          secondaryControl={<CertificateActions />}
+        >
           <CertificateSelect
             certificateArn={draft.certificateArn}
             invalid={Boolean(errors.certificateArn)}
