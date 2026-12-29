@@ -2,8 +2,10 @@ import { request } from '../../api/client';
 import { zoneApiPath } from './route53-api';
 import type {
   ChangeBatch,
+  Dnssec,
   GuardrailStatuses,
   HostedZoneTier,
+  NewKeySigningKey,
   RecordChange,
   RecordProtection,
 } from './route53-types';
@@ -21,6 +23,33 @@ export const zoneFeaturesApi = {
     request<void>(zoneApiPath(zoneId, '/accelerated-recovery'), {
       method: 'PUT',
       body: { isEnabled },
+    }),
+
+  getDnssec: async (zoneId: string): Promise<Dnssec> =>
+    (await request<{ dnssec: Dnssec }>(zoneApiPath(zoneId, '/dnssec'))).dnssec,
+
+  /** Without a new key the zone is signed with the active ones that it has. */
+  enableSigning: (zoneId: string, newKey: NewKeySigningKey | null): Promise<void> =>
+    request<void>(zoneApiPath(zoneId, '/dnssec/enable'), { method: 'POST', body: { newKey } }),
+
+  disableSigning: (zoneId: string): Promise<void> =>
+    request<void>(zoneApiPath(zoneId, '/dnssec/disable'), { method: 'POST' }),
+
+  createKeySigningKey: (
+    zoneId: string,
+    key: NewKeySigningKey & { isActive: boolean },
+  ): Promise<void> =>
+    request<void>(zoneApiPath(zoneId, '/key-signing-keys'), { method: 'POST', body: key }),
+
+  changeKeySigningKeyStatus: (zoneId: string, name: string, isActive: boolean): Promise<void> =>
+    request<void>(zoneApiPath(zoneId, `/key-signing-keys/${encodeURIComponent(name)}/status`), {
+      method: 'PUT',
+      body: { isActive },
+    }),
+
+  deleteKeySigningKey: (zoneId: string, name: string): Promise<void> =>
+    request<void>(zoneApiPath(zoneId, `/key-signing-keys/${encodeURIComponent(name)}`), {
+      method: 'DELETE',
     }),
 
   listChangeBatches: async (zoneId: string): Promise<ChangeBatch[]> =>

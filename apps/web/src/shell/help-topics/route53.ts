@@ -177,5 +177,57 @@ export const help: ServiceHelp = {
       How many bits of the client subnet IP are sent. A location with a smaller CIDR block than that
       can't be matched. The most is 32 for an IPv4 address and 128 for an IPv6 address.
     `,
+    'Accelerated recovery': `
+      With it, you can change the records of a public hosted zone again after an impairment of the
+      Region US East (N. Virginia), where Route 53 keeps its settings. It has no effect on how names
+      are answered.
+
+      The emulator keeps the setting and its status. There is no impairment to recover from.
+    `,
+    'DNSSEC signing': `
+      With DNSSEC, a resolver can check that an answer came from Route 53 and wasn't changed. Route
+      53 signs the records of the hosted zone with a key-signing key (KSK). The parent zone needs a
+      DS record that names this key.
+
+      To stop, delete the DS record in the parent zone first, wait until its TTL has passed, disable
+      signing, deactivate the KSK and then delete it.
+
+      The emulator keeps the keys and the setting, but its answers carry no signatures.
+    `,
+    'Key-signing keys (KSKs)': `
+      A key-signing key is based on a customer managed key of KMS that signs, with the key spec
+      ECC_NIST_P256. Playground can create that key with the key policy that Route 53 needs. A hosted
+      zone can have two.
+
+      The advanced view has the actions to create, activate, deactivate and delete a KSK. The key in
+      KMS stays when its KSK is deleted.
+    `,
+    'Name server integrity checks': `
+      Checks that refuse a change of NS records that would break how names are resolved.
+
+      The emulator runs only the NS occlusion check, which you can switch on and off. In AWS the two
+      others are managed by Route 53 and always on, so they have no switch.
+    `,
+    'Deletion checks': `
+      Checks of an advanced hosted zone that refuse to delete a record that is still needed. All of
+      them have to be off before the hosted zone can go back to the standard tier.
+
+      The emulator runs the alias target check. It keeps the settings of the two checks for active
+      records and delegations, but doesn't refuse a deletion because of them.
+    `,
+    'Change history': `
+      Every change of an advanced hosted zone with its records, for 365 days. Select a change to see
+      which records it created, changed or deleted.
+
+      The history starts when the hosted zone is upgraded. It is lost when the hosted zone goes back
+      to the standard tier.
+    `,
+    'Record protections': `
+      Route 53 refuses to change or delete a protected record. The protection covers all records
+      with this name and type, so also every record of a routing policy.
+
+      You can protect a name that has no record yet. Then a record with this name and type can't be
+      created until you remove the protection.
+    `,
   },
 };

@@ -244,6 +244,37 @@ export type GuardrailName =
   | 'ACTIVE_DELEGATION_CHECK';
 export type GuardrailStatuses = Partial<Record<GuardrailName, FeatureStatus>>;
 
+export interface KeySigningKey {
+  name: string;
+  status: string;
+  statusMessage: string | null;
+  kmsKeyArn: string;
+  createdAt: string | null;
+  lastModifiedAt: string | null;
+  keyTag: number | null;
+  flag: number | null;
+  signingAlgorithm: string;
+  signingAlgorithmType: number | null;
+  digestAlgorithm: string;
+  digestAlgorithmType: number | null;
+  digest: string;
+  publicKey: string;
+  dnskeyRecord: string;
+  dsRecord: string;
+}
+
+export interface Dnssec {
+  /** NOT_SIGNING, SIGNING, DELETING, ACTION_NEEDED or INTERNAL_FAILURE. */
+  status: string;
+  statusMessage: string | null;
+  keySigningKeys: KeySigningKey[];
+}
+
+export interface NewKeySigningKey {
+  name: string;
+  kmsKey: { arn: string } | { newAlias: string };
+}
+
 export interface ChangeBatch {
   changeId: string;
   operation: string;

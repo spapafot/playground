@@ -30,6 +30,30 @@ function NameList({ keys }: { keys: readonly ProtectionKey[] }) {
   );
 }
 
+interface ProtectionCommentFieldProps {
+  comment: string;
+  onChange: (comment: string) => void;
+}
+
+export function ProtectionCommentField({ comment, onChange }: ProtectionCommentFieldProps) {
+  return (
+    <FormField
+      label={
+        <>
+          Comment - <i>optional</i>
+        </>
+      }
+      errorText={
+        comment.length > MAX_COMMENT_LENGTH &&
+        `The comment can have up to ${MAX_COMMENT_LENGTH} characters.`
+      }
+      stretch
+    >
+      <Input value={comment} onChange={({ detail }) => onChange(detail.value)} />
+    </FormField>
+  );
+}
+
 interface ProtectionModalProps {
   zoneId: string;
   /** As they were when the dialog opened, each name and type once. */
@@ -72,17 +96,7 @@ export function ProtectRecordsModal({ zoneId, keys, onDismiss }: ProtectionModal
           ID. A protected record can&apos;t be changed or deleted.
           <NameList keys={keys} />
         </Box>
-        <FormField
-          label={
-            <>
-              Comment - <i>optional</i>
-            </>
-          }
-          errorText={isTooLong && `The comment can have up to ${MAX_COMMENT_LENGTH} characters.`}
-          stretch
-        >
-          <Input value={comment} onChange={({ detail }) => setComment(detail.value)} />
-        </FormField>
+        <ProtectionCommentField comment={comment} onChange={setComment} />
       </SpaceBetween>
     </FormModal>
   );

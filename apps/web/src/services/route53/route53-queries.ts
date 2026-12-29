@@ -30,6 +30,13 @@ import type {
   TestQuery,
 } from './route53-types';
 
+const CHANGING_POLL_MS = 1500;
+
+/** Whether accelerated recovery is on its way to another state, such as ENABLING. */
+export function isRecoveryChanging(status: string | undefined): boolean {
+  return status !== undefined && /^(EN|DIS)ABLING/.test(status);
+}
+
 export const route53Keys = {
   /** Prefix of every query that a change of a zone or of its records can make old. */
   hostedZones: ['route53', 'hosted-zones'] as const,
@@ -67,6 +74,8 @@ export function useHostedZone(zoneId: string): UseQueryResult<HostedZoneDetail, 
     queryKey: route53Keys.hostedZone(zoneId),
     queryFn: () => route53Api.getHostedZone(zoneId),
     enabled: zoneId !== '',
+    refetchInterval: ({ state }) =>
+      isRecoveryChanging(state.data?.acceleratedRecovery.status) && CHANGING_POLL_MS,
   });
 }
 

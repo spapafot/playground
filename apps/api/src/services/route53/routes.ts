@@ -1,6 +1,9 @@
 import { Hono } from 'hono';
+import { createKmsService } from '../kms/kms-service.js';
 import { createCidrCollectionsService } from './cidr-collections/cidr-collections-service.js';
 import { createCidrCollectionRoutes } from './cidr-collections/routes.js';
+import { createDnssecService } from './dnssec/dnssec-service.js';
+import { createDnssecRoutes } from './dnssec/routes.js';
 import { createFeaturesService } from './features/features-service.js';
 import { createProtectionsService } from './features/protections-service.js';
 import { createFeatureRoutes } from './features/routes.js';
@@ -36,6 +39,12 @@ export function createRoute53Routes(
       createFeatureRoutes(
         createFeaturesService(context.route53),
         createProtectionsService(context.route53),
+      ),
+    )
+    .route(
+      '/',
+      createDnssecRoutes(
+        createDnssecService(context.route53, createKmsService({ getClient: context.kms })),
       ),
     )
     .route('/', createHealthCheckRoutes(createHealthChecksService(context.route53, tags)))

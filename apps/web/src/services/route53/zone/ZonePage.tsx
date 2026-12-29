@@ -10,13 +10,18 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { InfoLink } from '../../../components/InfoLink';
 import { LoadedZone } from '../components/LoadedZone';
 import { TagsTab } from '../components/TagsTab';
+import { DnssecTab } from '../dnssec/DnssecTab';
 import { ChangeTierModal } from '../hosted-zones/ChangeTierModal';
 import { DeleteHostedZoneModal } from '../hosted-zones/DeleteHostedZoneModal';
+import { RecordProtectionsTab } from '../protections/RecordProtectionsTab';
 import { RecordsTab } from '../records/RecordsTab';
 import { tierLabel, zoneTypeLabel } from '../route53-format';
 import { route53Paths } from '../route53-paths';
 import { useTags } from '../route53-queries';
 import type { HostedZoneDetail } from '../route53-types';
+import { AcceleratedRecoveryTab } from './AcceleratedRecoveryTab';
+import { ChangeHistoryTab } from './ChangeHistoryTab';
+import { GuardrailsTab } from './GuardrailsTab';
 import {
   readZoneTab,
   ZONE_TAB_PARAM,
@@ -29,10 +34,20 @@ import './zone-page.css';
 
 const PRIVATE_TEST_REASON = 'Route 53 cannot test the records of a private hosted zone.';
 
-function tabContent(tab: ZoneTabId, zone: HostedZoneDetail) {
+function tabContent(tab: ZoneTabId, zone: HostedZoneDetail, onUpgrade: () => void) {
   switch (tab) {
     case 'records':
       return <RecordsTab zone={zone} />;
+    case 'recovery':
+      return <AcceleratedRecoveryTab zone={zone} />;
+    case 'dnssec':
+      return <DnssecTab zone={zone} />;
+    case 'guardrails':
+      return <GuardrailsTab zone={zone} onUpgrade={onUpgrade} />;
+    case 'history':
+      return <ChangeHistoryTab zone={zone} onUpgrade={onUpgrade} />;
+    case 'protections':
+      return <RecordProtectionsTab zone={zone} />;
     case 'tags':
       return <TagsTab resourceType="hostedzone" resourceId={zone.id} />;
   }
@@ -105,7 +120,8 @@ function ZoneContent({ zone }: { zone: HostedZoneDetail }) {
             id: tab,
             label: tabLabel(tab),
             // Only the open tab: each one reads its own data
-            content: tab === activeTab ? tabContent(tab, zone) : undefined,
+            content:
+              tab === activeTab ? tabContent(tab, zone, () => openDialog('upgrade')) : undefined,
           }))}
         />
       </SpaceBetween>

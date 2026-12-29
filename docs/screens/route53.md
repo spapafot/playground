@@ -90,6 +90,36 @@ The description, the tags, and for a private hosted zone its VPCs and "Public DN
 
 "Delete selected record?", "Delete the record permanently? This action cannot be undone. Your domain might become unavailable on the internet.", a search field, and a table with Record name, Type and Value/Route traffic to. Playground adds the column Record ID when a record has one, because the records of a routing policy are the same otherwise. All records are deleted in one change: all or none.
 
+### Accelerated recovery
+
+- Only for a public hosted zone. Container "Accelerated recovery" with "Enable the accelerated recovery option to ensure that you can continue to make changes to your public DNS records after an impairment to US East (N. Virginia).", "Status" and the button "Enable" or "Disable".
+- The button is off while the status is changing, and the page follows the status until it is done. The dialog is built without a capture.
+
+### DNSSEC signing
+
+- Only for a public hosted zone. Container "DNSSEC signing" with "DNSSEC signing status" and "Enable DNSSEC signing". While it is off, the note "You have not enabled DNSSEC signing for this hosted zone".
+- Table "Key-signing keys (KSKs)": Name, Status, Creation date, "View details" and "Switch to advanced view". Empty: "No key-signing keys created."
+- **Built without a capture:** everything after signing is enabled. The container then has "View information to create DS record" and "Disable DNSSEC signing". The advanced view adds "Create KSK" and "Actions" (Activate KSK, Deactivate KSK, Delete KSK).
+- **Enable:** a hosted zone with an active KSK is signed with it. Otherwise the dialog creates one: its name, and a customer managed key that exists (`ECC_NIST_P256`, signs, not used by another KSK of the hosted zone) or a new one with an alias and the key policy of the Route 53 guide. If a step fails, the finished ones are taken back.
+- **Order of the way back:** disable signing, deactivate the KSK, delete it. The page switches off an action until its turn comes and says why. The customer managed key stays in KMS, and the dialog says so.
+
+### Change guardrails
+
+- "Name server integrity checks" and "Deletion checks", each with a badge ("Disabled", "Partially enabled (1 of 3)", "Enabled"), "Edit" and a table with Check, Status and What it validates.
+- The first two checks have no switch: Route 53 manages them. The console says that they are always on. In the emulator they are off, so the page shows the status of the API and says which checks the emulator doesn't run.
+- "Deletion checks" of a standard hosted zone has "Upgrade to advanced", and its "Edit" is disabled with the reason.
+- The edit dialogs are built without a capture. They send only the checks that were switched.
+
+### Change history
+
+- Standard: "Change history is an advanced feature" with "Upgrade to advanced".
+- Advanced, built without a capture: a table with Date, Operation, Record changes, Changed by, Comment, Change ID and Request ID, the newest first. The records of the selected change stand below it, with the columns of the Records tab and Action.
+
+### Record protections
+
+- "Record protections" with "Remove record protections", "Add record protection", the search field, Record name, Record type and Comment. Empty: "No record protections", "No record protections have been added to records in this hosted zone."
+- The dialogs are built without a capture. "Add record protection" takes a name with or without a record.
+
 ## Create record
 
 - "Quick create record" with "Record 1" and its button "Delete", "Add another record", "Cancel" and "Create records". All records are created in one change: all or none.
@@ -138,4 +168,9 @@ The description, the tags, and for a private hosted zone its VPCs and "Public DN
 - **Coordinates** can have two decimals and six characters. The emulator answers a longer one with an XML error, so the form checks them.
 - **A hosted zone with records** can't be deleted (`HostedZoneNotEmpty`), with the reason of Route 53.
 - **Public DNS fallback** needs a private hosted zone of the advanced tier. Going back to the standard tier is refused while it is on.
+- **Accelerated recovery** goes to `ENABLING` and is `ENABLED` after less than a second. A private hosted zone can't have it.
+- **DNSSEC:** a KSK needs a key of KMS with the key spec `ECC_NIST_P256`. Its key policy isn't checked. Its name can have only letters, digits and `_`. The same key can't be used twice in a hosted zone. The last active KSK can't be deactivated while the hosted zone is signed, and an active one can't be deleted. A signed hosted zone can be deleted, which AWS refuses. Answers carry no signatures.
+- **Guardrails:** `NS_OCCLUSION_CHECK` and `ALIAS_TARGET_CHECK` refuse a change, with a reason that names the records. `ACTIVE_RECORD_CHECK` and `ACTIVE_DELEGATION_CHECK` can be switched on but refuse nothing. `NS_FORMAT_CHECK` and `NS_DELEGATION_AUTHORITY_CHECK` can't be switched, read as `DISABLED` and refuse nothing. The three deletion checks need the advanced tier.
+- **Tier:** going back to standard is refused while a deletion check is on. The change history is lost then.
+- **Change history:** `ListResourceRecordSetChanges` answers with the records of all changes, so Playground picks those of one change itself.
 - **Record protections** can exist before their record, and then also refuse to create it.

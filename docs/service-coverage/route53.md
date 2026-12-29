@@ -1,6 +1,6 @@
 # Route 53
 
-Playground covers public and private hosted zones with their records: every record type, every routing policy and aliases. It imports zone files and tests what Route 53 answers for a record.
+Playground covers public and private hosted zones with their records: every record type, every routing policy and aliases. It imports zone files and tests what Route 53 answers for a record. A hosted zone has its tier, change guardrails, change history, record protections, accelerated recovery and DNSSEC signing.
 
 Column values are explained in the [coverage index](../service-coverage.md).
 
@@ -36,8 +36,15 @@ Column values are explained in the [coverage index](../service-coverage.md).
 | Alias - S3 website endpoint                                                                        | Setting | Built        | Partial  | The emulator answers with the name of the endpoint                                                        |
 | Alias - VPC endpoint                                                                               | Setting | Built        | Partial  | The emulator answers with the name of the endpoint                                                        |
 | Alias - other services                                                                             | Setting | Out of scope | -        | Services that Playground has no pages for; an existing alias to one is shown and kept                     |
+| Hosted zone - Accelerated recovery tab                                                             | Tab     | Built        | Works    | Public hosted zones only                                                                                  |
+| Hosted zone - DNSSEC signing tab                                                                   | Tab     | Built        | Partial  | The emulator keeps the keys and the setting, its answers carry no signatures                              |
+| DNSSEC signing - Enable and disable                                                                | Action  | Built        | Works    | With a new or an existing key; with the DS record for the parent zone                                     |
+| Key-signing keys - Create, activate, deactivate, delete                                            | Action  | Built        | Works    | The key in KMS can be created with the policy that Route 53 needs                                         |
+| Hosted zone - Change guardrails tab                                                                | Tab     | Built        | Partial  | The emulator runs the NS occlusion check and the alias target check only                                  |
+| Hosted zone - Change history tab                                                                   | Tab     | Built        | Works    | Advanced hosted zones only; the changes with their records                                                |
+| Hosted zone - Record protections tab                                                               | Tab     | Built        | Works    | Also for a name that has no record yet                                                                    |
 | Hosted zone - tags tab                                                                             | Tab     | Built        | Works    |                                                                                                           |
-| Records - Manage record protection                                                                 | Action  | Built        | Works    |                                                                                                           |
+| Records - Manage record protection                                                                 | Action  | Built        | Works    | For the selected records                                                                                  |
 | Registered domains                                                                                 | Nav     | Out of scope | Partial  | Names work without a registration                                                                         |
 | Traffic policies                                                                                   | Nav     | Out of scope | Works    | Versioned trees of routing rules; a record that one made is shown and can't be edited                     |
 | Profiles                                                                                           | Nav     | Out of scope | -        | Shared between accounts; the emulator runs one account                                                    |
