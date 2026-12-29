@@ -19,7 +19,8 @@ const DEFAULT_NAME_SUFFIX_LENGTH = 5;
 const DEFAULT_NAME_PREFIX = 'knowledge-base-quick-start';
 const VALID_CHARACTERS_TEXT = 'Valid characters are a-z, A-Z, 0-9, _ (underscore) and - (hyphen).';
 
-export const DATA_SOURCE_NAME_CONSTRAINT = `${VALID_CHARACTERS_TEXT} The name can have up to 100 characters.`;
+/** Of a data source name and of the identifier of a custom document. */
+export const NAME_CONSTRAINT = `${VALID_CHARACTERS_TEXT} The name can have up to 100 characters.`;
 
 /** The console's suggested service role name starts with this. */
 export const ROLE_NAME_PREFIX = 'AmazonBedrockExecutionRoleForKnowledgeBase';
@@ -33,7 +34,7 @@ const RUNNING_SYNC_STATUSES = new Set(['STARTING', 'IN_PROGRESS', 'STOPPING']);
 const STOPPABLE_SYNC_STATUSES = new Set(['STARTING', 'IN_PROGRESS']);
 
 const KNOWLEDGE_BASE_STATUSES: Record<string, StatusDisplay> = {
-  ACTIVE: { label: 'Active', type: 'success' },
+  ACTIVE: { label: 'Available', type: 'success' },
   CREATING: { label: 'Creating', type: 'in-progress' },
   UPDATING: { label: 'Updating', type: 'in-progress' },
   DELETING: { label: 'Deleting', type: 'in-progress' },
@@ -60,18 +61,18 @@ const SYNC_STATUSES: Record<string, StatusDisplay> = {
   STOPPED: { label: 'Stopped', type: 'stopped' },
 };
 
-const DOCUMENT_STATUSES: Record<string, StatusDisplay> = {
-  INDEXED: { label: 'Indexed', type: 'success' },
-  PARTIALLY_INDEXED: { label: 'Partially indexed', type: 'warning' },
-  METADATA_PARTIALLY_INDEXED: { label: 'Metadata partially indexed', type: 'warning' },
-  METADATA_UPDATE_FAILED: { label: 'Metadata update failed', type: 'error' },
-  FAILED: { label: 'Failed', type: 'error' },
-  IGNORED: { label: 'Ignored', type: 'stopped' },
-  PENDING: { label: 'Pending', type: 'pending' },
-  STARTING: { label: 'Starting', type: 'in-progress' },
-  IN_PROGRESS: { label: 'In progress', type: 'in-progress' },
-  DELETING: { label: 'Deleting', type: 'in-progress' },
-  DELETE_IN_PROGRESS: { label: 'Deleting', type: 'in-progress' },
+const DOCUMENT_STATUS_TYPES: Record<string, StatusDisplay['type']> = {
+  INDEXED: 'success',
+  PARTIALLY_INDEXED: 'warning',
+  METADATA_PARTIALLY_INDEXED: 'warning',
+  METADATA_UPDATE_FAILED: 'error',
+  FAILED: 'error',
+  IGNORED: 'stopped',
+  PENDING: 'pending',
+  STARTING: 'in-progress',
+  IN_PROGRESS: 'in-progress',
+  DELETING: 'in-progress',
+  DELETE_IN_PROGRESS: 'in-progress',
 };
 const DELETING_DOCUMENT_STATUSES = new Set(['DELETING', 'DELETE_IN_PROGRESS']);
 const SEARCHABLE_DOCUMENT_STATUSES = new Set([
@@ -87,10 +88,10 @@ const TRANSITIONAL_DOCUMENT_STATUSES = new Set([
 ]);
 
 const KNOWLEDGE_BASE_TYPES: Record<string, string> = {
-  MANAGED: 'Managed',
-  VECTOR: 'Vector store',
+  MANAGED: 'Managed KB',
+  VECTOR: 'Unstructured Vector Store KB',
   KENDRA: 'Kendra GenAI index',
-  SQL: 'Structured data store',
+  SQL: 'Structured Data Store KB',
 };
 
 const VECTOR_STORE_TYPES: Record<string, string> = {
@@ -136,8 +137,8 @@ export function syncStatus(status: string): StatusDisplay {
   return lookUpStatus(SYNC_STATUSES, status);
 }
 
-export function documentStatus(status: string): StatusDisplay {
-  return lookUpStatus(DOCUMENT_STATUSES, status);
+export function documentStatusType(status: string): StatusDisplay['type'] {
+  return DOCUMENT_STATUS_TYPES[status] ?? 'info';
 }
 
 export function formatKnowledgeBaseType(type: string | null): string {
@@ -201,6 +202,10 @@ export function canStopSync(job: Pick<IngestionJob, 'status'>): boolean {
 /** The console's KB name hint, with the character count. */
 export function knowledgeBaseNameConstraint(name: string): string {
   return `${VALID_CHARACTERS_TEXT} Character count: ${name.length}/${MAX_RESOURCE_NAME_LENGTH}.`;
+}
+
+export function descriptionConstraint(description: string): string {
+  return `Character count: ${description.length}/${MAX_DESCRIPTION_LENGTH}.`;
 }
 
 /** The form error for a knowledge base or data source name, or null when it is valid. */

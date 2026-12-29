@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { MAX_PHRASES, toVocabularyValues, validateVocabularyForm } from './vocabulary-form';
+import {
+  MAX_PHRASES,
+  toVocabularyValues,
+  validateVocabularyForm,
+  vocabularyUpdates,
+} from './vocabulary-form';
 
 function valuesWith(phraseCount: number) {
   const phrases = Array.from({ length: phraseCount }, (_, index) => ({
@@ -42,7 +47,27 @@ describe('validateVocabularyForm', () => {
     expect(validateVocabularyForm(valuesWith(0)).phraseCount).toBe('Add at least one phrase.');
     expect(validateVocabularyForm(values).phrases).toEqual([
       { text: 'Enter a word or a phrase.', displayAsText: null },
-      { text: 'Up to 256 characters.', displayAsText: 'Up to 256 characters.' },
+      { text: 'Max of 256 characters.', displayAsText: 'Max of 256 characters.' },
     ]);
+  });
+});
+
+describe('vocabularyUpdates', () => {
+  const NAPROXEN = { text: 'naproxen', displayAsText: '' };
+  const ONCE = { ...valuesWith(0), phrases: [NAPROXEN] };
+  const TWICE = { ...valuesWith(0), phrases: [NAPROXEN, NAPROXEN] };
+
+  it('should count a phrase as often as the list holds it', () => {
+    expect(vocabularyUpdates(ONCE, TWICE)).toEqual(['Phrases to add (1): naproxen']);
+    expect(vocabularyUpdates(TWICE, ONCE)).toEqual(['Phrases to delete (1): naproxen']);
+    expect(vocabularyUpdates(TWICE, TWICE)).toEqual([]);
+  });
+
+  it('should not take another order for a change', () => {
+    const phrases = [...valuesWith(2).phrases];
+
+    expect(
+      vocabularyUpdates(valuesWith(2), { ...valuesWith(2), phrases: phrases.reverse() }),
+    ).toEqual([]);
   });
 });

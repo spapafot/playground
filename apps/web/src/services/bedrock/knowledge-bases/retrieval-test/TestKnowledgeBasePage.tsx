@@ -16,7 +16,7 @@ import type { KnowledgeBase } from '../knowledge-bases-types';
 import { ConfigurationsPane } from './ConfigurationsPane';
 import {
   canAsk,
-  DEFAULT_TEST_CONFIGURATIONS,
+  defaultTestConfigurations,
   hasConfigurationErrors,
   type TestConfigurations,
   toQuestion,
@@ -33,7 +33,8 @@ const NO_ERRORS = { retrieval: {}, added: {}, generation: {}, orchestration: {} 
 
 function KnowledgeBaseTest({ knowledgeBase }: { knowledgeBase: KnowledgeBase }) {
   const navigate = useNavigate();
-  const [configurations, setConfigurations] = useState(DEFAULT_TEST_CONFIGURATIONS);
+  const isManaged = knowledgeBase.type === 'MANAGED';
+  const [configurations, setConfigurations] = useState(() => defaultTestConfigurations(isManaged));
   const [question, setQuestion] = useState('');
   const [isRefused, setIsRefused] = useState(false);
   const chat = useKnowledgeBaseChat(knowledgeBase.id);
@@ -45,15 +46,15 @@ function KnowledgeBaseTest({ knowledgeBase }: { knowledgeBase: KnowledgeBase }) 
   const hasErrors = hasConfigurationErrors(configurations);
 
   function changeConfigurations(changes: Partial<TestConfigurations>): void {
-    // Another API or model starts a new conversation
-    if ('api' in changes || 'model' in changes) chat.clear();
+    // The answers stay when another API is chosen, but another model starts a new conversation
+    if ('model' in changes) chat.clear();
     setConfigurations((current) => ({ ...current, ...changes }));
   }
 
   function resetConfigurations(): void {
     chat.clear();
     setIsRefused(false);
-    setConfigurations(DEFAULT_TEST_CONFIGURATIONS);
+    setConfigurations(defaultTestConfigurations(isManaged));
   }
 
   function run(): void {
@@ -116,7 +117,7 @@ function KnowledgeBaseTest({ knowledgeBase }: { knowledgeBase: KnowledgeBase }) 
                 />
               }
               chat={chat}
-              isManaged={knowledgeBase.type === 'MANAGED'}
+              knowledgeBase={knowledgeBase}
               isReady={canAsk(configurations)}
               question={question}
               onQuestionChange={setQuestion}

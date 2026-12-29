@@ -1,82 +1,91 @@
 import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
-import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
+import ColumnLayout from '@cloudscape-design/components/column-layout';
+import KeyValuePairs, {
+  type KeyValuePairsProps,
+} from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
+import { CopyableValue } from '../../../components/CopyableValue';
 import { JsonBlock } from '../../../components/JsonBlock';
 import { EMPTY_VALUE } from '../../../config';
-import { useModelName } from '../components/use-model-name';
-import {
-  cachingLabel,
-  OTHER_CONTENT_TEXT,
-  roleLabel,
-  toolChoiceLabel,
-  toolsText,
-} from './prompt-format';
-import type { Prompt } from './prompt-types';
+import { cachingLabel, OTHER_CONTENT_TEXT, roleLabel } from './prompt-format';
+import { toolConfigurationText } from './prompt-tools';
+import type { Prompt, PromptTemplate } from './prompt-types';
+import { PromptText } from './PromptText';
 
-function listOrEmpty(values: readonly string[]): string {
-  return values.join(', ') || EMPTY_VALUE;
+function configurationItems(prompt: Prompt): KeyValuePairsProps.Item[] {
+  const { additionalModelRequestFields: fields, toolConfiguration } = prompt;
+  const resource = prompt.modelId ?? prompt.agentArn;
+  return [
+    {
+      label: 'Generative AI resource',
+      value: resource ? (
+        <CopyableValue label="Generative AI resource" value={resource} />
+      ) : (
+        EMPTY_VALUE
+      ),
+    },
+    { label: 'Temperature', value: prompt.temperature ?? EMPTY_VALUE },
+    { label: 'Top P', value: prompt.topP ?? EMPTY_VALUE },
+    { label: 'Maximum output tokens', value: prompt.maxTokens ?? EMPTY_VALUE },
+    { label: 'Stop sequences', value: prompt.stopSequences.join(', ') || EMPTY_VALUE },
+    {
+      label: 'Additional model request fields',
+      value: fields ? (
+        <JsonBlock text={JSON.stringify(fields, null, 2)} label="Additional model request fields" />
+      ) : (
+        'Not configured'
+      ),
+    },
+    ...(toolConfiguration.tools.length > 0
+      ? [
+          {
+            label: 'Tools',
+            value: <JsonBlock text={toolConfigurationText(toolConfiguration)} label="Tools" />,
+          },
+        ]
+      : []),
+    { label: 'Caching', value: cachingLabel(prompt.caching) },
+  ];
 }
 
-/** The messages and the configurations of a draft or a version, for reading. */
-export function PromptContent({ prompt }: { prompt: Prompt }) {
-  const modelName = useModelName();
-  const { template, additionalModelRequestFields } = prompt;
-  const { tools, toolChoice } = prompt.toolConfiguration;
-  if (!template) {
-    return <Box color="text-status-inactive">The draft has no message yet.</Box>;
-  }
+function PromptMessages({ template }: { template: PromptTemplate }) {
   return (
-    <SpaceBetween size="l">
+    <SpaceBetween size="m">
       {template.hasOtherContent && <Alert type="info">{OTHER_CONTENT_TEXT}</Alert>}
       {template.system !== '' && (
         <div>
           <Box variant="awsui-key-label">System instructions</Box>
-          <JsonBlock text={template.system} label="System instructions" />
+          <PromptText text={template.system} label="System instructions" />
         </div>
       )}
       {template.messages.map(({ role, text }, index) => (
         <div key={index}>
           <Box variant="awsui-key-label">{roleLabel(role)} message</Box>
-          <JsonBlock text={text} label={`${roleLabel(role)} message ${index + 1}`} />
+          <PromptText text={text} label={`${roleLabel(role)} message ${index + 1}`} />
         </div>
       ))}
-      <KeyValuePairs
-        columns={3}
-        items={[
-          {
-            label: 'Generative AI resource',
-            value: prompt.agentArn ?? (prompt.modelId ? modelName(prompt.modelId) : EMPTY_VALUE),
-          },
-          { label: 'Temperature', value: prompt.temperature ?? EMPTY_VALUE },
-          { label: 'Top P', value: prompt.topP ?? EMPTY_VALUE },
-          { label: 'Maximum length', value: prompt.maxTokens ?? EMPTY_VALUE },
-          { label: 'Stop sequences', value: listOrEmpty(prompt.stopSequences) },
-          { label: 'Variables', value: listOrEmpty(template.variables) },
-          { label: 'Tools', value: listOrEmpty(tools.map((tool) => tool.name)) },
-          {
-            label: 'Tool choice',
-            value: tools.length > 0 ? toolChoiceLabel(toolChoice) : EMPTY_VALUE,
-          },
-          { label: 'Prompt caching', value: cachingLabel(prompt.caching) },
-        ]}
-      />
-      {tools.length > 0 && (
-        <div>
-          <Box variant="awsui-key-label">Tool definitions</Box>
-          <JsonBlock text={toolsText(tools)} label="Tool definitions" />
-        </div>
-      )}
-      {additionalModelRequestFields && (
-        <div>
-          <Box variant="awsui-key-label">Additional model request fields</Box>
-          <JsonBlock
-            text={JSON.stringify(additionalModelRequestFields, null, 2)}
-            label="Additional model request fields"
-          />
-        </div>
-      )}
     </SpaceBetween>
+  );
+}
+
+/** The messages and the configurations of a draft or a version, side by side, for reading. */
+export function PromptContent({ prompt }: { prompt: Prompt }) {
+  const { template } = prompt;
+  if (!template) {
+    return <Box color="text-status-inactive">The draft has no message yet.</Box>;
+  }
+  return (
+    <ColumnLayout columns={2} variant="text-grid">
+      <SpaceBetween size="m">
+        <Box variant="h3">Prompt</Box>
+        <PromptMessages template={template} />
+      </SpaceBetween>
+      <SpaceBetween size="m">
+        <Box variant="h3">Configurations</Box>
+        <KeyValuePairs columns={1} items={configurationItems(prompt)} />
+      </SpaceBetween>
+    </ColumnLayout>
   );
 }

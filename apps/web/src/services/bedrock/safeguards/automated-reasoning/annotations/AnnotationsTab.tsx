@@ -12,11 +12,11 @@ interface AnnotationsTabProps {
   rules: PolicyDefinition['rules'];
 }
 
-/** The "Annotations" tab of a policy; its content is built without a capture. */
+/** The "Annotations" tab of a policy. */
 export function AnnotationsTab({ policyId, build, rules }: AnnotationsTabProps) {
   if (build) return <AnnotationsSection policyId={policyId} workflowId={build.id} rules={rules} />;
   return (
-    <Container header={<Header variant="h2">Annotations</Header>}>
+    <Container header={<Header variant="h2">Unapplied annotations</Header>}>
       <Box color="text-body-secondary">
         Annotations belong to a completed build, and the policy has none.
       </Box>

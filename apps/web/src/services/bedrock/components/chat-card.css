@@ -1,0 +1,32 @@
+/* The questions and answers of a test, each in a card of its own */
+.chat-card {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--playground-color-border);
+  border-radius: 8px;
+}
+
+.chat-card--answer {
+  background: var(--playground-color-background-hover);
+}
+
+.chat-card--selected {
+  border-color: var(--playground-color-accent);
+}
+
+.chat-card__avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--playground-color-background-hover);
+}
+
+.chat-card--answer .chat-card__avatar {
+  background: var(--playground-color-accent);
+  color: var(--playground-color-background-surface);
+}

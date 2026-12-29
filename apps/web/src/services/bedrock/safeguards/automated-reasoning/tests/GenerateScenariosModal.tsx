@@ -1,12 +1,13 @@
 import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
+import FormField from '@cloudscape-design/components/form-field';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Toggle from '@cloudscape-design/components/toggle';
 import type { UseQueryResult } from '@tanstack/react-query';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import type { ApiError } from '../../../../../api/client';
 import { DialogError } from '../../../../../components/DialogError';
@@ -21,6 +22,7 @@ import type { BuildResults, BuildWorkflow, PolicyScenario } from '../../safeguar
 import { isSameDefinition } from '../policy-builds';
 import { useCreatePolicyTest } from './policy-tests-queries';
 import type { PolicyTest } from './policy-tests-types';
+import './generate-scenarios.css';
 
 interface GenerateScenariosModalProps {
   policyId: string;
@@ -35,12 +37,15 @@ function scenarioText({ alternateExpression, expression }: PolicyScenario): stri
   return alternateExpression || expression;
 }
 
+/** "Related rules" and "Expected result" are Playground's own. */
 function ScenarioDetails({
   scenario,
   definition,
+  regenerateButton,
 }: {
   scenario: PolicyScenario;
   definition: BuildResults['definition'];
+  regenerateButton: ReactNode;
 }) {
   const [showsLogic, setShowsLogic] = useState(false);
   const rules = scenario.ruleIds.map((ruleId) => {
@@ -50,19 +55,26 @@ function ScenarioDetails({
   });
   return (
     <SpaceBetween size="m">
-      <Toggle checked={showsLogic} onChange={({ detail }) => setShowsLogic(detail.checked)}>
-        Show SMT-LIB
-      </Toggle>
+      <div className="bedrock-scenario-tools">
+        <Toggle checked={showsLogic} onChange={({ detail }) => setShowsLogic(detail.checked)}>
+          Show SMT-LIB
+        </Toggle>
+        {regenerateButton}
+      </div>
+      <FormField
+        stretch
+        label="Based on the rules in this policy, Automated Reasoning checks thinks this is a possible scenario"
+      >
+        <Box variant="code">{showsLogic ? scenario.expression : scenarioText(scenario)}</Box>
+      </FormField>
+      <FormField stretch label="Is this possible?">
+        <Box>
+          Save the scenario as a test if it is. If it isn&apos;t, a rule of the policy is wrong or
+          missing.
+        </Box>
+      </FormField>
       <KeyValuePairs
         items={[
-          {
-            label: 'Scenario',
-            value: showsLogic ? (
-              <Box variant="code">{scenario.expression}</Box>
-            ) : (
-              scenarioText(scenario)
-            ),
-          },
           {
             label: 'Related rules',
             value: (
@@ -106,12 +118,12 @@ function ScenariosProgress({
   if (build.data && build.data.status !== 'COMPLETED' && !isBuildRunning(build.data.status)) {
     return <Alert type="error">The build of the scenarios did not complete.</Alert>;
   }
-  return <LoadingState text="Generating scenarios" />;
+  return <LoadingState text="Generating policy scenarios..." />;
 }
 
 /**
- * "Generate scenarios", built without a capture: the scenarios of a GENERATE_POLICY_SCENARIOS
- * build, one after the other. Mount it only while it is open.
+ * "Generate test from policy rules": the scenarios of a GENERATE_POLICY_SCENARIOS build, one after
+ * the other. Mount it only while it is open.
  */
 export function GenerateScenariosModal({
   policyId,
@@ -155,39 +167,34 @@ export function GenerateScenariosModal({
     <Modal
       visible
       size="large"
-      header="Generate scenarios"
+      header="Generate test from policy rules"
       closeAriaLabel="Close dialog"
       onDismiss={onDismiss}
       footer={
         <Box float="right">
           <SpaceBetween direction="horizontal" size="xs">
             <Button variant="link" onClick={onDismiss}>
-              Cancel
+              Close
             </Button>
-            {scenario && (
-              <Button disabled={createTest.isPending || unsaved.length < 2} onClick={showNext}>
-                Regenerate scenario
+            <DoubleClickGuard>
+              <Button
+                disabled={!scenario || createTest.isPending}
+                onClick={() => scenario && save(scenario, onDismiss)}
+              >
+                Save and close
               </Button>
-            )}
+            </DoubleClickGuard>
             {/* The next scenario takes the place of the saved one, under the same buttons */}
-            {scenario && (
-              <DoubleClickGuard>
-                <Button loading={createTest.isPending} onClick={() => save(scenario)}>
-                  Save and add another
-                </Button>
-              </DoubleClickGuard>
-            )}
-            {scenario && (
-              <DoubleClickGuard>
-                <Button
-                  variant="primary"
-                  disabled={createTest.isPending}
-                  onClick={() => save(scenario, onDismiss)}
-                >
-                  Save and close
-                </Button>
-              </DoubleClickGuard>
-            )}
+            <DoubleClickGuard>
+              <Button
+                variant="primary"
+                disabled={!scenario}
+                loading={createTest.isPending}
+                onClick={() => scenario && save(scenario)}
+              >
+                Save and add another
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }
@@ -200,11 +207,20 @@ export function GenerateScenariosModal({
               choose Generate to get those of the new one.
             </Alert>
           )}
-          <Box>
-            Save the scenario as a test if it can happen. If it can&apos;t, a rule of the policy is
-            wrong or missing.
-          </Box>
-          <ScenarioDetails scenario={scenario} definition={results.data?.definition ?? null} />
+          <ScenarioDetails
+            scenario={scenario}
+            definition={results.data?.definition ?? null}
+            regenerateButton={
+              <Button
+                variant="inline-link"
+                iconName="refresh"
+                disabled={createTest.isPending || unsaved.length < 2}
+                onClick={showNext}
+              >
+                Regenerate scenario
+              </Button>
+            }
+          />
           {failure && <DialogError error={failure} />}
         </SpaceBetween>
       ) : (

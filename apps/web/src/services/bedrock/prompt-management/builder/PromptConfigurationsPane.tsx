@@ -1,54 +1,112 @@
-import AttributeEditor from '@cloudscape-design/components/attribute-editor';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
-import Input from '@cloudscape-design/components/input';
-import Select from '@cloudscape-design/components/select';
+import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { InfoLink } from '../../../../components/InfoLink';
-import { JsonEditor } from '../../../../components/JsonEditor';
-import { hasTextOutput } from '../../catalog/catalog-format';
 import type { PromptCaching } from '../../catalog/catalog-types';
-import { ModelSelectorModal } from '../../components/ModelSelectorModal';
+import {
+  HUNDREDTHS,
+  MAX_SLIDER_TOKENS,
+  SliderNumberField,
+} from '../../components/SliderNumberField';
+import { StopSequencesField } from '../../components/StopSequencesField';
 import { MAX_STOP_SEQUENCES, type PromptFormErrors, type PromptFormValues } from '../prompt-form';
-import { CACHING_OPTIONS, toolChoiceLabel } from '../prompt-format';
-import { useModelName } from '../../components/use-model-name';
+import { CACHING_OPTIONS } from '../prompt-format';
+import { AdditionalFieldsModal } from './AdditionalFieldsModal';
 import { ConfigureToolsModal } from './ConfigureToolsModal';
+import { PromptModelField } from './PromptModelField';
 
-const FIELDS_EDITOR_HEIGHT_PX = 120;
-const DEFAULT_TEXT = 'Model default';
-
-interface NumberFieldProps {
-  label: string;
-  description: string;
-  value: string;
-  errorText?: string;
-  onChange: (value: string) => void;
-}
-
-function NumberField({ label, description, value, errorText, onChange }: NumberFieldProps) {
-  return (
-    <FormField label={label} description={description} errorText={errorText}>
-      <Input
-        type="number"
-        inputMode="decimal"
-        step="any"
-        value={value}
-        placeholder={DEFAULT_TEXT}
-        onChange={({ detail }) => onChange(detail.value)}
-      />
-    </FormField>
-  );
-}
+/** Every parameter as the model sets it itself. */
+const MODEL_DEFAULTS = { temperature: '', topP: '', maxTokens: '', stopSequences: [] };
 
 interface PromptConfigurationsPaneProps {
   values: PromptFormValues;
   errors: PromptFormErrors | null;
   agentArn: string | null;
   onChange: (changes: Partial<PromptFormValues>) => void;
+}
+
+/** The parameters of the chosen model. An empty field takes the default of the model. */
+function InferenceParameters({
+  values,
+  errors,
+  onChange,
+}: Omit<PromptConfigurationsPaneProps, 'agentArn'>) {
+  const [isConfiguringFields, setIsConfiguringFields] = useState(false);
+  const hasFields = values.additionalFields.trim() !== '';
+  return (
+    <SpaceBetween size="s">
+      <ExpandableSection defaultExpanded headerText="Length">
+        <SpaceBetween size="s">
+          <SliderNumberField
+            label="Maximum output tokens"
+            value={values.maxTokens}
+            min={1}
+            max={MAX_SLIDER_TOKENS}
+            stepsPerUnit={1}
+            errorText={errors?.maxTokens}
+            onChange={(maxTokens) => onChange({ maxTokens })}
+          />
+          <StopSequencesField
+            value={values.stopSequences}
+            max={MAX_STOP_SEQUENCES}
+            onChange={(stopSequences) => onChange({ stopSequences })}
+          />
+        </SpaceBetween>
+      </ExpandableSection>
+      <ExpandableSection defaultExpanded headerText="Randomness and diversity">
+        <SpaceBetween size="s">
+          <SliderNumberField
+            label="Temperature"
+            value={values.temperature}
+            min={0}
+            max={1}
+            stepsPerUnit={HUNDREDTHS}
+            errorText={errors?.temperature}
+            onChange={(temperature) => onChange({ temperature })}
+          />
+          <SliderNumberField
+            label="Top P"
+            value={values.topP}
+            min={0}
+            max={1}
+            stepsPerUnit={HUNDREDTHS}
+            errorText={errors?.topP}
+            onChange={(topP) => onChange({ topP })}
+          />
+        </SpaceBetween>
+      </ExpandableSection>
+      <ExpandableSection headerText="Additional model request fields" defaultExpanded={hasFields}>
+        <SpaceBetween size="s">
+          <Box fontSize="body-s" color="text-body-secondary">
+            Include additional model request fields in JSON schema.
+          </Box>
+          <Box>
+            {hasFields
+              ? 'Additional model request fields are configured.'
+              : 'No additional model request fields are configured.'}
+          </Box>
+          <Button iconName="edit" formAction="none" onClick={() => setIsConfiguringFields(true)}>
+            Configure
+          </Button>
+        </SpaceBetween>
+      </ExpandableSection>
+      {isConfiguringFields && (
+        <AdditionalFieldsModal
+          value={values.additionalFields}
+          onDismiss={() => setIsConfiguringFields(false)}
+          onSave={(additionalFields) => {
+            onChange({ additionalFields });
+            setIsConfiguringFields(false);
+          }}
+        />
+      )}
+    </SpaceBetween>
+  );
 }
 
 /** The "Configurations" pane: the model, the inference parameters, the tools and the caching. */
@@ -58,21 +116,11 @@ export function PromptConfigurationsPane({
   agentArn,
   onChange,
 }: PromptConfigurationsPaneProps) {
-  const modelName = useModelName();
-  const [isSelecting, setIsSelecting] = useState(false);
   const [isConfiguringTools, setIsConfiguringTools] = useState(false);
-  const { modelId, stopSequences, caching } = values;
+  const { modelId, caching } = values;
   const [isCachingOpen, setIsCachingOpen] = useState(caching !== 'NONE');
   const hasResource = modelId !== '' || agentArn !== null;
-  const { tools, toolChoice } = values.toolConfiguration;
-
-  function changeStopSequence(index: number, sequence: string): void {
-    onChange({
-      stopSequences: stopSequences.map((current, position) =>
-        position === index ? sequence : current,
-      ),
-    });
-  }
+  const { tools } = values.toolConfiguration;
 
   return (
     <>
@@ -80,99 +128,29 @@ export function PromptConfigurationsPane({
         <Box variant="h2">
           Configurations - <i>Optional</i> <InfoLink topic="Prompt configurations" />
         </Box>
-        <FormField label="Generative AI resource">
-          <SpaceBetween size="xs">
+        <PromptModelField
+          modelId={modelId}
+          agentArn={agentArn}
+          onChange={(newModelId) => onChange({ modelId: newModelId })}
+          // The fields hide with the model, so they must not keep values that would be saved
+          onRemove={() => onChange({ modelId: '', additionalFields: '', ...MODEL_DEFAULTS })}
+        />
+        <SpaceBetween size="s">
+          <div className="prompt-builder__parameters">
+            <Box fontWeight="bold">Inference parameters</Box>
             {hasResource && (
-              <div>
-                <Box>{modelId ? modelName(modelId) : agentArn}</Box>
-                <Box fontSize="body-s" color="text-body-secondary">
-                  {modelId}
-                </Box>
-              </div>
+              <Button
+                variant="inline-link"
+                formAction="none"
+                ariaLabel="Reset inference parameters"
+                onClick={() => onChange(MODEL_DEFAULTS)}
+              >
+                Reset
+              </Button>
             )}
-            <Button formAction="none" onClick={() => setIsSelecting(true)}>
-              {modelId ? 'Change model' : 'Select model'}
-            </Button>
-          </SpaceBetween>
-        </FormField>
-        <SpaceBetween size="m">
-          <Box fontWeight="bold">Inference parameters</Box>
+          </div>
           {hasResource ? (
-            <SpaceBetween size="m">
-              <NumberField
-                label="Temperature"
-                description="Lower values make the response more predictable."
-                value={values.temperature}
-                errorText={errors?.temperature}
-                onChange={(temperature) => onChange({ temperature })}
-              />
-              <NumberField
-                label="Top P"
-                description="The share of most likely candidates the model considers for the next token."
-                value={values.topP}
-                errorText={errors?.topP}
-                onChange={(topP) => onChange({ topP })}
-              />
-              <NumberField
-                label="Maximum length"
-                description="The maximum number of tokens to generate in the response."
-                value={values.maxTokens}
-                errorText={errors?.maxTokens}
-                onChange={(maxTokens) => onChange({ maxTokens })}
-              />
-              <FormField
-                stretch
-                label="Stop sequences"
-                description="The model stops generating the response when it generates one of these."
-              >
-                <AttributeEditor
-                  items={stopSequences}
-                  addButtonText="Add stop sequence"
-                  removeButtonText="Remove"
-                  disableAddButton={stopSequences.length >= MAX_STOP_SEQUENCES}
-                  additionalInfo={`You can add up to ${MAX_STOP_SEQUENCES} stop sequences.`}
-                  empty="No stop sequences"
-                  definition={[
-                    {
-                      label: 'Stop sequence',
-                      control: (sequence, index) => (
-                        <Input
-                          value={sequence}
-                          ariaLabel={`Stop sequence ${index + 1}`}
-                          onChange={({ detail }) => changeStopSequence(index, detail.value)}
-                        />
-                      ),
-                      errorText: (_sequence, index) => errors?.stopSequences[index],
-                    },
-                  ]}
-                  onAddButtonClick={() => onChange({ stopSequences: [...stopSequences, ''] })}
-                  onRemoveButtonClick={({ detail }) =>
-                    onChange({
-                      stopSequences: stopSequences.filter(
-                        (_item, index) => index !== detail.itemIndex,
-                      ),
-                    })
-                  }
-                />
-              </FormField>
-              <FormField
-                stretch
-                label={
-                  <>
-                    Additional model request fields - <i>optional</i>
-                  </>
-                }
-                description="A JSON object with parameters that only this model knows."
-              >
-                <JsonEditor
-                  value={values.additionalFields}
-                  height={FIELDS_EDITOR_HEIGHT_PX}
-                  ariaLabel="Additional model request fields"
-                  errorText={errors?.additionalFields}
-                  onChange={(additionalFields) => onChange({ additionalFields })}
-                />
-              </FormField>
-            </SpaceBetween>
+            <InferenceParameters values={values} errors={errors} onChange={onChange} />
           ) : (
             <Box color="text-body-secondary">
               Select model above to view inference configurations
@@ -180,14 +158,14 @@ export function PromptConfigurationsPane({
           )}
         </SpaceBetween>
         <ExpandableSection headerText="Tools" defaultExpanded={tools.length > 0}>
-          <SpaceBetween size="xs">
-            <Box color="text-body-secondary">
-              Functions of your application that the model can ask for.
+          <SpaceBetween size="s">
+            <Box fontSize="body-s" color="text-body-secondary">
+              Include a JSON schema with information for the model to draw from when generating a
+              response.
             </Box>
-            <Box>{tools.map((tool) => tool.name).join(', ') || 'No tools'}</Box>
-            {tools.length > 0 && <Box>Tool choice: {toolChoiceLabel(toolChoice)}</Box>}
+            <Box>{tools.map((tool) => tool.name).join(', ') || 'No tools are configured.'}</Box>
             <Button formAction="none" onClick={() => setIsConfiguringTools(true)}>
-              Configure tools
+              Configure Tools
             </Button>
           </SpaceBetween>
         </ExpandableSection>
@@ -197,16 +175,14 @@ export function PromptConfigurationsPane({
           onChange={({ detail }) => setIsCachingOpen(detail.expanded)}
         >
           <FormField
-            label="Prompt caching"
-            description="Bedrock keeps this part of the prompt for a short time, so that the next request with the same part costs less."
+            description="Reduce costs by caching long and repeated prompt text that is frequently reused in queries."
             errorText={errors?.caching}
           >
-            <Select
-              options={CACHING_OPTIONS}
-              selectedOption={CACHING_OPTIONS.find((option) => option.value === caching) ?? null}
-              onChange={({ detail }) =>
-                onChange({ caching: detail.selectedOption.value as PromptCaching })
-              }
+            <RadioGroup
+              ariaLabel="Caching"
+              value={caching}
+              items={[...CACHING_OPTIONS]}
+              onChange={({ detail }) => onChange({ caching: detail.value as PromptCaching })}
             />
           </FormField>
         </ExpandableSection>
@@ -215,20 +191,9 @@ export function PromptConfigurationsPane({
         <ConfigureToolsModal
           toolConfiguration={values.toolConfiguration}
           onDismiss={() => setIsConfiguringTools(false)}
-          onApply={(toolConfiguration) => {
+          onSave={(toolConfiguration) => {
             onChange({ toolConfiguration });
             setIsConfiguringTools(false);
-          }}
-        />
-      )}
-      {isSelecting && (
-        <ModelSelectorModal
-          visible
-          filterModel={hasTextOutput}
-          onDismiss={() => setIsSelecting(false)}
-          onApply={({ invocationId }) => {
-            onChange({ modelId: invocationId });
-            setIsSelecting(false);
           }}
         />
       )}

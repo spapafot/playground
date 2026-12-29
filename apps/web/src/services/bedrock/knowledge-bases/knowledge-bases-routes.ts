@@ -172,7 +172,7 @@ export const knowledgeBasesRoutes: ServiceRoute[] = [
     breadcrumbs: (params) => [
       ...dataSourceCrumbs(params),
       {
-        text: 'Add documents directly',
+        text: 'Add document directly',
         href: knowledgeBasesPaths.addDocuments(
           knowledgeBaseIdOf(params),
           params.dataSourceId ?? '',

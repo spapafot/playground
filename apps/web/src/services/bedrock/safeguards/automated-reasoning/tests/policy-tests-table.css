@@ -1,0 +1,4 @@
+/* Without a width the label above a short value breaks inside a word */
+.bedrock-test-filter {
+  min-width: 140px;
+}

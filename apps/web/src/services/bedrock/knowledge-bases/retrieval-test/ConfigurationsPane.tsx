@@ -11,15 +11,16 @@ import { InfoLink } from '../../../../components/InfoLink';
 import { Pane } from '../../../../components/PaneLayout';
 import { hasTextOutput } from '../../catalog/catalog-format';
 import { ModelSelectField } from '../../components/ModelSelectField';
-import { formatEmbeddingModel } from '../knowledge-bases-format';
 import type { KnowledgeBase } from '../knowledge-bases-types';
 import { AddManagedKnowledgeBase } from './AddManagedKnowledgeBase';
+import { AgenticModelField } from './AgenticModelField';
 import { KnowledgeBaseSection } from './KnowledgeBaseSection';
 import { ModelStepSections } from './ModelStepSections';
 import {
   type AddedKnowledgeBase,
   configurationsText,
   isAgentic,
+  maxSourceChunks,
   type TestApi,
   type TestConfigurationErrors,
   type TestConfigurations,
@@ -31,11 +32,10 @@ interface ApiOption {
   value: TestApi;
   label: ReactNode;
   description: string;
-  /** Why a Knowledge Base with its own vector store can't use it. */
-  unsupportedText?: string;
+  /** The only kind of Knowledge Base that can use it, and what the others say instead. */
+  only?: { managed: boolean; unsupportedText: string };
 }
 
-/** The descriptions of the first two are built without a capture. */
 const API_OPTIONS: ApiOption[] = [
   {
     value: 'AGENTIC_GENERATE',
@@ -45,9 +45,12 @@ const API_OPTIONS: ApiOption[] = [
       </>
     ),
     description:
-      'A model plans the search, retrieves relevant content and generates a response from it.',
-    unsupportedText:
-      'Not supported for this KB type. Agentic retrieval with answer generation is only available for Managed Knowledge Bases.',
+      'Get synthesized answers from your data through intelligent multi-source retrieval and foundation model-powered response generation.',
+    only: {
+      managed: true,
+      unsupportedText:
+        'Not supported for this KB type. Agentic retrieval with answer generation is only available for Managed Knowledge Bases.',
+    },
   },
   {
     value: 'AGENTIC_RETRIEVE',
@@ -56,9 +59,13 @@ const API_OPTIONS: ApiOption[] = [
         Agentic retrieval only - <i>new</i>
       </>
     ),
-    description: 'A model plans the search and retrieves relevant content from one or more KBs.',
-    unsupportedText:
-      'Not supported for this KB type. Agentic retrieval is only available for Managed Knowledge Bases.',
+    description:
+      'Retrieve relevant passages from your data through intelligent, multi-source retrieval without generating a synthesized response.',
+    only: {
+      managed: true,
+      unsupportedText:
+        'Not supported for this KB type. Agentic retrieval is only available for Managed Knowledge Bases.',
+    },
   },
   {
     value: 'RETRIEVE',
@@ -70,6 +77,11 @@ const API_OPTIONS: ApiOption[] = [
     label: 'Standard retrieval with answer generation',
     description:
       'Query the data sources and generate responses based on the retrieved results by using the specified foundation model.',
+    only: {
+      managed: false,
+      unsupportedText:
+        'Not supported for Managed KBs. Use agentic retrieval with answer generation instead.',
+    },
   },
 ];
 
@@ -95,6 +107,8 @@ export function ConfigurationsPane({
   onReset,
 }: ConfigurationsPaneProps) {
   const generates = value.api === 'GENERATE';
+  const usesAgent = isAgentic(value.api);
+  const maxChunks = maxSourceChunks(value.api);
   const isManaged = knowledgeBase.type === 'MANAGED';
   const added = usedKnowledgeBases(value);
 
@@ -152,28 +166,24 @@ export function ConfigurationsPane({
               <RadioGroup
                 ariaLabel="Retrieval and response generation"
                 value={value.api}
-                items={API_OPTIONS.map(({ unsupportedText, ...option }) =>
-                  unsupportedText && !isManaged
-                    ? { ...option, description: unsupportedText, disabled: true }
+                items={API_OPTIONS.map(({ only, ...option }) =>
+                  only && only.managed !== isManaged
+                    ? { ...option, description: only.unsupportedText, disabled: true }
                     : option,
                 )}
                 onChange={({ detail }) => onChange({ api: detail.value as TestApi })}
               />
-              {value.api !== 'RETRIEVE' && (
+              {usesAgent && (
+                <AgenticModelField
+                  value={value.model}
+                  generatesAnswer={value.api === 'AGENTIC_GENERATE'}
+                  onChange={(model) => onChange({ model })}
+                />
+              )}
+              {generates && (
                 <FormField
-                  label={
-                    isAgentic(value.api) ? (
-                      <>
-                        Model - <i>optional</i>
-                      </>
-                    ) : (
-                      'Model'
-                    )
-                  }
+                  label="Model"
                   description="Choose a model for query planning and response generation."
-                  constraintText={
-                    isAgentic(value.api) && 'Without a model, Bedrock uses one that it manages.'
-                  }
                 >
                   <ModelSelectField
                     value={value.model}
@@ -198,10 +208,12 @@ export function ConfigurationsPane({
             description={
               knowledgeBase.embeddingModelArn
                 ? 'Bedrock embeddings model'
-                : formatEmbeddingModel(knowledgeBase)
+                : 'Managed embeddings model'
             }
             isManaged={isManaged}
             isS3VectorStore={knowledgeBase.vectorStore?.type === 'S3_VECTORS'}
+            isAgentic={usesAgent}
+            maxSourceChunks={maxChunks}
             sections={sections}
             value={value}
             errors={errors.retrieval}
@@ -212,9 +224,11 @@ export function ConfigurationsPane({
               key={other.id}
               id={other.id}
               name={other.name}
-              description="Managed"
+              description="Managed embeddings model"
               isManaged
               isS3VectorStore={false}
+              isAgentic={usesAgent}
+              maxSourceChunks={maxChunks}
               sections={sections}
               value={other}
               errors={errors.added[other.id]}
@@ -224,7 +238,7 @@ export function ConfigurationsPane({
           ))}
           <AddManagedKnowledgeBase
             usedIds={[knowledgeBase.id, ...value.added.map(({ id }) => id)]}
-            isAvailable={value.api === 'AGENTIC_RETRIEVE'}
+            isAvailable={usesAgent}
             onAdd={addKnowledgeBases}
           />
         </SpaceBetween>

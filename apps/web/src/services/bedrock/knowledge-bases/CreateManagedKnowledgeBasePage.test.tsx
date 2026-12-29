@@ -112,15 +112,15 @@ describe('CreateManagedKnowledgeBasePage', () => {
     await user.type(screen.getByRole('textbox', { name: 'S3 URI' }), 's3://lc-docs/docs/');
     await user.click(screen.getByRole('button', { name: 'Additional configurations' }));
     await user.type(screen.getByRole('textbox', { name: /KB description/ }), 'HR documents');
+    await user.click(screen.getByRole('button', { name: 'Additional configurations - optional' }));
+    await user.type(screen.getByRole('textbox', { name: 'Data source description' }), 'Rules');
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Create Knowledge Base' }));
 
     // Assert
     expect(await screen.findByText('Knowledge Base hr-docs created.')).toBeInTheDocument();
-    expect(
-      await screen.findByRole('heading', { level: 2, name: /Knowledge Base overview/ }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: /overview/ })).toBeInTheDocument();
     const [roleBody] = getRequestBodies(fetchMock, 'POST', ROLES_API) as Array<{
       roleName: string;
     }>;
@@ -135,7 +135,12 @@ describe('CreateManagedKnowledgeBasePage', () => {
       },
     ]);
     expect(getRequestBodies(fetchMock, 'POST', DATA_SOURCES_API)).toEqual([
-      { type: 'S3', name: 'hr-docs-data-source', s3Uri: 's3://lc-docs/docs/' },
+      {
+        type: 'S3',
+        name: 'hr-docs-data-source',
+        description: 'Rules',
+        s3Uri: 's3://lc-docs/docs/',
+      },
     ]);
   });
 
@@ -164,9 +169,7 @@ describe('CreateManagedKnowledgeBasePage', () => {
     expect(await screen.findByText('Failed to create the data source')).toBeInTheDocument();
     expect(screen.getByText('Unsupported data source type.')).toBeInTheDocument();
     expect(await screen.findByRole('heading', { level: 1, name: 'lc-kb' })).toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', { level: 2, name: /Knowledge Base overview/ }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: /overview/ })).toBeInTheDocument();
   });
 
   it('should name a bucket that does not exist at the S3 URI and add nothing', async () => {

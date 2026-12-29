@@ -14,7 +14,7 @@ describe('build-assess formatting', () => {
     const text = formatGmtDateTime('2026-11-20T09:05:07.867Z');
 
     // Assert
-    expect(text).toBe('November 20, 2026, 09:05:07 (GMT)');
+    expect(text).toBe('Fri, 20 Nov 2026 09:05:07');
   });
 
   it.each([

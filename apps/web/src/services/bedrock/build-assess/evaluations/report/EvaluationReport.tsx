@@ -1,51 +1,12 @@
 import Alert from '@cloudscape-design/components/alert';
-import Container from '@cloudscape-design/components/container';
-import Header from '@cloudscape-design/components/header';
-import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { isNotFound } from '../../../../../api/client';
-import { EmptyState } from '../../../../../components/EmptyState';
-import { LoadingState } from '../../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../../components/ResourceErrorAlert';
-import { useModelName } from '../../../components/use-model-name';
+import { isEvaluationJobRunning } from '../../build-assess-format';
 import { useEvaluationReport } from '../../build-assess-queries';
 import type { EvaluationJob, EvaluationResult } from '../../build-assess-types';
-import { formatDatasetName, formatTaskType } from '../evaluation-options';
-import { MetricsTable } from './MetricsTable';
-import { PromptsTable } from './PromptsTable';
-
-const TITLE = 'Metrics summary';
-
-function ResultContainer({ result }: { result: EvaluationResult }) {
-  const modelName = useModelName();
-  const { modelIdentifier, taskType, datasetName, unreadableCount } = result;
-  return (
-    <Container header={<Header variant="h2">{TITLE}</Header>}>
-      <SpaceBetween size="l">
-        <KeyValuePairs
-          columns={3}
-          items={[
-            { label: 'Model', value: modelName(modelIdentifier) },
-            { label: 'Task type', value: formatTaskType(taskType) },
-            { label: 'Prompt dataset', value: formatDatasetName(datasetName) },
-            { label: 'Number of prompts', value: result.recordCount },
-            { label: 'Prompts with a response', value: result.responseCount },
-          ]}
-        />
-        {unreadableCount > 0 && (
-          <Alert type="warning">
-            {unreadableCount === 1
-              ? '1 line of the result file is not a result and is left out.'
-              : `${unreadableCount} lines of the result file are not results and are left out.`}
-          </Alert>
-        )}
-        <MetricsTable result={result} />
-        <PromptsTable result={result} />
-      </SpaceBetween>
-    </Container>
-  );
-}
+import { MetricContainer } from './MetricContainer';
 
 /** Why an ended job has no result file. Its failure messages are on the page already. */
 function missingResultsText(job: EvaluationJob): string {
@@ -60,31 +21,41 @@ function missingResultsText(job: EvaluationJob): string {
     : text;
 }
 
-/** The scores of an ended job, read from its result files in S3. Built without a capture. */
-export function EvaluationReport({ job }: { job: EvaluationJob }) {
+interface MetricContainersProps {
+  job: EvaluationJob;
+  results: readonly EvaluationResult[];
+  isLoading?: boolean;
+}
+
+function MetricContainers({ job, results, isLoading = false }: MetricContainersProps) {
+  const metricNames = new Set(job.datasetMetricConfigs.flatMap(({ metricNames }) => metricNames));
+  return (
+    <SpaceBetween size="l">
+      {[...metricNames].map((metricName) => (
+        <MetricContainer
+          key={metricName}
+          metricName={metricName}
+          datasets={job.datasetMetricConfigs.filter((config) =>
+            config.metricNames.includes(metricName),
+          )}
+          results={results}
+          isLoading={isLoading}
+        />
+      ))}
+    </SpaceBetween>
+  );
+}
+
+function EndedJobReport({ job }: { job: EvaluationJob }) {
   const { data: report, error, isPending, refetch } = useEvaluationReport(job.arn);
+  const results = report?.results ?? [];
 
-  if (report && report.results.length > 0) {
-    return (
-      <SpaceBetween size="l">
-        {report.results.map((result) => (
-          <ResultContainer
-            key={`${result.modelIdentifier}/${result.taskType}/${result.datasetName}`}
-            result={result}
-          />
-        ))}
-      </SpaceBetween>
-    );
-  }
-
-  function renderContent() {
-    if (isPending) return <LoadingState text="Loading the results" />;
+  function renderProblem() {
     if (isNotFound(error)) {
       return (
-        <EmptyState
-          title="No results"
-          description="The S3 bucket of the results no longer exists."
-        />
+        <Alert type="info" header="No results">
+          The S3 bucket of the results no longer exists.
+        </Alert>
       );
     }
     if (error) {
@@ -96,8 +67,27 @@ export function EvaluationReport({ job }: { job: EvaluationJob }) {
         />
       );
     }
-    return <EmptyState title="No results" description={missingResultsText(job)} />;
+    if (isPending || results.length > 0) return null;
+    return (
+      <Alert type="info" header="No results">
+        {missingResultsText(job)}
+      </Alert>
+    );
   }
 
-  return <Container header={<Header variant="h2">{TITLE}</Header>}>{renderContent()}</Container>;
+  return (
+    <SpaceBetween size="l">
+      {renderProblem()}
+      <MetricContainers job={job} results={results} isLoading={isPending} />
+    </SpaceBetween>
+  );
+}
+
+/** The metrics of a job. The scores come from its result files in S3, once it has ended. */
+export function EvaluationReport({ job }: { job: EvaluationJob }) {
+  return isEvaluationJobRunning(job.status) ? (
+    <MetricContainers job={job} results={[]} />
+  ) : (
+    <EndedJobReport job={job} />
+  );
 }

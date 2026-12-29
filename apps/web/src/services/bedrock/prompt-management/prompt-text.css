@@ -1,0 +1,11 @@
+.prompt-text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.prompt-text__variable {
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: var(--playground-color-background-selected);
+  color: var(--playground-color-text-heading);
+}

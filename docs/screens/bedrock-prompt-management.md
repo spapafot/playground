@@ -4,7 +4,7 @@ The prompt area of the Bedrock console (see `bedrock.md` for the shared chrome, 
 
 ## Captures
 
-`31-prompt-management.html` (the empty list) and `32-create-prompt.html` (the "Create prompt" dialog), see `bedrock.md`. A saved console page of 2026-12-28 shows the prompt builder of a prompt without a model. Every other screen is **built without a capture**: page, section, button and field names in bold come from the console steps in the AWS documentation ("Create a prompt using Prompt management" and the pages after it); everything else is a convention of the console's other pages.
+`31-prompt-management.html` (the empty list) and `32-create-prompt.html` (the "Create prompt" dialog), see `bedrock.md`. Saved console pages of 2026-12-28 show the prompt builder without and with a model, its answer, "Configure Tools", and the prompt details with one version. **Built without a capture**: the version details, the dialogs for the overview, the tags and the additional model request fields, a prompt with several messages, and the details of a prompt with tools or system instructions. They follow the console's other pages.
 
 ## Routes
 
@@ -37,49 +37,53 @@ A dialog:
 
 ## Prompt details
 
-- "**Overview**" with "**Edit**": a dialog with the name and the description, button "**Save**". Only what changed is sent.
-- "**Prompt draft**" with "**Edit in prompt builder**": the messages, the model, the inference parameters, the variables, the tools with the tool choice, the prompt caching, the tool definitions (JSON) and the additional fields of the saved draft.
-- "**Prompt versions**": Version, Description, Creation time; "**Delete**" (type "**confirm**") and "**Create version**" (a dialog with an optional description). A version opens "Version details" with its content and its own test window.
-- Tags. Header action "**Delete**": also deletes every version.
+- H1 and last breadcrumb "Prompt details: `<name>`", header action "Delete prompt" (type "confirm"; also deletes every version).
+- "Overview" with "Edit", four columns: "Name" and "Description"; "Date created" and "Last updated"; "Prompt ARN" (copy); "Encryption settings" ("AWS managed" or the ARN of the KMS key). "Edit" is a dialog with the name and the description, button "Save". Only what changed is sent.
+- "Tags (`<n>`)" with "Manage tags". The console writes "Manage Tags" and repeats the button in the empty table; Playground uses the tags table of its other Bedrock pages.
+- "Prompt draft" (Info) with "Create version" and "Edit in prompt builder", two columns:
+  - "Prompt": "System instructions", "User message" and so on, with the variables marked.
+  - "Configurations": "Generative AI resource" (the model ID, copy), "Temperature", "Top P", "Maximum output tokens", "Stop sequences", "Additional model request fields" ("Not configured"), "Tools" (JSON, only when there are any), "Caching".
+- "Prompt versions (`<n>`)" (Info): "A prompt version is a snapshot of a prompt message and its configuration at the moment in time that it was created." Columns "Name" ("Version 1") and "Date created", action "Delete" (type "confirm"). The search box is Playground's own. A version opens "Version details" with its content and its own test window.
+- "Create version" makes the version at once, without a dialog. A description that another tool gave to a version shows on its page.
 
 ## Prompt builder
 
-Captured with a chat prompt that has no model. What the page shows once a model is chosen, the open sections "Tools" and "Caching", and an answer are built without a capture.
-
-- H1 "Prompt builder: `<name>`" (Info) with "Delete" (the dialog of the list, then back to the list), "Test" (opens the test window; disabled while it is open), "Create version" (only without unsaved changes, because Bedrock takes the saved draft) and "Save draft". After a save the page stays open. Failures and changes from elsewhere show below the heading.
+- H1 "Prompt builder: `<name>`" (Info) with "Delete" (the dialog of the list, then back to the list), "Test" (opens the test window; disabled while it is open), "Create version" (at once; only without unsaved changes, because Bedrock takes the saved draft) and "Save draft". After a save the page stays open. Failures and changes from elsewhere show below the heading.
 - One container with two parts, side by side, or one below the other when it is narrow:
   - "Prompt": "Provide a text prompt. Create variables by enclosing a name with double curly braces, as in {{variable}}. In the Test variables section, you can specify values to replace the variables when testing."
     - "System instructions - Optional" (expandable, open): "Provide context or instructions for the model to consider before generating a response.", `Enter system instructions. e.g. "You are a friendly customer service agent"`.
-    - "User message", then "Assistant message 2", "User message 3" and so on for those that "Add message" adds.
+    - The prompt ("Enter prompt"), without a label while it is the only message. "Add message" adds more: "User message", "Assistant message 2", "User message 3" and so on.
     - "You can add a maximum of 20 variables. When adding variables, valid characters are a-z, A-Z, 0-9 and _ (underscore). The variable name must start with a letter and can have up to 100 characters." The API also takes a hyphen and a digit at the start, so Playground does not refuse them.
   - "Configurations - Optional" (Info):
-    - "Generative AI resource" with "Select model" (the shared dialog), later the name and the ID of the model and "Change model".
-    - "Inference parameters": "Select model above to view inference configurations", later "Temperature", "Top P", "Maximum length", up to 4 stop sequences (an empty field takes the model's default) and "**Additional model request fields**" (JSON).
-    - "Tools" (expandable): the names, the tool choice and "**Configure tools**".
-    - "Caching" (expandable): "**Prompt caching**". It opens by itself when the choice has an error.
+    - "Generative AI resource" with "Select model" (the shared dialog). A chosen model shows in a card: name, version ("1.0"), "On-demand" or "Inference profile" (opens the ID), a pencil that changes it and a cross that removes it with everything that was set for it.
+    - "Inference parameters" with "Reset": "Select model above to view inference configurations", later the expandable parts "Length" ("Maximum output tokens", "Stop sequences" with "Add", up to 4), "Randomness and diversity" ("Temperature", "Top P") and "Additional model request fields" ("Include additional model request fields in JSON schema.", "No additional model request fields are configured.", "Configure"). Numbers have a slider and a field. An empty field takes the model's default, and "Reset" empties them all; the console fills in the numbers of the model, which the emulator does not give. A stop sequence that is typed without "Add" is added when the field is left, so that a save or a run does not lose it.
+    - "Tools" (expandable): "Include a JSON schema with information for the model to draw from when generating a response.", "No tools are configured." or the names, "Configure Tools".
+    - "Caching" (expandable): "Reduce costs by caching long and repeated prompt text that is frequently reused in queries.", radio buttons "None", "Tools", "Tools + System instructions", "Tools + System instructions + Messages". The console offers less for a model that caches less; the emulator caches for every model. The part opens by itself when the choice has an error.
 - "Test variables (`<n>`)" (expandable, open): "The variables you define in the prompt are listed here. You can add values to test the prompt output in the test window. These values are temporary and aren't saved to your prompt." Columns "Variable name" and "Variable value - Optional" ("Enter value"). A variable without a value goes to the model as it is written.
-- "Test window" in the split panel at the side, open from the start except on a narrow screen: the icon button "Clear the test window", "Select a resource to test" until a model is chosen, "Run" below the content, in view while it scrolls (in AWS at the lower edge of the window). It sends the prompt as it stands in the form, with the variables filled in, the tools and the prompt caching, and shows the reply or the tool call with its input, the stop reason, the tokens (also those of the cache) and the latency.
-- "**Configure tools**" dialog (large): one container "Tool 1" per tool with "Remove", and in it "Name", "Description - optional" and "Input schema" (JSON); "Add tool"; "Tool choice" with "Auto" / "The model decides whether it uses a tool.", "Any" / "The model has to use one of the tools." and each tool / "The model has to use this tool."; "Cancel" and "Apply" (primary). "Apply" changes the builder only, "Save draft" stores the tools.
-- "**Prompt caching**": "**None**" / "No prompt caching is done.", "**Tools**" / "Only tools in the prompt are cached.", "**Tools, system instructions**" / "Tools and system instructions in the prompt are cached.", "**Tools, system instructions, and messages**" / "Tools, system instructions, and messages (user and assistant) in the prompt are cached."
+- "Test window" in the split panel at the side, open from the start except on a narrow screen: "Select a resource to test" until a model is chosen, then "Run prompt to view the output". A run shows the prompt with the values filled in and, below it, the answer, each in a card. "Run" stays in view at the lower edge. Playground adds the icon button "Clear the test window" and, below the answer, the tool call with its input, the stop reason, the tokens (also those of the cache) and the latency. The test sends the prompt as it stands in the form.
+- "Configure Tools": a page of its own in the console, a dialog in Playground, so that the builder keeps what was typed. "Tools settings", "Provide JSON code with one or more tool configuration.", "Add an example" (only while the editor is empty), a JSON editor with the `toolChoice` and the `tools` of the Converse API, "Cancel" and "Save" (primary). An empty editor removes the tools. A key that Playground does not know is refused by name, because a save would lose it. "Save" changes the builder only, "Save draft" stores the tools.
 
 ### Saving
 
 - A save sends only what changed. `UpdatePrompt` replaces the whole draft, so the API reads it first and sends the rest back: the KMS key, the variant name, metadata and, unless a model is chosen, the agent.
 - The messages (with the system prompt) are one value. The model or agent, the inference parameters, the stop sequences and the additional fields are one value too, because they are chosen for the model. The tools are one value with the tool choice, and the prompt caching is one. When one of these was changed both here and elsewhere, the save is refused, the builder names what is stored, and the next save replaces it with what the builder shows.
 - Prompt caching is stored as cache points: after the last tool, after the system prompt and after the last message. The last one decides what the builder shows. A save that does not change the prompt caching keeps the cache points of each part, also when the messages or the tools change.
-- "Tools" needs a tool and "Tools, system instructions" a system prompt, because a cache point needs something in front of it. When that part was removed elsewhere, or the caching was turned on elsewhere, the save is refused as a change from elsewhere, and the next save stores both parts as the builder shows them.
-- A tool name starts with a letter and has up to 64 letters, digits and underscores. No two tools have the same name, and an input schema is a JSON object. A stored tool that breaks these rules can stay as it is. Its "strict" setting is kept and shown on the details page.
+- "Tools" needs a tool and "Tools + System instructions" a system prompt, because a cache point needs something in front of it. When that part was removed elsewhere, or the caching was turned on elsewhere, the save is refused as a change from elsewhere, and the next save stores both parts as the builder shows them.
+- A tool name starts with a letter and has up to 64 letters, digits and underscores. No two tools have the same name, an input schema is a JSON object, and a `toolChoice` with a name needs that tool. A stored tool that breaks these rules can stay as it is.
 - A prompt with one user message, no system prompt and no tools is saved as `TEXT`, unless it is a chat prompt already. Any other is saved as `CHAT`.
 - Messages that hold content other than text (images, documents, tool calls, a cache point before the last message) are read-only. The configurations can still be changed, and another prompt caching takes such a cache point away.
 
 ## Left out
 
-| Console item                          | Why                                                                                                 |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Compare variants                      | Not supported: the emulator runs no model, so every variant would get the same reply                |
-| Reasoning, Reasoning tokens           | Not supported: a reply never has reasoning, and no model says that it can reason                    |
-| Optimize                              | Not supported: `OptimizePrompt` answers a fixed notice instead of a better prompt                   |
-| Select under "Generative AI resource" | It would hold "Models" only: the emulator creates no agents; an agent of a prompt is shown and kept |
+| Console item                           | Why                                                                                                 |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Compare versions                       | Out of scope: a view of its own for two versions                                                    |
+| Dialog "Unsaved changes"               | The app has no way yet to hold back a navigation                                                    |
+| Sorting by "Variable value - Optional" | A row would move while its value is typed                                                           |
+| Compare variants                       | Not supported: the emulator runs no model, so every variant would get the same reply                |
+| Reasoning, Reasoning tokens            | Not supported: a reply never has reasoning, and no model says that it can reason                    |
+| Optimize                               | Not supported: `OptimizePrompt` answers a fixed notice instead of a better prompt                   |
+| Select under "Generative AI resource"  | It would hold "Models" only: the emulator creates no agents; an agent of a prompt is shown and kept |
 
 ## Emulator behaviour
 

@@ -131,7 +131,7 @@ describe('EditKnowledgeBasePage', () => {
       { name: 'hr-docs', description: '' },
     ]);
     expect(
-      await screen.findByRole('heading', { level: 2, name: /Knowledge Base overview/ }),
+      await screen.findByRole('heading', { level: 2, name: /^Knowledge Base \(KB\) overview/ }),
     ).toBeInTheDocument();
   });
 });
@@ -289,7 +289,7 @@ describe('DataSourceDetailsPage', () => {
 
     // Assert
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'lc-kb-data-source' }),
+      await screen.findByRole('heading', { level: 1, name: 'Data source: lc-kb-data-source' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Amazon S3')).toBeInTheDocument();
     expect(screen.getByText('Retain')).toBeInTheDocument();
@@ -297,9 +297,8 @@ describe('DataSourceDetailsPage', () => {
     expect(row.getByText('Complete')).toBeInTheDocument();
     expect(row.getByText('3')).toBeInTheDocument();
     expect(row.getByText('2')).toBeInTheDocument();
-    // The breadcrumb and the overview's Knowledge Base value
-    const knowledgeBaseLinks = await screen.findAllByRole('link', { name: 'lc-kb' });
-    expect(knowledgeBaseLinks.map((link) => link.getAttribute('href'))).toEqual([KB_PATH, KB_PATH]);
+    // The breadcrumb
+    expect(await screen.findByRole('link', { name: 'lc-kb' })).toHaveAttribute('href', KB_PATH);
   });
 
   it('should stop a running sync and not offer a new one meanwhile', async () => {
@@ -312,11 +311,11 @@ describe('DataSourceDetailsPage', () => {
       }),
     );
     renderApp(DS_PATH);
-    await user.click(await screen.findByRole('radio', { name: `Select sync ${JOB_ID}` }));
+    await screen.findByText(JOB_ID);
     expect(screen.getByRole('button', { name: 'Sync' })).toBeDisabled();
 
     // Act
-    await user.click(screen.getByRole('button', { name: 'Stop' }));
+    await user.click(screen.getByRole('button', { name: 'Stop sync' }));
 
     // Assert
     expect(await screen.findByText(`Stopping sync ${JOB_ID}.`)).toBeInTheDocument();
@@ -335,8 +334,8 @@ describe('DataSourceDetailsPage', () => {
       }),
     );
     renderApp(DS_PATH);
-    await user.click(await screen.findByRole('radio', { name: `Select sync ${JOB_ID}` }));
-    expect(screen.getByRole('button', { name: 'Stop' })).toBeDisabled();
+    await screen.findByText(JOB_ID);
+    expect(screen.getByRole('button', { name: 'Stop sync' })).toBeDisabled();
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Sync' }));

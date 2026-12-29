@@ -12,6 +12,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { LoadingState } from '../../../../components/LoadingState';
 import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
+import { downloadTextFile } from '../../../../utils/download-text-file';
 import { isMissingResource } from '../../bedrock-errors';
 import { buildStatus } from '../safeguards-format';
 import { safeguardsPaths } from '../safeguards-paths';
@@ -21,12 +22,14 @@ import {
   usePolicy,
   usePolicyDefinition,
 } from '../safeguards-queries';
-import type { BuildWorkflow, Policy } from '../safeguards-types';
+import type { BuildWorkflow, Policy, PolicyDefinition } from '../safeguards-types';
 import { AddAnnotationModal } from './annotations/AddAnnotationModal';
+import { useAnnotations } from './annotations/annotations-queries';
 import { AnnotationsTab } from './annotations/AnnotationsTab';
 import { DeletePolicyModal } from './DeletePolicyModal';
 import { EditDefinitionModal } from './EditDefinitionModal';
 import { policyBuildsOf, useUnbuiltDefinition } from './policy-builds';
+import { definitionText } from './policy-form';
 import { PolicyTab } from './policy/PolicyTab';
 import { PolicyDetailsTab } from './PolicyDetailsTab';
 import { PolicyVersionsTable } from './PolicyVersionsTable';
@@ -45,6 +48,9 @@ interface PolicyHeaderProps {
   title: string;
   /** Undefined while the policy is read. */
   policy: Policy | undefined;
+  /** The working draft, undefined while it is read. */
+  definition: PolicyDefinition | undefined;
+  annotationCount: number;
   /** The build that the policy page shows the findings of. */
   latest: BuildWorkflow | undefined;
   /** The newest build of all. */
@@ -52,9 +58,16 @@ interface PolicyHeaderProps {
   onOpen: (dialog: OpenDialog) => void;
 }
 
-/** What the two menus hold is built without a capture. */
-function PolicyHeader({ title, policy, latest, newest, onOpen }: PolicyHeaderProps) {
-  const navigate = useNavigate();
+/** "Edit definition" and the items of "Refine policy" are Playground's own. */
+function PolicyHeader({
+  title,
+  policy,
+  definition,
+  annotationCount,
+  latest,
+  newest,
+  onOpen,
+}: PolicyHeaderProps) {
   const newestStatus =
     newest && newest.status !== 'COMPLETED' ? buildStatus(newest.status) : undefined;
   return (
@@ -66,13 +79,27 @@ function PolicyHeader({ title, policy, latest, newest, onOpen }: PolicyHeaderPro
             <SpaceBetween direction="horizontal" size="xs">
               <ButtonDropdown
                 items={[
-                  { id: 'edit', text: 'Edit policy' },
-                  { id: 'definition', text: 'Edit definition' },
-                  { id: 'delete', text: 'Delete policy' },
+                  {
+                    id: 'export',
+                    text: 'Export',
+                    secondaryText: 'Export policy definitions as JSON',
+                    disabled: !definition,
+                  },
+                  {
+                    id: 'definition',
+                    text: 'Edit definition',
+                    secondaryText: 'Change the policy definitions as JSON',
+                  },
                 ]}
                 onItemClick={({ detail }) => {
-                  if (detail.id === 'edit') navigate(safeguardsPaths.editPolicy(policy.id));
-                  else onOpen(detail.id as OpenDialog);
+                  if (detail.id !== 'export') onOpen('definition');
+                  else if (definition) {
+                    downloadTextFile(
+                      `${policy.name}.json`,
+                      definitionText(definition),
+                      'application/json',
+                    );
+                  }
                 }}
               >
                 Actions
@@ -89,7 +116,7 @@ function PolicyHeader({ title, policy, latest, newest, onOpen }: PolicyHeaderPro
                 ]}
                 onItemClick={({ detail }) => onOpen(detail.id as OpenDialog)}
               >
-                Refine policy
+                {annotationCount > 0 ? `Refine policy (${annotationCount})` : 'Refine policy'}
               </ButtonDropdown>
             </SpaceBetween>
           )
@@ -124,6 +151,7 @@ export function PolicyDetailsPage() {
   const { running, latest } = policyBuildsOf(builds.data ?? NO_BUILDS);
   const endedCount = builds.data && builds.data.length - running.length;
   const unbuilt = useUnbuiltDefinition(policyId, builds.data);
+  const annotations = useAnnotations(policyId, latest?.id);
   const lastEndedCount = useRef(endedCount);
   const closeDialog = () => setDialog(undefined);
 
@@ -201,7 +229,13 @@ export function PolicyDetailsPage() {
             {
               id: 'details',
               label: 'Details',
-              content: <PolicyDetailsTab policy={policy} builds={builds} />,
+              content: (
+                <PolicyDetailsTab
+                  policy={policy}
+                  builds={builds}
+                  onDelete={() => setDialog('delete')}
+                />
+              ),
             },
           ]}
         />
@@ -215,6 +249,8 @@ export function PolicyDetailsPage() {
         <PolicyHeader
           title={policy?.name ?? policyId}
           policy={policy}
+          definition={definition}
+          annotationCount={annotations.data?.annotations.length ?? 0}
           latest={latest}
           newest={builds.data?.[0]}
           onOpen={setDialog}

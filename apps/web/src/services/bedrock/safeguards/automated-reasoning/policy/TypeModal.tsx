@@ -32,7 +32,7 @@ function valueErrors(values: readonly ValueDraft[]): Array<string | null> {
   });
 }
 
-/** Adds or edits one custom type; built without a capture. Mount it only while it is open. */
+/** Adds or edits one custom type. Mount it only while it is open. */
 export function TypeModal({
   policyId,
   definition,
@@ -87,7 +87,8 @@ export function TypeModal({
         },
         type?.name,
       ),
-    savedText: ({ name }) => `Custom type ${name.trim()} was ${type ? 'updated' : 'added'}.`,
+    savedText: ({ name }) =>
+      `Custom variable type ${name.trim()} was ${type ? 'updated' : 'added'}.`,
     onDismiss,
   });
   const { values } = form.values;
@@ -102,8 +103,8 @@ export function TypeModal({
   return (
     <FormModal
       size="large"
-      header={type ? `Edit custom type ${type.name}` : 'Add custom type'}
-      saveLabel={type ? undefined : 'Add custom type'}
+      header={type ? 'Update custom variable type' : 'Add custom variable type'}
+      saveLabel={type ? undefined : 'Add custom variable type'}
       {...form.modalProps}
     >
       <SpaceBetween size="l">
@@ -112,12 +113,13 @@ export function TypeModal({
           constraintText={
             type
               ? 'Variables of this type take over a new name.'
-              : 'Up to 64 letters, numbers and underscores. The first one is a letter.'
+              : 'The name can have up to 64 characters.'
           }
           errorText={form.errors.name}
         >
           <Input
             spellcheck={false}
+            placeholder="MyTypeName"
             value={form.values.name}
             onChange={({ detail }) => form.change({ name: detail.value })}
           />
@@ -129,10 +131,12 @@ export function TypeModal({
               Description <i>- optional</i>
             </>
           }
+          constraintText="The description can have up to 1024 characters."
           errorText={form.errors.description}
         >
           <Textarea
-            rows={2}
+            rows={3}
+            placeholder="Custom variable type description"
             value={form.values.description}
             onChange={({ detail }) => form.change({ description: detail.value })}
           />
@@ -140,12 +144,12 @@ export function TypeModal({
         <FormField
           stretch
           label="Values"
-          description="What a variable of this type can be. Rules use the values by their names."
+          description="Enter a value and a description"
           errorText={form.errors.values}
         >
           <AttributeEditor
             items={values}
-            addButtonText="Add value"
+            addButtonText="Add new"
             removeButtonText="Remove"
             removeButtonAriaLabel={({ value }) => `Remove value ${value}`}
             empty="No values"
@@ -156,6 +160,7 @@ export function TypeModal({
                 control: ({ value }, position) => (
                   <Input
                     spellcheck={false}
+                    placeholder="Enter value"
                     value={value}
                     onChange={({ detail }) => changeValue(position, { value: detail.value })}
                   />
@@ -171,6 +176,7 @@ export function TypeModal({
                   form.errors.rows ? descriptionError(description.trim()) : undefined,
                 control: ({ description }, position) => (
                   <Input
+                    placeholder="Enter description"
                     value={description}
                     onChange={({ detail }) => changeValue(position, { description: detail.value })}
                   />

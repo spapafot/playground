@@ -1,4 +1,5 @@
 import FormField from '@cloudscape-design/components/form-field';
+import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
@@ -29,7 +30,10 @@ function validateRule({ expression, plainText }: RuleValues) {
   return { expression: expressionError, plainText: descriptionError(plainText.trim()) };
 }
 
-/** Adds or edits one rule; built without a capture. Mount it only while it is open. */
+/**
+ * Adds or edits one rule. AWS takes its description or its SMT-LIB; the emulator translates no
+ * text, so a rule needs the logic here. Mount it only while it is open.
+ */
 export function RuleModal({
   policyId,
   definition,
@@ -50,7 +54,7 @@ export function RuleModal({
     },
     describe: ({ expression, plainText }) => ({
       Expression: expression,
-      'Rule in plain words': plainText,
+      'Describe rule': plainText,
     }),
     validate: validateRule,
     apply: (current, { expression, plainText }) =>
@@ -66,11 +70,12 @@ export function RuleModal({
   return (
     <FormModal
       size="large"
-      header={rule ? `Edit rule ${ruleId}` : 'Add rule'}
+      header={rule ? 'Update rule' : 'Add rule'}
       saveLabel={rule ? undefined : 'Add rule'}
       {...form.modalProps}
     >
       <SpaceBetween size="l">
+        {rule && <KeyValuePairs items={[{ label: 'ID', value: ruleId }]} />}
         <FormField
           stretch
           label="Expression"
@@ -89,14 +94,16 @@ export function RuleModal({
           stretch
           label={
             <>
-              Rule in plain words <i>- optional</i>
+              Describe rule <i>- optional</i>
             </>
           }
-          description="The text that the list of rules shows. Change it too when you change the expression."
+          description="Describe rule logic in natural language. The list of rules shows this text, so change it too when you change the expression."
+          constraintText="The description can have up to 1024 characters."
           errorText={form.errors.plainText}
         >
           <Textarea
             rows={3}
+            placeholder="Rule description"
             value={form.values.plainText}
             onChange={({ detail }) => form.change({ plainText: detail.value })}
           />

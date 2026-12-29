@@ -24,8 +24,7 @@ export function TestVariables({
     <ExpandableSection
       variant="container"
       defaultExpanded
-      headerText="Test variables"
-      headerCounter={`(${variables.length})`}
+      headerText={`Test variables (${variables.length})`}
       headerDescription="The variables you define in the prompt are listed here. You can add values to test the prompt output in the test window. These values are temporary and aren't saved to your prompt."
     >
       <Table

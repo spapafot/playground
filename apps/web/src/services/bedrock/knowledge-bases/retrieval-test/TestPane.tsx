@@ -13,8 +13,9 @@ import { Pane, PaneLayout } from '../../../../components/PaneLayout';
 import { usePanes } from '../../../../components/use-panes';
 import '../../catalog/playground/playground.css';
 import { ClearChatIcon } from '../../catalog/playground/playground-icons';
+import type { KnowledgeBase } from '../knowledge-bases-types';
 import { conversationText } from './exchange';
-import { ExchangeView } from './ExchangeView';
+import { type DetailsTab, ExchangeView } from './ExchangeView';
 import { SourceDetails } from './SourceDetails';
 import type { KnowledgeBaseChat } from './use-knowledge-base-chat';
 
@@ -29,8 +30,7 @@ interface TestPaneProps {
   /** The arrow that hides this pane. */
   start: ReactNode;
   chat: KnowledgeBaseChat;
-  /** A managed Knowledge Base has no choice of the search type. */
-  isManaged: boolean;
+  knowledgeBase: KnowledgeBase;
   /** Without a model there is nothing to ask. */
   isReady: boolean;
   question: string;
@@ -44,7 +44,7 @@ interface TestPaneProps {
 export function TestPane({
   start,
   chat,
-  isManaged,
+  knowledgeBase,
   isReady,
   question,
   onQuestionChange,
@@ -53,6 +53,7 @@ export function TestPane({
 }: TestPaneProps) {
   const [showsDetails, setShowsDetails] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [detailsTab, setDetailsTab] = useState<DetailsTab>('chunks');
   const panes = usePanes(MIN_WIDTH_WITH_DETAILS_PX, 'panel-only');
   const { exchanges, isRunning, error } = chat;
   const selected = exchanges.find(({ id }) => id === selectedId);
@@ -63,10 +64,10 @@ export function TestPane({
     if (canRun) onRun();
   }
 
-  function toggleDetails(exchangeId: number): void {
-    const isShown = showsDetails && selectedId === exchangeId;
-    setSelectedId(isShown ? null : exchangeId);
-    setShowsDetails(!isShown);
+  function openDetails(exchangeId: number, tab: DetailsTab): void {
+    setSelectedId(exchangeId);
+    setDetailsTab(tab);
+    setShowsDetails(true);
   }
 
   const preview = (
@@ -138,8 +139,8 @@ export function TestPane({
           <ExchangeView
             key={exchange.id}
             exchange={exchange}
-            showsDetails={showsDetails && selectedId === exchange.id}
-            onToggleDetails={() => toggleDetails(exchange.id)}
+            isSelected={showsDetails && selectedId === exchange.id}
+            onOpenDetails={(tab) => openDetails(exchange.id, tab)}
           />
         ))}
         {isRunning && <StatusIndicator type="loading">Running the query</StatusIndicator>}
@@ -169,7 +170,13 @@ export function TestPane({
       }
     >
       {selected ? (
-        <SourceDetails exchange={selected} isManaged={isManaged} />
+        <SourceDetails
+          key={selected.id}
+          knowledgeBase={knowledgeBase}
+          exchange={selected}
+          tab={detailsTab}
+          onTabChange={setDetailsTab}
+        />
       ) : (
         <Box color="text-body-secondary">
           Select a response from the preview window to see the source details.

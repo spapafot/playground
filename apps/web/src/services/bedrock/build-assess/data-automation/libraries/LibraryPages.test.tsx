@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { changedElsewhere } from '../../../../../test/changed-elsewhere';
@@ -24,7 +24,6 @@ import {
   createVocabulary,
   LIBRARY_API,
   LIBRARY_ARN,
-  LIBRARY_ID,
   LIBRARY_PAGES,
   OTHER_LIBRARY_ARN,
   OUTPUT_URI,
@@ -55,15 +54,15 @@ describe('LibrariesPage', () => {
     const row = within(screen.getByRole('row', { name: /lc-clinic/ }));
     const cells = [
       row.getByText('Clinic words'),
-      row.getByText(LIBRARY_ID),
+      row.getByText('Custom vocabulary'),
       row.getByText('Active'),
     ];
     await user.click(screen.getByRole('radio', { name: 'Select lc-clinic' }));
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Delete library' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Delete library lc-clinic?' });
-    await user.type(within(dialog).getByRole('textbox'), 'delete');
+    const dialog = await screen.findByRole('dialog', { name: 'Delete "lc-clinic" library' });
+    await user.type(within(dialog).getByRole('textbox'), 'confirm');
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
     // Assert
@@ -76,52 +75,68 @@ describe('LibrariesPage', () => {
   });
 });
 
-describe('CreateLibraryPage', () => {
+describe('CreateLibraryModal', () => {
+  const EMPTY_LIST = { [LIBRARY_API.libraries]: { body: { libraries: [] } } };
+
+  async function openDialog(user: UserEvent) {
+    renderApp(LIBRARY_PAGES.libraries);
+    await screen.findByText('No libraries');
+    await user.click(screen.getAllByRole('button', { name: 'Create library' })[0]!);
+    return within(await screen.findByRole('dialog', { name: 'Create library' }));
+  }
+
   it('should refuse a bad name and a missing key', async () => {
     // Arrange
     const user = userEvent.setup();
-    const fetchMock = mockApi({});
-    renderApp(`${LIBRARY_PAGES.libraries}/create`);
-    await user.type(await screen.findByPlaceholderText('Enter a library name'), 'lc clinic');
-    await user.click(screen.getByRole('checkbox', { name: /Customize encryption settings/ }));
+    const fetchMock = mockApi(EMPTY_LIST);
+    const dialog = await openDialog(user);
+    const keySection = dialog.getByRole('button', { name: /^KMS key for library editing/ });
+    await user.type(dialog.getByPlaceholderText('Enter a library name'), 'lc clinic');
+    await user.click(keySection);
+    await user.click(dialog.getByRole('checkbox', { name: /Customize encryption settings/ }));
+    await user.click(keySection);
 
     // Act
-    await user.click(screen.getByRole('button', { name: 'Create library' }));
+    await user.click(dialog.getByRole('button', { name: 'Create library' }));
 
     // Assert
     expect(
-      screen.getAllByText('Up to 128 letters, numbers, hyphens and underscores.').length,
-    ).toBeGreaterThan(1);
+      screen.getByText('Up to 128 letters, numbers, hyphens and underscores.'),
+    ).toBeInTheDocument();
+    expect(keySection).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getAllByText('Choose a key or enter its ARN.').length).toBeGreaterThan(1);
     expect(getRequestBodies(fetchMock, 'POST', LIBRARY_API.libraries)).toHaveLength(0);
   });
 
-  it('should show above the buttons why the library was not created, then create it', async () => {
+  it('should say in the dialog why the library was not created, then create it', async () => {
     // Arrange
     const user = userEvent.setup();
     const message = 'A library with this name already exists.';
     let isRefused = true;
     const fetchMock = mockApi({
+      ...EMPTY_LIST,
       [`POST ${LIBRARY_API.libraries}`]: () =>
         isRefused
           ? { status: 409, body: errorBody('ConflictException', message) }
           : { status: 201, body: { library: createLibrary() } },
       [LIBRARY_API.library]: { body: { library: createLibrary() } },
     });
-    renderApp(`${LIBRARY_PAGES.libraries}/create`);
-    await user.type(await screen.findByPlaceholderText('Enter a library name'), 'lc-clinic');
-    await user.type(screen.getByRole('textbox', { name: /Description/ }), 'Clinic words');
-    await user.click(screen.getByRole('button', { name: 'Add new tag' }));
-    await user.type(screen.getByPlaceholderText('Enter key'), 'team');
-    await user.click(screen.getByRole('button', { name: 'Create library' }));
-    const refusal = (await screen.findAllByText(message))[0];
+    const dialog = await openDialog(user);
+    await user.type(dialog.getByPlaceholderText('Enter a library name'), 'lc-clinic');
+    await user.type(dialog.getByRole('textbox', { name: /Description/ }), 'Clinic words');
+    await user.click(dialog.getByRole('button', { name: /^Tags for library editing/ }));
+    await user.click(dialog.getByRole('button', { name: 'Add new tag' }));
+    await user.type(dialog.getByPlaceholderText('Enter key'), 'team');
+    await user.click(dialog.getByRole('button', { name: 'Create library' }));
+    await expectErrorInDialog('Create library', { header: 'Failed to create library', message });
+    const create = dialog.getByRole('button', { name: 'Create library' });
+    await waitFor(() => expect(create).toBeEnabled());
 
     // Act
     isRefused = false;
-    await user.click(screen.getByRole('button', { name: 'Create library' }));
+    await user.click(create);
 
     // Assert
-    expect(refusal).toBeDefined();
     expect(await screen.findByText('Library lc-clinic created.')).toBeVisible();
     expect(getRequestBodies(fetchMock, 'POST', LIBRARY_API.libraries)[1]).toEqual({
       name: 'lc-clinic',
@@ -132,9 +147,15 @@ describe('CreateLibraryPage', () => {
   });
 });
 
+/** The section is closed at first, and has its buttons only while it is open. */
+async function openProjects(user: UserEvent): Promise<void> {
+  await user.click(await screen.findByRole('button', { name: /^Associated projects/ }));
+}
+
 describe('LibraryDetailsPage', () => {
   it('should show the lists, the projects, the jobs and the tags', async () => {
     // Arrange
+    const user = userEvent.setup();
     mockApi({
       [LIBRARY_API.library]: {
         body: {
@@ -166,12 +187,15 @@ describe('LibraryDetailsPage', () => {
       LIBRARY_PAGES.vocabulary,
     );
     expect(list.getByText('English')).toBeInTheDocument();
+    await openProjects(user);
     expect(await screen.findByRole('link', { name: 'lc-invoices' })).toBeVisible();
     expect(screen.queryByRole('link', { name: 'lc-other' })).toBeNull();
+    await user.click(screen.getByRole('tab', { name: 'Ingestion jobs' }));
     const job = within(screen.getByRole('row', { name: /lc-job/ }));
     expect(job.getByText('Failed')).toBeInTheDocument();
     expect(job.getByText('The input is not valid.')).toBeInTheDocument();
     expect(screen.getByText(/The emulator writes no result files/)).toBeVisible();
+    await user.click(screen.getByRole('tab', { name: 'Tags' }));
     expect(await screen.findByText('lc-words')).toBeVisible();
   });
 
@@ -237,7 +261,7 @@ describe('LibraryDetailsPage', () => {
     // Assert
     expect(
       await screen.findByText(
-        'Ingestion job started. It deletes the custom vocabulary list medical-en.',
+        'Custom vocabulary update in progress. An ingestion job deletes the list medical-en.',
       ),
     ).toBeVisible();
     expect(getRequestBodies(fetchMock, 'POST', deletePath)).toEqual([{ outputUri: OUTPUT_URI }]);
@@ -269,6 +293,7 @@ describe('associated projects', () => {
       [`PUT ${secondApi}`]: { status: 409, body: errorBody('ConflictException', message) },
     });
     renderApp(LIBRARY_PAGES.library);
+    await openProjects(user);
     await user.click(await screen.findByRole('button', { name: 'Associate projects' }));
     const dialog = await screen.findByRole('dialog', { name: 'Associate projects' });
     await user.click(within(dialog).getByRole('button', { name: /Projects/ }));
@@ -389,6 +414,7 @@ describe('a library that was changed elsewhere', () => {
       },
     });
     renderApp(LIBRARY_PAGES.library);
+    await openProjects(user);
     await user.click(await screen.findByRole('radio', { name: 'Select lc-invoices' }));
     await user.click(screen.getByRole('button', { name: 'Dissociate project' }));
     const dialog = await screen.findByRole('dialog', { name: 'Dissociate project' });
@@ -450,6 +476,7 @@ describe('a library that was changed elsewhere', () => {
       },
     });
     renderApp(LIBRARY_PAGES.library);
+    await openProjects(user);
     await user.click(await screen.findByRole('button', { name: 'Associate projects' }));
     const dialog = await screen.findByRole('dialog', { name: 'Associate projects' });
     await user.click(within(dialog).getByRole('button', { name: /Projects/ }));
@@ -485,7 +512,7 @@ describe('AddVocabularyPage', () => {
     await user.click(screen.getByRole('button', { name: 'Add custom vocabulary list' }));
 
     // Assert
-    expect(screen.getByText('Enter an entity ID.')).toBeInTheDocument();
+    expect(screen.getByText('Enter a list name.')).toBeInTheDocument();
     expect(screen.getAllByText('Choose a language.')).not.toHaveLength(0);
     expect(screen.getByText('Enter a word or a phrase.')).toBeInTheDocument();
     expect(screen.getByText('Enter an S3 URI such as s3://bucket/prefix/.')).toBeInTheDocument();
@@ -505,11 +532,11 @@ describe('AddVocabularyPage', () => {
           : { status: 201, body: { job: createIngestionJob() } },
     });
     renderApp(LIBRARY_PAGES.addVocabulary);
-    await user.type(await screen.findByPlaceholderText('medical-en'), 'medical-en');
+    await user.type(await screen.findByPlaceholderText('my_vocabulary_list'), 'medical-en');
     await user.click(screen.getByRole('button', { name: /Language/ }));
     await user.click(await screen.findByRole('option', { name: 'German' }));
     await user.type(screen.getByRole('textbox', { name: 'Phrase 1' }), 'ibuprofen');
-    await user.click(screen.getByRole('button', { name: 'Add phrase' }));
+    await user.click(screen.getByRole('button', { name: 'Add new phrase' }));
     await user.type(screen.getByRole('textbox', { name: 'Phrase 2' }), 'sheesha');
     await user.type(screen.getByRole('textbox', { name: 'Display phrase 2 as' }), 'Shisha');
     await user.click(screen.getByRole('button', { name: 'Add custom vocabulary list' }));
@@ -517,13 +544,13 @@ describe('AddVocabularyPage', () => {
 
     // Act
     isTaken = false;
-    await user.type(screen.getByPlaceholderText('medical-en'), '-2');
+    await user.type(screen.getByPlaceholderText('my_vocabulary_list'), '-2');
     await user.click(screen.getByRole('button', { name: 'Add custom vocabulary list' }));
 
     // Assert
     expect(
       await screen.findByText(
-        'Ingestion job started. It adds the custom vocabulary list medical-en-2.',
+        'Custom vocabulary update in progress. An ingestion job adds the list medical-en-2.',
       ),
     ).toBeVisible();
     expect(getRequestBodies(fetchMock, 'POST', LIBRARY_API.vocabularies)[1]).toEqual({
@@ -535,6 +562,11 @@ describe('AddVocabularyPage', () => {
   });
 });
 
+async function deletePhrase(user: UserEvent, phrase: string): Promise<void> {
+  await user.click(await screen.findByRole('checkbox', { name: `Select ${phrase}` }));
+  await user.click(screen.getByRole('button', { name: 'Delete phrases' }));
+}
+
 describe('a job location in a bucket that does not exist', () => {
   it('should say so at the field until the location changes', async () => {
     // Arrange
@@ -545,12 +577,12 @@ describe('a job location in a bucket that does not exist', () => {
       [`PUT ${LIBRARY_API.vocabulary}`]: NO_BUCKET_RESPONSE,
     });
     renderApp(LIBRARY_PAGES.vocabulary);
-    await user.click(await screen.findByRole('button', { name: 'Remove sheesha' }));
+    await deletePhrase(user, 'sheesha');
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Save updates' }));
-    const location = screen.getByRole('textbox', { name: 'S3 location of the job result' });
     await screen.findByText(NO_BUCKET);
+    const location = screen.getByRole('textbox', { name: 'S3 URI' });
     const description = location.getAttribute('aria-describedby')?.split(' ') ?? [];
     const describedBy = description.map((id) => document.getElementById(id)?.textContent);
     await user.type(location, 'new/');
@@ -558,6 +590,12 @@ describe('a job location in a bucket that does not exist', () => {
     // Assert
     expect(describedBy.join(' ')).toContain(NO_BUCKET);
     expect(screen.queryByText(NO_BUCKET)).not.toBeInTheDocument();
+    // The tests run without the styles that hide a closed section
+    expect(screen.getByRole('button', { name: /^Custom S3 bucket/ })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(location).toHaveValue(`${OUTPUT_URI}new/`);
     expect(getRequestBodies(fetchMock, 'PUT', LIBRARY_API.vocabulary)).toHaveLength(1);
   });
 
@@ -614,27 +652,27 @@ describe('EditVocabularyPage', () => {
     const endJob = mockEndingJob();
     renderApp(LIBRARY_PAGES.vocabulary);
     const notice = await screen.findByText('An ingestion job of this library is running');
-    const wasDisabled = screen
-      .getByRole('button', { name: 'Save updates' })
-      .hasAttribute('disabled');
 
     // Act
     endJob();
 
     // Assert
-    expect(await screen.findByDisplayValue('naproxen', {}, { timeout: 4000 })).toBeInTheDocument();
-    expect(wasDisabled).toBe(true);
+    expect(
+      await screen.findByRole('rowheader', { name: 'naproxen' }, { timeout: 4000 }),
+    ).toBeInTheDocument();
     expect(notice).not.toBeInTheDocument();
-    expect(screen.queryByDisplayValue('ibuprofen')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save updates' })).toBeEnabled();
+    expect(screen.queryByRole('rowheader', { name: 'ibuprofen' })).not.toBeInTheDocument();
   });
 
-  it('should keep what the user typed when the job ends', async () => {
+  it('should keep the changes of the user when the job ends', async () => {
     // Arrange
     const user = userEvent.setup();
     const endJob = mockEndingJob();
     renderApp(LIBRARY_PAGES.vocabulary);
-    await user.type(await screen.findByRole('textbox', { name: 'Phrase 1' }), ' forte');
+    await deletePhrase(user, 'sheesha');
+    const wasDisabled = screen
+      .getByRole('button', { name: 'Save updates' })
+      .hasAttribute('disabled');
 
     // Act
     endJob();
@@ -644,25 +682,109 @@ describe('EditVocabularyPage', () => {
       () => expect(screen.getByRole('button', { name: 'Save updates' })).toBeEnabled(),
       { timeout: 4000 },
     );
-    expect(screen.getByDisplayValue('ibuprofen forte')).toBeInTheDocument();
-    expect(screen.queryByDisplayValue('naproxen')).not.toBeInTheDocument();
+    expect(wasDisabled).toBe(true);
+    expect(screen.getByRole('rowheader', { name: 'ibuprofen' })).toBeInTheDocument();
+    expect(screen.queryByRole('rowheader', { name: 'sheesha' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('rowheader', { name: 'naproxen' })).not.toBeInTheDocument();
   });
 
-  it('should start no job without a change', async () => {
+  it('should sum up the changes, and offer no save without one', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockApi({
       [LIBRARY_API.library]: { body: { library: createLibrary() } },
       [LIBRARY_API.vocabulary]: { body: { vocabulary: createVocabulary() } },
+      [`PUT ${LIBRARY_API.vocabulary}`]: { body: { job: createIngestionJob() } },
     });
     renderApp(LIBRARY_PAGES.vocabulary);
+    const noUpdates = await screen.findByText('No updates.');
+    const save = screen.getByRole('button', { name: 'Save updates' });
+    const wasDisabled = save.hasAttribute('disabled');
 
     // Act
-    await user.click(await screen.findByRole('button', { name: 'Save updates' }));
+    await deletePhrase(user, 'sheesha');
+    await user.click(screen.getByRole('button', { name: 'Add phrases' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Add phrases' }));
+    await user.type(dialog.getByRole('textbox', { name: 'Phrase 1' }), 'naproxen');
+    await user.type(dialog.getByRole('textbox', { name: 'Display phrase 1 as' }), 'Naproxen');
+    await user.click(dialog.getByRole('button', { name: 'Add phrases' }));
+    const updates = within(screen.getByRole('list', { name: 'Summary of updates' }))
+      .getAllByRole('listitem')
+      .map(({ textContent }) => textContent);
+    await user.click(save);
 
     // Assert
-    expect(await screen.findByRole('heading', { level: 1, name: 'lc-clinic' })).toBeVisible();
+    expect(wasDisabled).toBe(true);
+    expect(noUpdates).not.toBeInTheDocument();
+    expect(updates).toEqual([
+      'Phrases to add (1): naproxen (shown as "Naproxen")',
+      'Phrases to delete (1): sheesha (shown as "Shisha")',
+    ]);
+    expect(
+      await screen.findByText(
+        'Custom vocabulary update in progress. An ingestion job updates the list medical-en.',
+      ),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', LIBRARY_API.vocabulary)).toEqual([
+      {
+        description: 'Medication terms',
+        language: 'EN',
+        phrases: [{ text: 'ibuprofen' }, { text: 'naproxen', displayAsText: 'Naproxen' }],
+        outputUri: OUTPUT_URI,
+        loaded: STORED,
+      },
+    ]);
+  });
+
+  it('should filter the phrases with Enter and "Clear filter" without saving the list', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [LIBRARY_API.library]: { body: { library: createLibrary() } },
+      [LIBRARY_API.vocabulary]: { body: { vocabulary: createVocabulary() } },
+      [`PUT ${LIBRARY_API.vocabulary}`]: { body: { job: createIngestionJob() } },
+    });
+    renderApp(LIBRARY_PAGES.vocabulary);
+    await deletePhrase(user, 'sheesha');
+
+    // Act
+    await user.type(screen.getByRole('searchbox', { name: 'Find phrases' }), 'xyz{Enter}');
+    const clearFilter = await screen.findByRole('button', { name: 'Clear filter' });
+    const isFilteredOut = screen.queryByRole('rowheader', { name: 'ibuprofen' }) === null;
+    await user.click(clearFilter);
+    await user.type(screen.getByRole('checkbox', { name: 'Select ibuprofen' }), '{Enter}');
+
+    // Assert
+    expect(isFilteredOut).toBe(true);
+    expect(screen.getByRole('rowheader', { name: 'ibuprofen' })).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', LIBRARY_API.vocabulary)).toHaveLength(0);
+  });
+
+  it('should save after one of two identical phrases was deleted', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const phrase = { text: 'ibuprofen', displayAsText: null };
+    const fetchMock = mockApi({
+      [LIBRARY_API.library]: { body: { library: createLibrary() } },
+      [LIBRARY_API.vocabulary]: {
+        body: { vocabulary: createVocabulary({ phrases: [phrase, phrase] }) },
+      },
+      [`PUT ${LIBRARY_API.vocabulary}`]: { body: { job: createIngestionJob() } },
+    });
+    renderApp(LIBRARY_PAGES.vocabulary);
+    const [first] = await screen.findAllByRole('checkbox', { name: 'Select ibuprofen' });
+
+    // Act
+    await user.click(first as HTMLElement);
+    await user.click(screen.getByRole('button', { name: 'Delete phrases' }));
+    await user.click(screen.getByRole('button', { name: 'Save updates' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'PUT', LIBRARY_API.vocabulary)).toMatchObject([
+        { phrases: [{ text: 'ibuprofen' }] },
+      ]),
+    );
   });
 
   it('should name everything that is stored after a change made elsewhere, then replace it', async () => {
@@ -687,7 +809,7 @@ describe('EditVocabularyPage', () => {
       },
     });
     renderApp(LIBRARY_PAGES.vocabulary);
-    await user.click(await screen.findByRole('button', { name: 'Remove sheesha' }));
+    await deletePhrase(user, 'sheesha');
     await user.click(screen.getByRole('button', { name: 'Save updates' }));
     await screen.findByText('The custom vocabulary list changed since you opened this page');
 

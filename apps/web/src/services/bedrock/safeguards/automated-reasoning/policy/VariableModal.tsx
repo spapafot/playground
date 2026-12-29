@@ -18,13 +18,18 @@ import {
 } from './definition-items';
 import { type DefinitionItemModalProps, useDefinitionItemForm } from './use-definition-item-form';
 
+const DEFAULT_TYPE = 'BOOL';
+
 interface VariableValues {
   name: string;
   type: string;
   description: string;
 }
 
-/** Adds or edits one variable; built without a capture. Mount it only while it is open. */
+/**
+ * Adds or edits one variable. AWS changes only the description of a variable; here its name and
+ * type can change too. Mount it only while it is open.
+ */
 export function VariableModal({
   policyId,
   definition,
@@ -39,7 +44,7 @@ export function VariableModal({
       const stored = variables.find(({ name }) => name === variable?.name) ?? variable;
       return {
         name: stored?.name ?? '',
-        type: stored?.type ?? '',
+        type: stored?.type ?? DEFAULT_TYPE,
         description: stored?.description ?? '',
       };
     },
@@ -76,7 +81,7 @@ export function VariableModal({
 
   return (
     <FormModal
-      header={variable ? `Edit variable ${variable.name}` : 'Add variable'}
+      header={variable ? 'Update variable' : 'Add variable'}
       saveLabel={variable ? undefined : 'Add variable'}
       {...form.modalProps}
     >
@@ -86,13 +91,14 @@ export function VariableModal({
           constraintText={
             isUsed
               ? 'Rules use this variable, so its name stays.'
-              : 'Up to 64 letters, numbers and underscores. The first one is a letter.'
+              : 'The name can have up to 64 characters.'
           }
           errorText={form.errors.name}
         >
           <Input
             spellcheck={false}
             disabled={isUsed}
+            placeholder="my_variable_name"
             value={form.values.name}
             onChange={({ detail }) => form.change({ name: detail.value })}
           />
@@ -110,11 +116,12 @@ export function VariableModal({
         <FormField
           stretch
           label="Description"
-          description="Say what the variable holds and in which unit. Bedrock uses it to match text to the variable."
+          constraintText="The description can have up to 1024 characters."
           errorText={form.errors.description}
         >
           <Textarea
             rows={3}
+            placeholder="Variable description"
             value={form.values.description}
             onChange={({ detail }) => form.change({ description: detail.value })}
           />

@@ -19,7 +19,7 @@ import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../../shell/notifications';
 import { useSplitPanelOpenFromStart } from '../../../../shell/split-panel';
 import { isMissingResource } from '../../bedrock-errors';
-import { CreatePromptVersionModal } from '../CreatePromptVersionModal';
+import { CreatePromptVersionButton } from '../CreatePromptVersionButton';
 import { DeletePromptModal } from '../DeletePromptModal';
 import {
   changedPromptFields,
@@ -31,9 +31,10 @@ import {
   withCachedPart,
   type PromptFormValues,
 } from '../prompt-form';
-import { cachingLabel, roleLabel, toolChoiceLabel, toolsText } from '../prompt-format';
+import { cachingLabel, roleLabel } from '../prompt-format';
 import { promptPaths } from '../prompt-paths';
 import { promptKeys, usePrompt, useUpdatePrompt } from '../prompt-queries';
+import { toolConfigurationText } from '../prompt-tools';
 import type { Prompt, PromptChanges, PromptParts, PromptSettings } from '../prompt-types';
 import { PromptConfigurationsPane } from './PromptConfigurationsPane';
 import { PromptMessagesPane } from './PromptMessagesPane';
@@ -49,7 +50,7 @@ function replacedSettingsText(stored: PromptSettings, desired: PromptSettings): 
     agentArn: 'Agent',
     temperature: 'Temperature',
     topP: 'Top P',
-    maxTokens: 'Maximum length',
+    maxTokens: 'Maximum output tokens',
     stopSequences: 'Stop sequences',
     additionalModelRequestFields: 'Additional model request fields',
   };
@@ -73,11 +74,6 @@ function storedMessagesText({ template }: PromptParts): string {
     ...(template.system ? [`System: ${template.system}`] : []),
     ...template.messages.map(({ role, text }) => `${roleLabel(role)}: ${text}`),
   ].join('\n');
-}
-
-function storedToolsText({ toolConfiguration: { tools, toolChoice } }: PromptParts): string {
-  if (tools.length === 0) return 'None';
-  return `Tool choice: ${toolChoiceLabel(toolChoice)}\n${toolsText(tools)}`;
 }
 
 interface ChangedPromptAlertProps {
@@ -104,13 +100,13 @@ function ChangedPromptAlert({ opened, stored, changes }: ChangedPromptAlertProps
           />
         )}
         {isReplaced('toolConfiguration') && (
-          <JsonBlock text={storedToolsText(stored)} label="Stored tools" />
+          <JsonBlock
+            text={toolConfigurationText(stored.toolConfiguration) || 'None'}
+            label="Stored tools"
+          />
         )}
         {isReplaced('caching') && (
-          <JsonBlock
-            text={`Prompt caching: ${cachingLabel(stored.caching)}`}
-            label="Stored prompt caching"
-          />
+          <JsonBlock text={`Caching: ${cachingLabel(stored.caching)}`} label="Stored caching" />
         )}
       </SpaceBetween>
     </ChangedElsewhereAlert>
@@ -134,7 +130,7 @@ function PromptBuilderForm({ prompt, test, onSaved }: PromptBuilderFormProps) {
   const [values, setValues] = useState(() => valuesFromPrompt(prompt));
   // Errors stay hidden until the first save or run, then follow every edit
   const [isChecked, setIsChecked] = useState(false);
-  const [openDialog, setOpenDialog] = useState<'version' | 'delete' | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   const errors = validatePromptForm(values, opened);
   const shownErrors = isChecked ? errors : null;
   const ownChanges = changedPromptFields(opened, values);
@@ -189,7 +185,7 @@ function PromptBuilderForm({ prompt, test, onSaved }: PromptBuilderFormProps) {
             description={prompt.description ?? undefined}
             actions={
               <SpaceBetween direction="horizontal" size="xs">
-                <Button formAction="none" onClick={() => setOpenDialog('delete')}>
+                <Button formAction="none" onClick={() => setIsDeleting(true)}>
                   Delete
                 </Button>
                 <Button
@@ -200,14 +196,14 @@ function PromptBuilderForm({ prompt, test, onSaved }: PromptBuilderFormProps) {
                 >
                   Test
                 </Button>
-                <Button
-                  formAction="none"
-                  disabled={hasChanges || !opened.template}
-                  disabledReason="Save the draft first. A version is a snapshot of the saved draft."
-                  onClick={() => setOpenDialog('version')}
-                >
-                  Create version
-                </Button>
+                <CreatePromptVersionButton
+                  prompt={opened}
+                  disabledReason={
+                    hasChanges || !opened.template
+                      ? 'Save the draft first. A version is a snapshot of the saved draft.'
+                      : undefined
+                  }
+                />
                 <DoubleClickGuard>
                   <Button loading={updatePrompt.isPending}>Save draft</Button>
                 </DoubleClickGuard>
@@ -259,13 +255,10 @@ function PromptBuilderForm({ prompt, test, onSaved }: PromptBuilderFormProps) {
           <TestVariables variables={variablesIn(values)} test={test} />
         </SpaceBetween>
       </ContentLayout>
-      {openDialog === 'version' && (
-        <CreatePromptVersionModal prompt={prompt} onDismiss={() => setOpenDialog(null)} />
-      )}
-      {openDialog === 'delete' && (
+      {isDeleting && (
         <DeletePromptModal
           prompt={prompt}
-          onDismiss={() => setOpenDialog(null)}
+          onDismiss={() => setIsDeleting(false)}
           onDeleted={() => navigate(promptPaths.list)}
         />
       )}

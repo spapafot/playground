@@ -1,3 +1,6 @@
+import Alert from '@cloudscape-design/components/alert';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+
 import { TypedConfirmationModal } from '../../../../components/TypedConfirmationModal';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { useDeletePolicy } from '../safeguards-queries';
@@ -10,10 +13,7 @@ interface DeletePolicyModalProps {
   onDeleted: () => void;
 }
 
-/**
- * Built without a capture. The API refuses a policy that a guardrail uses, and the flash bar shows
- * which guardrails those are.
- */
+/** The API refuses a policy that a guardrail uses, and the flash bar shows which ones those are. */
 export function DeletePolicyModal({ policy, onDismiss, onDeleted }: DeletePolicyModalProps) {
   const { notify } = useNotifications();
   const reportError = useReportError();
@@ -33,15 +33,31 @@ export function DeletePolicyModal({ policy, onDismiss, onDeleted }: DeletePolicy
   return (
     <TypedConfirmationModal
       visible
-      title="Delete policy?"
+      title="Delete the entire policy"
       confirmationText={CONFIRMATION_TEXT}
-      fieldLabel={`To confirm deletion, type "${CONFIRMATION_TEXT}" in the field.`}
+      fieldLabel={`To confirm this action, type "${CONFIRMATION_TEXT}".`}
       confirmLabel="Delete"
       loading={deletePolicy.isPending}
       onConfirm={confirmDelete}
       onDismiss={onDismiss}
     >
-      {`Deleting ${policy.name} also deletes its versions, build workflows and tests. A policy that a guardrail uses cannot be deleted. You can't undo this action.`}
+      <SpaceBetween size="m">
+        <span>
+          Permanently delete <b>{policy.name}</b>? You can&apos;t undo this action.
+        </span>
+        <Alert
+          type="warning"
+          header="Deleting the policy will also delete the associated resources:"
+        >
+          <ul>
+            <li>All test cases will be deleted.</li>
+            <li>All saved versions will be deleted.</li>
+          </ul>
+        </Alert>
+        <Alert type="info">
+          You&apos;ll need to edit any associated Guardrails that are pointing to the policy.
+        </Alert>
+      </SpaceBetween>
     </TypedConfirmationModal>
   );
 }

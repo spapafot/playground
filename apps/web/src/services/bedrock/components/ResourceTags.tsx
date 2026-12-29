@@ -86,10 +86,17 @@ interface ResourceTagsProps {
   mutation: UseMutationResult<void, ApiError, SaveTagsInput>;
   /** "guardrail" or "Knowledge Base", for the empty text and the flash message. */
   resourceLabel: string;
+  /** The text of the console where it was captured. */
+  emptyDescription?: string;
 }
 
-/** The tags of a Bedrock resource with "Manage tags", built without a capture. */
-export function ResourceTags({ query, mutation, resourceLabel }: ResourceTagsProps) {
+/** The tags of a Bedrock resource with "Manage tags". */
+export function ResourceTags({
+  query,
+  mutation,
+  resourceLabel,
+  emptyDescription = `This ${resourceLabel} has no tags.`,
+}: ResourceTagsProps) {
   const [isManaging, setIsManaging] = useState(false);
   const { data: tags, error, isPending, refetch } = query;
 
@@ -108,7 +115,7 @@ export function ResourceTags({ query, mutation, resourceLabel }: ResourceTagsPro
     <>
       <TagsTable
         tags={tags}
-        emptyDescription={`This ${resourceLabel} has no tags.`}
+        emptyDescription={emptyDescription}
         actions={<Button onClick={open}>Manage tags</Button>}
       />
       {isManaging && (
