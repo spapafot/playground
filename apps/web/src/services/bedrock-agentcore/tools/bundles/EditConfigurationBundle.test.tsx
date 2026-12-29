@@ -309,4 +309,34 @@ describe('Versions of a configuration bundle', () => {
     expect(breadcrumbs.getByRole('link', { name: 'Configuration bundles' })).toBeVisible();
     expect(breadcrumbs.getByRole('link', { name: bundle().name })).toBeVisible();
   });
+
+  it('should keep the branches open or closed as the user left them during a search', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      [BUNDLE]: { body: { configurationBundle: bundle() } },
+      [API.bundleVersions(BUNDLE_ID)]: { body: { versions: [bundleVersion()] } },
+    });
+    renderApp(DETAILS_PAGE);
+    const search = await screen.findByRole('searchbox', { name: 'Find branch or version' });
+    const version = () => screen.queryByRole('link', { name: VERSION_ID });
+    const setSearch = (value: string) => fireEvent.change(search, { target: { value } });
+    expect(version()).toBeVisible();
+
+    // Act and assert: a branch that the search left out comes back open
+    setSearch('nothing');
+    await waitFor(() => expect(version()).toBeNull());
+    setSearch('');
+    await waitFor(() => expect(version()).toBeVisible());
+    // A closed one stays closed
+    await user.click(screen.getByRole('button', { name: /^Hide the versions of/ }));
+    expect(version()).toBeNull();
+    setSearch('nothing');
+    await waitFor(() => expect(screen.queryByRole('row', { name: /Mainline/ })).toBeNull());
+    setSearch('');
+    expect(await screen.findByRole('row', { name: /Mainline/ })).toBeVisible();
+    expect(version()).toBeNull();
+    await user.click(screen.getByRole('button', { name: /^Show the versions of/ }));
+    expect(version()).toBeVisible();
+  });
 });

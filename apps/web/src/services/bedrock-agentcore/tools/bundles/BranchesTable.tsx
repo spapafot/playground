@@ -2,6 +2,7 @@ import { useCollection } from '@cloudscape-design/collection-hooks';
 import Header from '@cloudscape-design/components/header';
 import Table, { type TableProps } from '@cloudscape-design/components/table';
 import TextFilter from '@cloudscape-design/components/text-filter';
+import { useState } from 'react';
 
 import { EmptyState } from '../../../../components/EmptyState';
 import { InfoLink } from '../../../../components/InfoLink';
@@ -65,6 +66,7 @@ interface LoadedBranchesProps {
 function LoadedBranches({ bundleId, versions }: LoadedBranchesProps) {
   const rows = toBranchRows(versions);
   const branches = rows.filter(({ parentId }) => parentId === null);
+  const [closedIds, setClosedIds] = useState<ReadonlySet<string>>(new Set());
   const { items, collectionProps, filterProps, filteredItemsCount } = useCollection(rows, {
     filtering: {
       filteringFunction: ({ name, commitMessage }, text) => matchesAny([name, commitMessage], text),
@@ -77,13 +79,28 @@ function LoadedBranches({ bundleId, versions }: LoadedBranchesProps) {
     expandableRows: {
       getId: ({ id }) => id,
       getParentId: ({ parentId }) => parentId,
-      defaultExpandedItems: branches,
     },
   });
+
+  // Branches start open. Only those that the user closed are remembered, so a search or a new
+  // version closes none.
+  const expandableRows: TableProps.ExpandableRows<BranchRow> | undefined =
+    collectionProps.expandableRows && {
+      ...collectionProps.expandableRows,
+      expandedItems: branches.filter(({ id }) => !closedIds.has(id)),
+      onExpandableItemToggle: ({ detail }) =>
+        setClosedIds((current) => {
+          const next = new Set(current);
+          if (detail.expanded) next.delete(detail.item.id);
+          else next.add(detail.item.id);
+          return next;
+        }),
+    };
 
   return (
     <Table
       {...collectionProps}
+      expandableRows={expandableRows}
       items={items}
       columnDefinitions={branchColumns(bundleId)}
       variant="container"
