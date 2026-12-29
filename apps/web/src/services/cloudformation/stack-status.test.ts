@@ -103,6 +103,7 @@ describe('the actions of a stack', () => {
 
   it('should check only stacks at rest for drift', () => {
     expect(driftBlocker({ status: 'UPDATE_COMPLETE' })).toBeNull();
+    expect(driftBlocker({ status: 'IMPORT_COMPLETE' })).toBeNull();
     expect(driftBlocker({ status: 'UPDATE_IN_PROGRESS' })).toContain('Wait until');
     expect(driftBlocker({ status: 'ROLLBACK_COMPLETE' })).toContain('ROLLBACK_COMPLETE');
   });

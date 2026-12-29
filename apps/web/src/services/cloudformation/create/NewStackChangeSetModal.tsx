@@ -75,7 +75,7 @@ export function NewStackChangeSetModal({ stackInput, onDismiss }: NewStackChange
       },
       {
         onSuccess: ({ id, stackId }) => {
-          notify({ type: 'success', content: `Change set ${name} is created.` });
+          notify({ type: 'success', content: `Change set ${name} was requested.` });
           navigate(cloudformationPaths.changeSet(stackId, id));
         },
       },

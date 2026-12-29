@@ -105,6 +105,7 @@ export function driftBlocker({ status }: Pick<StackSummary, 'status'>): string |
     'UPDATE_COMPLETE',
     'UPDATE_ROLLBACK_COMPLETE',
     'UPDATE_ROLLBACK_FAILED',
+    'IMPORT_COMPLETE',
   ].includes(status);
   return canBeChecked ? null : `A stack in the status ${status} can't be checked for drift.`;
 }
