@@ -335,7 +335,14 @@ describe('the Origins tab', () => {
     let isGranted = false;
     const fetchMock = mockCloudFront({
       [ACCESS]: () => ({
-        body: { bucketAccess: { bucketName: 'shop-site', policy: '{"Id":"1"}', isGranted } },
+        body: {
+          bucketAccess: {
+            bucketName: 'shop-site',
+            policy: '{"Id":"1"}',
+            access: isGranted ? 'granted' : 'missing',
+            canGrant: !isGranted,
+          },
+        },
       }),
       [`POST ${ACCESS}`]: () => {
         isGranted = true;
@@ -358,6 +365,28 @@ describe('the Origins tab', () => {
       ).not.toBeInTheDocument(),
     );
     expect(getRequestBodies(fetchMock, 'POST', ACCESS)).toHaveLength(1);
+  });
+
+  it.each([
+    ['denied', false, 'The S3 bucket policy denies access'],
+    ['unclear', true, 'The S3 bucket policy may not give access to every object'],
+  ])('should say so when the access to a bucket is %s', async (access, canGrant, title) => {
+    mockCloudFront({
+      [ACCESS]: {
+        body: { bucketAccess: { bucketName: 'shop-site', policy: '{}', access, canGrant } },
+      },
+    });
+
+    await openOriginsTab();
+
+    expect(await screen.findByText(title)).toBeInTheDocument();
+    expect(screen.queryAllByRole('button', { name: 'Update bucket policy' })).toHaveLength(
+      canGrant ? 1 : 0,
+    );
+    expect(screen.getByRole('link', { name: 'shop-site' })).toHaveAttribute(
+      'href',
+      '/s3/buckets/shop-site?tab=permissions',
+    );
   });
 
   it('should say why the policy of a bucket is unknown', async () => {

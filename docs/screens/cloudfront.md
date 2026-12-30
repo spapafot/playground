@@ -117,7 +117,7 @@ Left out: the logging rows, "Cache tag header", "Continuous deployment" and the 
 
 - "Origins": "Edit", "Delete", "Create origin". Columns: Origin name, Origin domain, Origin path, Origin type, Origin Shield region, Origin access.
 - "Origin groups": "Edit", "Delete", "Create origin group". Columns: Origin group name, Origins, Failover criteria. Empty: "No origin groups", "You don't have any origin groups."
-- A bucket whose policy doesn't let the distribution read it shows an alert with "Copy policy" and "Update bucket policy" (convention). The console says so after the save and links to S3.
+- A bucket whose policy doesn't let the distribution read it shows an alert with "Copy policy" and "Update bucket policy" (convention). The console says so after the save and links to S3. The check looks at the principal, the action, the resource, the ARN and the account of the distribution, and at statements that deny. A policy that denies access gets an alert of its own. For a rule that the check doesn't know, or a part of the objects, the alert says that Playground can't tell.
 
 ### Create origin
 

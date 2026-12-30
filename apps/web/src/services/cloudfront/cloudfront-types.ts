@@ -136,7 +136,10 @@ export interface BucketAccess {
   bucketName: string;
   /** The policy that the bucket needs, to copy. */
   policy: string;
-  isGranted: boolean;
+  /** "unclear": for a part of the objects, or by a rule that Playground can't judge. */
+  access: 'granted' | 'missing' | 'denied' | 'unclear';
+  /** Whether one more statement in the policy would help. */
+  canGrant: boolean;
 }
 
 export interface InvalidationSummary {

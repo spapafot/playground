@@ -297,7 +297,11 @@ describe('access to the bucket of an origin', () => {
     const { body } = await send('GET', ACCESS_PATH);
 
     // Assert
-    expect(body.bucketAccess).toMatchObject({ bucketName: 'shop', isGranted: false });
+    expect(body.bucketAccess).toMatchObject({
+      bucketName: 'shop',
+      access: 'missing',
+      canGrant: true,
+    });
     expect(JSON.parse(body.bucketAccess.policy).Statement[0].Condition).toEqual({
       StringEquals: { 'AWS:SourceArn': DISTRIBUTION_ARN },
     });
@@ -322,7 +326,7 @@ describe('access to the bucket of an origin', () => {
     const { body } = await send('GET', ACCESS_PATH);
 
     // Assert
-    expect(body.bucketAccess.isGranted).toBe(true);
+    expect(body.bucketAccess).toMatchObject({ access: 'granted', canGrant: false });
   });
 
   it('should add the statement and keep the others', async () => {

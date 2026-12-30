@@ -2,18 +2,20 @@ import { GetBucketPolicyCommand, PutBucketPolicyCommand, type S3Client } from '@
 import { GetDistributionCommand, type CloudFrontClient } from '@aws-sdk/client-cloudfront';
 import { mergePolicyStatement, type PolicyStatement } from '../../shared/resource-policy.js';
 import { invalidInputError, missingPartError } from '../cloudfront-errors.js';
+import {
+  type BucketAccess,
+  checkBucketPolicy,
+  CLOUDFRONT_PRINCIPAL,
+} from './bucket-policy-check.js';
 
 /** "<bucket>.s3.<Region>.amazonaws.com" or "<bucket>.s3.amazonaws.com", without website names. */
 const BUCKET_DOMAIN_PATTERN = /^(.+)\.s3(?:\.[a-z0-9-]+)?\.amazonaws\.com$/;
-const CLOUDFRONT_PRINCIPAL = 'cloudfront.amazonaws.com';
 const NO_POLICY_ERROR = 'NoSuchBucketPolicy';
 
-export interface BucketAccessDto {
+export interface BucketAccessDto extends BucketAccess {
   bucketName: string;
   /** The policy that the bucket needs, to copy. Its other statements are not part of it. */
   policy: string;
-  /** Whether the bucket already has a statement for this distribution. */
-  isGranted: boolean;
 }
 
 export function bucketNameFromDomain(domainName: string): string | null {
@@ -63,21 +65,6 @@ export async function grantBucketRead(
   await client.send(new PutBucketPolicyCommand({ Bucket: bucketName, Policy: policy }));
 }
 
-/** A statement that somebody pasted has another Sid, so only the principal and the ARN count. */
-function allowsDistribution(policyText: string | undefined, distributionArn: string): boolean {
-  if (!policyText) return false;
-  const { Statement } = JSON.parse(policyText) as { Statement?: unknown };
-  const statements = (Array.isArray(Statement) ? Statement : [Statement]) as PolicyStatement[];
-  return statements.some((statement) => {
-    const text = JSON.stringify(statement ?? {});
-    return (
-      statement?.Effect === 'Allow' &&
-      text.includes(CLOUDFRONT_PRINCIPAL) &&
-      text.includes(`"${distributionArn}"`)
-    );
-  });
-}
-
 export function createBucketAccessService(
   getClient: () => CloudFrontClient,
   getS3: () => S3Client,
@@ -92,19 +79,23 @@ export function createBucketAccessService(
     if (!origin) throw missingPartError(`The origin ${originId} does not exist.`);
     const bucketName = bucketNameFromDomain(origin.DomainName ?? '');
     if (!bucketName) throw invalidInputError(`The origin ${originId} is not an S3 bucket.`);
-    return { bucketName, arn: Distribution?.ARN ?? '' };
+    return { bucketName, arn: Distribution?.ARN ?? '', originPath: origin.OriginPath ?? '' };
   }
 
   async function getBucketAccess(
     distributionId: string,
     originId: string,
   ): Promise<BucketAccessDto> {
-    const { bucketName, arn } = await findBucket(distributionId, originId);
+    const { bucketName, arn, originPath } = await findBucket(distributionId, originId);
     const statement = bucketReadStatement(bucketName, distributionId, arn);
     return {
       bucketName,
       policy: mergePolicyStatement(undefined, statement) ?? '',
-      isGranted: allowsDistribution(await readBucketPolicy(getS3(), bucketName), arn),
+      ...checkBucketPolicy(await readBucketPolicy(getS3(), bucketName), {
+        distributionArn: arn,
+        bucketName,
+        originPath,
+      }),
     };
   }
 

@@ -164,7 +164,14 @@ export function mockCloudFront(
     '/api/cloudfront/distributions': { body: { distributions: [sampleRow] } },
     [DISTRIBUTION_API]: { body: { distribution } },
     [`${DISTRIBUTION_API}/origins/site/bucket-access`]: {
-      body: { bucketAccess: { bucketName: 'shop-site', policy: '{}', isGranted: true } },
+      body: {
+        bucketAccess: {
+          bucketName: 'shop-site',
+          policy: '{}',
+          access: 'granted',
+          canGrant: false,
+        },
+      },
     },
     '/api/cloudfront/policy-options': { body: POLICY_OPTIONS },
     '/api/cloudfront/origin-access-controls': { body: { originAccessControls: [sampleControl] } },

@@ -313,9 +313,9 @@ describeLive('CloudFront (live)', () => {
         responseCode: '200',
       });
       const accessPath = `${path}/origins/bucket/bucket-access`;
-      expect((await expectOk('GET', accessPath)).bucketAccess.isGranted).toBe(false);
+      expect((await expectOk('GET', accessPath)).bucketAccess.access).toBe('missing');
       await expectOk('POST', accessPath);
-      expect((await expectOk('GET', accessPath)).bucketAccess.isGranted).toBe(true);
+      expect((await expectOk('GET', accessPath)).bucketAccess.access).toBe('granted');
       await waitUntilDeployed(id);
 
       // Assert
