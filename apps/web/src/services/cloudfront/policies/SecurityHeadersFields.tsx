@@ -205,7 +205,7 @@ export function SecurityHeadersFields({
         >
           <FormField
             label="Content security policy"
-            constraintText="Line breaks become blanks when you save."
+            constraintText="When you change the policy, its line breaks become blanks."
             errorText={errors.contentPolicy}
             warningText={warnings.contentPolicy}
           >
