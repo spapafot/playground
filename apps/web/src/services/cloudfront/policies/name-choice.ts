@@ -1,5 +1,6 @@
 import type { NameChoice } from '../cloudfront-types';
 import { isHeaderName } from '../header-names';
+import { linesOf, typedNames } from '../typed-text';
 
 export interface NameChoiceOption {
   value: string;
@@ -44,13 +45,6 @@ export const COOKIES_PART: NameChoicePart = {
 
 const MAX_NAMES = 10;
 
-export function linesOf(text: string): string[] {
-  return text
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean);
-}
-
 export function toNameChoiceValues({ behavior, names }: NameChoice): NameChoiceValues {
   return { behavior, names: names.join('\n') };
 }
@@ -63,8 +57,10 @@ function optionOf(options: readonly NameChoiceOption[], behavior: string) {
 export function fromNameChoiceValues(
   { behavior, names }: NameChoiceValues,
   options: readonly NameChoiceOption[],
+  stored: NameChoice | undefined,
 ): NameChoice {
-  return { behavior, names: optionOf(options, behavior)?.takesNames ? linesOf(names) : [] };
+  const takesNames = optionOf(options, behavior)?.takesNames;
+  return { behavior, names: takesNames ? typedNames(names, stored?.names) : [] };
 }
 
 export function describeNameChoice(

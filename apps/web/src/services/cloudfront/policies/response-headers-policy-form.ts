@@ -12,7 +12,7 @@ import {
   joinLines,
   responseHeaderProblem,
 } from '../header-values';
-import { linesOf } from './name-choice';
+import { linesOf, typedNames, typedText } from '../typed-text';
 import { baseErrors, type PolicyErrors, type PolicyForm, withoutEmpty, yesNo } from './policy-form';
 
 export type ListChoice = 'none' | 'all' | 'some';
@@ -185,13 +185,16 @@ function namesOf(choice: ListChoice, names: readonly string[], all: string): str
   return choice === 'some' ? [...names] : [];
 }
 
-function fromCorsValues(cors: CorsValues): CorsSettings | null {
+function fromCorsValues(cors: CorsValues, stored: CorsSettings | null): CorsSettings | null {
   if (!cors.isOn) return null;
+  const originNames = typedNames(cors.originNames, stored?.allowedOrigins);
+  const headerNames = typedNames(cors.headerNames, stored?.allowedHeaders);
+  const exposedNames = typedNames(cors.exposedNames, stored?.exposedHeaders);
   return {
-    allowedOrigins: namesOf(cors.origins, linesOf(cors.originNames), ALL),
-    allowedHeaders: namesOf(cors.headers, linesOf(cors.headerNames), ALL),
+    allowedOrigins: namesOf(cors.origins, originNames, ALL),
+    allowedHeaders: namesOf(cors.headers, headerNames, ALL),
     allowedMethods: namesOf(cors.methods, cors.methodNames, ALL_METHODS),
-    exposedHeaders: namesOf(cors.exposed, linesOf(cors.exposedNames), ALL),
+    exposedHeaders: namesOf(cors.exposed, exposedNames, ALL),
     maxAge: cors.maxAge.trim() ? Number(cors.maxAge) : null,
     allowsCredentials: cors.allowsCredentials,
     overridesOrigin: cors.overridesOrigin,
@@ -250,7 +253,15 @@ function toValues(settings: ResponseHeadersPolicySettings): ResponseHeadersPolic
   };
 }
 
-function toSettings(values: ResponseHeadersPolicyValues): ResponseHeadersPolicySettings {
+/** A header can't have line breaks. A stored policy with one stays until the user changes it. */
+function typedContentPolicy(policy: string, stored: string | undefined): string {
+  return policy === stored ? policy : joinLines(policy);
+}
+
+function toSettings(
+  values: ResponseHeadersPolicyValues,
+  stored: ResponseHeadersPolicySettings | undefined,
+): ResponseHeadersPolicySettings {
   const {
     strictTransportSecurity: transport,
     contentTypeOptions: contentType,
@@ -260,10 +271,11 @@ function toSettings(values: ResponseHeadersPolicyValues): ResponseHeadersPolicyS
     contentSecurityPolicy: content,
     serverTiming,
   } = values;
+  const storedNames = stored?.customHeaders.map(({ name }) => name) ?? [];
   return {
     name: values.name.trim(),
     description: values.description,
-    cors: fromCorsValues(values.cors),
+    cors: fromCorsValues(values.cors, stored?.cors ?? null),
     strictTransportSecurity: transport.isOn
       ? {
           maxAge: Number(transport.maxAge),
@@ -280,7 +292,7 @@ function toSettings(values: ResponseHeadersPolicyValues): ResponseHeadersPolicyS
       ? {
           isEnabled: xss.mode !== 'disabled',
           blocks: xss.blocks,
-          reportUri: xss.reportUri.trim() || null,
+          reportUri: typedText(xss.reportUri, stored?.xssProtection?.reportUri) || null,
           overridesOrigin: xss.overridesOrigin,
         }
       : null,
@@ -288,10 +300,16 @@ function toSettings(values: ResponseHeadersPolicyValues): ResponseHeadersPolicyS
       ? { policy: referrer.policy, overridesOrigin: referrer.overridesOrigin }
       : null,
     contentSecurityPolicy: content.isOn
-      ? { policy: joinLines(content.policy), overridesOrigin: content.overridesOrigin }
+      ? {
+          policy: typedContentPolicy(content.policy, stored?.contentSecurityPolicy?.policy),
+          overridesOrigin: content.overridesOrigin,
+        }
       : null,
-    customHeaders: values.customHeaders.map((header) => ({ ...header, name: header.name.trim() })),
-    removedHeaders: linesOf(values.removedHeaders),
+    customHeaders: values.customHeaders.map((header) => ({
+      ...header,
+      name: typedText(header.name, ...storedNames),
+    })),
+    removedHeaders: typedNames(values.removedHeaders, stored?.removedHeaders),
     serverTiming: {
       isEnabled: serverTiming.isOn,
       samplingRate: serverTiming.isOn ? Number(serverTiming.samplingRate) : null,

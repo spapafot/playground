@@ -17,7 +17,7 @@ export interface PolicySection {
 export interface PolicyForm<Settings extends PolicyBase, Values extends PolicyBase> {
   newValues: Values;
   toValues: (settings: Settings) => Values;
-  toSettings: (values: Values) => Settings;
+  toSettings: (values: Values, stored: Settings | undefined) => Settings;
   validate: (values: Values, opened: Values | undefined) => PolicyErrors;
   /** What stored settings do that their values don't show, in whole sentences. */
   problemsOf?: (values: Values) => string[];

@@ -1,6 +1,7 @@
 import { errorsOfChanges, reapplyFields } from '../../../utils/edited-form';
 import type { DistributionSettings } from '../cloudfront-types';
 import { reapplyNames } from '../forms/reapply-names';
+import { typedText } from '../typed-text';
 
 const MAX_DESCRIPTION_LENGTH = 128;
 export const DEFAULT_SECURITY_POLICY = 'TLSv1.2_2021';
@@ -44,14 +45,17 @@ function toHttpVersion({ isHttp2Enabled, isHttp3Enabled }: SettingsValues): stri
   return isHttp3Enabled ? 'http3' : 'http1.1';
 }
 
-export function fromSettingsValues(values: SettingsValues): DistributionSettings {
+export function fromSettingsValues(
+  values: SettingsValues,
+  stored?: DistributionSettings,
+): DistributionSettings {
   return {
     description: values.description,
     certificateArn: values.certificateArn,
     priceClass: values.priceClass,
     isIpv6Enabled: values.isIpv6Enabled,
     httpVersion: toHttpVersion(values),
-    aliases: values.aliases.map((alias) => alias.trim()),
+    aliases: values.aliases.map((alias) => typedText(alias, ...(stored?.aliases ?? []))),
     defaultRootObject: values.defaultRootObject.trim(),
     minimumProtocolVersion: values.certificateArn
       ? (values.minimumProtocolVersion ?? DEFAULT_SECURITY_POLICY)

@@ -5,13 +5,13 @@ import {
   describeNameChoice,
   fromNameChoiceValues,
   HEADERS_PART,
-  linesOf,
   nameChoiceError,
   type NameChoiceOption,
   type NameChoiceValues,
   QUERY_STRINGS_PART,
   toNameChoiceValues,
 } from './name-choice';
+import { linesOf } from '../typed-text';
 import { baseErrors, NONE_OPTION, type PolicyForm, withoutEmpty } from './policy-form';
 
 export interface OriginRequestPolicyValues {
@@ -80,12 +80,16 @@ export const originRequestPolicyForm: PolicyForm<
     queryStrings: toNameChoiceValues(settings.queryStrings),
     cookies: toNameChoiceValues(settings.cookies),
   }),
-  toSettings: (values) => ({
+  toSettings: (values, stored) => ({
     ...values,
     name: values.name.trim(),
-    headers: fromNameChoiceValues(values.headers, ORIGIN_REQUEST_OPTIONS.headers),
-    queryStrings: fromNameChoiceValues(values.queryStrings, ORIGIN_REQUEST_OPTIONS.queryStrings),
-    cookies: fromNameChoiceValues(values.cookies, ORIGIN_REQUEST_OPTIONS.cookies),
+    headers: fromNameChoiceValues(values.headers, ORIGIN_REQUEST_OPTIONS.headers, stored?.headers),
+    queryStrings: fromNameChoiceValues(
+      values.queryStrings,
+      ORIGIN_REQUEST_OPTIONS.queryStrings,
+      stored?.queryStrings,
+    ),
+    cookies: fromNameChoiceValues(values.cookies, ORIGIN_REQUEST_OPTIONS.cookies, stored?.cookies),
   }),
   validate: (values, opened) =>
     errorsOfChanges(

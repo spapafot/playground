@@ -9,11 +9,11 @@ import type {
 import {
   COOKIES_PART,
   HEADERS_PART,
-  linesOf,
   namesError,
   QUERY_STRINGS_PART,
 } from '../policies/name-choice';
 import { withoutEmpty } from '../policies/policy-form';
+import { linesOf, typedNames, typedText } from '../typed-text';
 import {
   describeFunctions,
   type FunctionChoice,
@@ -168,14 +168,20 @@ export function toBehaviorValues(behavior: Behavior | undefined): BehaviorValues
   };
 }
 
-function toLegacyCache(values: BehaviorValues): LegacyCacheSettings {
-  const someHeaders = values.headers === 'some' ? linesOf(values.headerNames) : [];
+function toLegacyCache(
+  values: BehaviorValues,
+  stored: LegacyCacheSettings | null | undefined,
+): LegacyCacheSettings {
+  const headerNames = typedNames(values.headerNames, stored?.headers);
+  const queryStringNames = typedNames(values.queryStringNames, stored?.queryStringNames);
+  const cookieNames = typedNames(values.cookieNames, stored?.cookieNames);
+  const someHeaders = values.headers === 'some' ? headerNames : [];
   return {
     headers: values.headers === 'all' ? [ALL_HEADERS] : someHeaders,
     queryStrings: values.queryStrings,
-    queryStringNames: values.queryStrings === 'some' ? linesOf(values.queryStringNames) : [],
+    queryStringNames: values.queryStrings === 'some' ? queryStringNames : [],
     cookies: values.cookies === 'some' ? 'whitelist' : values.cookies,
-    cookieNames: values.cookies === 'some' ? linesOf(values.cookieNames) : [],
+    cookieNames: values.cookies === 'some' ? cookieNames : [],
     ...(values.usesOriginTtls
       ? ORIGIN_TTLS
       : {
@@ -193,10 +199,14 @@ export function cachedMethodsOf({ cachesOptions, allowedMethods }: BehaviorValue
 }
 
 /** `isDefault` is the behavior without a path pattern. */
-export function fromBehaviorValues(values: BehaviorValues, isDefault: boolean): Behavior {
+export function fromBehaviorValues(
+  values: BehaviorValues,
+  isDefault: boolean,
+  stored?: Behavior,
+): Behavior {
   const { usesPolicies } = values;
   return {
-    pathPattern: isDefault ? null : values.pathPattern.trim(),
+    pathPattern: isDefault ? null : typedText(values.pathPattern, stored?.pathPattern),
     targetOriginId: values.targetOriginId,
     isCompressed: values.isCompressed,
     viewerProtocolPolicy: values.viewerProtocolPolicy,
@@ -205,7 +215,7 @@ export function fromBehaviorValues(values: BehaviorValues, isDefault: boolean): 
     cachePolicyId: usesPolicies ? values.cachePolicyId : null,
     originRequestPolicyId: usesPolicies ? values.originRequestPolicyId : null,
     responseHeadersPolicyId: values.responseHeadersPolicyId,
-    legacyCache: usesPolicies ? null : toLegacyCache(values),
+    legacyCache: usesPolicies ? null : toLegacyCache(values, stored?.legacyCache),
     isSmoothStreaming: values.isSmoothStreaming,
     ...fromViewerAccess(values),
     ...fromFunctionChoices(values),

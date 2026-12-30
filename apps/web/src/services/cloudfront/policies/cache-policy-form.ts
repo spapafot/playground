@@ -88,15 +88,19 @@ export const cachePolicyForm: PolicyForm<CachePolicySettings, CachePolicyValues>
     queryStrings: toNameChoiceValues(settings.queryStrings),
     cookies: toNameChoiceValues(settings.cookies),
   }),
-  toSettings: (values) => ({
+  toSettings: (values, stored) => ({
     ...values,
     name: values.name.trim(),
     minTtl: Number(values.minTtl),
     maxTtl: Number(values.maxTtl),
     defaultTtl: Number(values.defaultTtl),
-    headers: fromNameChoiceValues(values.headers, CACHE_KEY_OPTIONS.headers),
-    queryStrings: fromNameChoiceValues(values.queryStrings, CACHE_KEY_OPTIONS.queryStrings),
-    cookies: fromNameChoiceValues(values.cookies, CACHE_KEY_OPTIONS.cookies),
+    headers: fromNameChoiceValues(values.headers, CACHE_KEY_OPTIONS.headers, stored?.headers),
+    queryStrings: fromNameChoiceValues(
+      values.queryStrings,
+      CACHE_KEY_OPTIONS.queryStrings,
+      stored?.queryStrings,
+    ),
+    cookies: fromNameChoiceValues(values.cookies, CACHE_KEY_OPTIONS.cookies, stored?.cookies),
   }),
   validate: (values, opened) => {
     const errors = withoutEmpty({

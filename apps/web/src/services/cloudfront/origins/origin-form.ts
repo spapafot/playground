@@ -2,6 +2,7 @@ import { errorsOfChanges, reapplyFields } from '../../../utils/edited-form';
 import type { CustomHeader, Origin } from '../cloudfront-types';
 import { headerNameErrors } from '../header-names';
 import { HEADER_VALUE_ERROR, isHeaderValue } from '../header-values';
+import { typedText } from '../typed-text';
 
 const BUCKET_DOMAIN_PATTERN = /^.+\.s3(?:\.[a-z0-9-]+)?\.amazonaws\.com$/;
 const WEBSITE_DOMAIN_PATTERN = /^.+\.s3-website[.-][a-z0-9-]+\.amazonaws\.com$/;
@@ -237,13 +238,17 @@ function accessSettings(
 export function fromOriginValues(values: OriginValues, stored: Origin | undefined): Origin {
   const kind = originKindOf(values.domainName, stored);
   const isCustom = kind === 'custom';
+  const storedNames = stored?.customHeaders.map(({ name }) => name) ?? [];
   return {
     id: values.name.trim(),
     kind,
-    domainName: values.domainName.trim(),
-    path: values.path.trim(),
+    domainName: typedText(values.domainName, stored?.domainName),
+    path: typedText(values.path, stored?.path),
     ...accessSettings(values, stored),
-    customHeaders: values.customHeaders.map(({ name, value }) => ({ name: name.trim(), value })),
+    customHeaders: values.customHeaders.map(({ name, value }) => ({
+      name: typedText(name, ...storedNames),
+      value,
+    })),
     shieldRegion: values.hasShield ? values.shieldRegion : null,
     connectionAttempts: Number(values.connectionAttempts),
     connectionTimeout: Number(values.connectionTimeout),

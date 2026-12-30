@@ -59,7 +59,7 @@ function BehaviorForm({ distribution, editedPattern }: BehaviorFormProps) {
     distribution,
     findPart: (state) => state.behaviors.find((behavior) => behavior.pathPattern === editedPattern),
     toValues: toBehaviorValues,
-    toSettings: (current) => fromBehaviorValues(current, isDefault),
+    toSettings: (current, stored) => fromBehaviorValues(current, isDefault, stored),
     validate: (current, opened) => validateBehavior(current, opened, { isDefault, takenPatterns }),
     save: (behavior, loaded) =>
       loaded

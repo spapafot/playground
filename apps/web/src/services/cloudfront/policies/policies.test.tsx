@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -629,6 +629,73 @@ describe('header values in the form of a response headers policy', () => {
           overridesOrigin: true,
         },
       }),
+    ]);
+  });
+
+  it.each([
+    ['inside', "default-src 'self';\nimg-src *;", "default-src 'self'; img-src *;"],
+    ['at the end', 'img-src *;\n', 'img-src *;'],
+  ])('should repair a stored policy with a line break %s', async (_place, policy, repaired) => {
+    const stored: ResponseHeadersPolicySettings = {
+      ...headersSettings,
+      contentSecurityPolicy: { policy, overridesOrigin: true },
+    };
+    const { fetchMock, user } = await openForm(stored);
+
+    const field = screen.getByRole('textbox', { name: /^Content security policy/ });
+    fireEvent.change(field, { target: { value: repaired } });
+    expect(screen.queryByText(/^The value of Content-Security-Policy/)).not.toBeInTheDocument();
+    await save(user);
+
+    await screen.findByText('Response headers policy shop-headers was updated.');
+    expect(getRequestBodies(fetchMock, 'PUT', path)).toEqual([
+      {
+        ...stored,
+        contentSecurityPolicy: { policy: repaired, overridesOrigin: true },
+        loaded: stored,
+      },
+    ]);
+  });
+
+  it('should repair line breaks in the lists and in the other headers', async () => {
+    const stored: ResponseHeadersPolicySettings = {
+      ...headersSettings,
+      cors: { ...headersSettings.cors!, allowedOrigins: ['https://www.example.com\n'] },
+      xssProtection: {
+        isEnabled: true,
+        blocks: false,
+        reportUri: 'https://www.example.com/report\n',
+        overridesOrigin: true,
+      },
+      customHeaders: [{ name: 'X-Shop\n', value: 'open', overridesOrigin: false }],
+      removedHeaders: ['X-Powered-By\n', 'Server'],
+    };
+    const { fetchMock, user } = await openForm(stored);
+
+    const repairs: [name: RegExp, text: string][] = [
+      [/^Origins/, 'https://www.example.com'],
+      [/^Report/, 'https://www.example.com/report'],
+      [/^Header name 1/, 'X-Shop'],
+      [/^Headers to remove/, 'X-Powered-By\nServer'],
+    ];
+    for (const [name, text] of repairs) {
+      const field = screen.getByRole('textbox', { name });
+      await user.clear(field);
+      await user.click(field);
+      await user.paste(text);
+    }
+    await save(user);
+
+    await screen.findByText('Response headers policy shop-headers was updated.');
+    expect(getRequestBodies(fetchMock, 'PUT', path)).toEqual([
+      {
+        ...stored,
+        cors: { ...stored.cors, allowedOrigins: ['https://www.example.com'] },
+        xssProtection: { ...stored.xssProtection, reportUri: 'https://www.example.com/report' },
+        customHeaders: [{ name: 'X-Shop', value: 'open', overridesOrigin: false }],
+        removedHeaders: ['X-Powered-By', 'Server'],
+        loaded: stored,
+      },
     ]);
   });
 

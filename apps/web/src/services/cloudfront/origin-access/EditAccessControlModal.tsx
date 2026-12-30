@@ -68,8 +68,8 @@ function EditForm({ control, onDismiss }: FormProps) {
     const stored = settingsOf(form.state);
     const edited = keepStored(
       stored,
-      fromAccessControlValues(form.opened),
-      fromAccessControlValues(form.values),
+      fromAccessControlValues(form.opened, stored),
+      fromAccessControlValues(form.values, stored),
     );
     if (isSameValue(edited, stored)) {
       onDismiss();
