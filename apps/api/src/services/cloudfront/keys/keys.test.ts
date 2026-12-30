@@ -152,6 +152,30 @@ describe('public keys', () => {
     });
   });
 
+  it('should find the line ends of the stored key, which its answer has lost', async () => {
+    const refusal = cloudFrontError('CannotChangeImmutablePublicKeyFields', 400, 'Another key');
+    const withCrLf = PEM.replaceAll('\n', '\r\n');
+    cloudFront
+      .on(UpdatePublicKeyCommand)
+      .callsFake(({ PublicKeyConfig: config }: { PublicKeyConfig: PublicKeyConfig }) => {
+        if (config.EncodedKey !== withCrLf) throw refusal;
+        return {};
+      });
+    const save = () => send('PUT', '/public-keys/K1', { description: 'New' });
+
+    expect((await save()).status).toBe(204);
+    expect(cloudFront.commandCalls(UpdatePublicKeyCommand).at(-1)?.args[0].input).toEqual({
+      Id: 'K1',
+      IfMatch: 'key-tag',
+      PublicKeyConfig: { ...KEY, Comment: 'New', EncodedKey: withCrLf },
+    });
+    cloudFront.on(UpdatePublicKeyCommand).rejects(refusal);
+    expect(await save()).toMatchObject({
+      status: 400,
+      body: { error: { message: 'Another key' } },
+    });
+  });
+
   it('should refuse a new description over one that was changed elsewhere', async () => {
     const { status } = await send('PUT', '/public-keys/K1', {
       description: 'For signed URLs',

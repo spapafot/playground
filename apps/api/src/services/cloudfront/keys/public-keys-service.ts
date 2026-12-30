@@ -10,6 +10,7 @@ import {
   UpdatePublicKeyCommand,
 } from '@aws-sdk/client-cloudfront';
 import { mergeChanges } from '../merge-changes.js';
+import { readAllItems } from '../read-all-items.js';
 import { deleteWithETag, saveWithETag } from '../save-with-etag.js';
 import { listStoredKeyGroups } from './key-groups-service.js';
 
@@ -32,6 +33,16 @@ export type NewPublicKey = Pick<PublicKeySummary, 'name' | 'description' | 'enco
 /** CloudFront changes neither the name nor the key itself. */
 export type PublicKeySettings = Pick<PublicKeySummary, 'description'>;
 
+/**
+ * What a line of a key can end with. The parser of the answers makes "\n" of all of them, as XML
+ * asks for, but an update has to send the key as it is stored.
+ */
+const LINE_ENDS = ['\n', '\r\n', '\r'];
+
+function isAnotherKey(error: unknown): boolean {
+  return (error as Error | undefined)?.name === 'CannotChangeImmutablePublicKeyFields';
+}
+
 interface PublicKeyAnswer {
   Id?: string;
   CreatedTime?: Date;
@@ -51,18 +62,12 @@ function toPublicKey(answer: PublicKeyAnswer): PublicKeySummary {
 }
 
 export function createPublicKeysService(getClient: () => CloudFrontClient) {
-  /** The SDK has no paginator for public keys. */
   async function listPublicKeys(): Promise<PublicKeySummary[]> {
-    const keys: PublicKeySummary[] = [];
-    let marker: string | undefined;
-    do {
-      const { PublicKeyList: page } = await getClient().send(
-        new ListPublicKeysCommand({ Marker: marker }),
-      );
-      keys.push(...(page?.Items ?? []).map(toPublicKey));
-      marker = page?.NextMarker || undefined;
-    } while (marker);
-    return keys;
+    const keys = await readAllItems(
+      async (Marker) =>
+        (await getClient().send(new ListPublicKeysCommand({ Marker }))).PublicKeyList,
+    );
+    return keys.map(toPublicKey);
   }
 
   async function getPublicKey(id: string): Promise<PublicKeyDetail> {
@@ -98,6 +103,28 @@ export function createPublicKeysService(getClient: () => CloudFrontClient) {
     return { state: state as PublicKeyConfig, eTag };
   }
 
+  /** CloudFront refuses the key with other line ends as another one, and changes nothing then. */
+  async function writeConfig(id: string, config: PublicKeyConfig, eTag: string | undefined) {
+    let refusal: unknown;
+    for (const lineEnd of LINE_ENDS) {
+      const EncodedKey = config.EncodedKey?.replaceAll('\n', lineEnd);
+      try {
+        await getClient().send(
+          new UpdatePublicKeyCommand({
+            Id: id,
+            IfMatch: eTag,
+            PublicKeyConfig: { ...config, EncodedKey },
+          }),
+        );
+        return;
+      } catch (error) {
+        if (!isAnotherKey(error)) throw error;
+        refusal ??= error;
+      }
+    }
+    throw refusal;
+  }
+
   async function updatePublicKey(
     id: string,
     { loaded, ...edited }: PublicKeySettings & { loaded?: PublicKeySettings },
@@ -107,10 +134,7 @@ export function createPublicKeysService(getClient: () => CloudFrontClient) {
       {
         subject,
         read: () => readConfig(id),
-        write: (config, eTag) =>
-          getClient().send(
-            new UpdatePublicKeyCommand({ Id: id, IfMatch: eTag, PublicKeyConfig: config }),
-          ),
+        write: (config, eTag) => writeConfig(id, config, eTag),
       },
       (config) => {
         const current = { description: config.Comment ?? '' };
