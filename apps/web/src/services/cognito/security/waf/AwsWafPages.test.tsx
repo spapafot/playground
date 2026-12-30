@@ -59,7 +59,10 @@ describe('AWS WAF pages', () => {
       },
     });
     renderApp(PAGE_PATH);
-    expect(await screen.findByText('lc-cog-acl')).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'lc-cog-acl' })).toHaveAttribute(
+      'href',
+      '/waf/web-acls?webAcl=regional%2Flc-cog-acl%2F1',
+    );
     await user.click(screen.getByRole('button', { name: 'Edit AWS WAF' }));
 
     // Act
@@ -87,7 +90,7 @@ describe('AWS WAF pages', () => {
     expect(getRequestBodies(fetchMock, 'PUT', securityApiUrls.webAcl)).toEqual([]);
   });
 
-  it('should say where a web ACL comes from when there is none', async () => {
+  it('should lead to a new web ACL when there is none', async () => {
     const user = userEvent.setup();
     mockApi(mocks(null, []));
     renderApp(`${PAGE_PATH}/edit/acl`);
@@ -97,5 +100,9 @@ describe('AWS WAF pages', () => {
     );
 
     expect(await screen.findByText(/There are no regional web ACLs/)).toBeVisible();
+    expect(screen.getByRole('link', { name: /^Create web ACL/ })).toHaveAttribute(
+      'href',
+      '/waf/web-acls/create',
+    );
   });
 });

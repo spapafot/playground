@@ -9,6 +9,8 @@ import { CopyableValue } from '../../../components/CopyableValue';
 import { EmptyState } from '../../../components/EmptyState';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { RouterLink } from '../../../components/RouterLink';
+import { resourceHref } from '../../resource-pages';
 import { formatValue } from '../ec2-format';
 import type { LoadBalancerSummary, WebAclSummary } from './load-balancer-types';
 import { useLoadBalancerWebAcl } from './load-balancers-queries';
@@ -23,6 +25,7 @@ export function IntegrationsTab({ loadBalancer }: { loadBalancer: LoadBalancerSu
   const query = useLoadBalancerWebAcl(loadBalancer.name);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const webAcl = query.data;
+  const webAclHref = webAcl && resourceHref(webAcl.arn);
   const closeDialog = () => setDialog(null);
 
   return (
@@ -67,7 +70,14 @@ export function IntegrationsTab({ loadBalancer }: { loadBalancer: LoadBalancerSu
           <KeyValuePairs
             columns={DETAIL_COLUMNS}
             items={[
-              { label: 'Web ACL', value: webAcl.name },
+              {
+                label: 'Web ACL',
+                value: webAclHref ? (
+                  <RouterLink href={webAclHref}>{webAcl.name}</RouterLink>
+                ) : (
+                  webAcl.name
+                ),
+              },
               { label: 'Description', value: formatValue(webAcl.description) },
               {
                 label: 'Web ACL ARN',

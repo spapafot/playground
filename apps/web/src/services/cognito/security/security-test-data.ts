@@ -7,7 +7,7 @@ const poolUrl = cognitoApiUrls.userPool();
 
 /** URLs the web calls, with the /api prefix the fetch stub sees. */
 export const securityApiUrls = {
-  webAcls: '/api/cognito/web-acls',
+  webAcls: '/api/ec2/load-balancers/web-acls',
   webAcl: `${poolUrl}/web-acl`,
   threatProtection: `${poolUrl}/threat-protection`,
   riskSettings: `${poolUrl}/risk-settings`,

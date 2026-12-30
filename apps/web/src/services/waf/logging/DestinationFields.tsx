@@ -163,7 +163,7 @@ function StreamSelect(props: DestinationSelectProps) {
         disabled: status !== 'ACTIVE',
         description: describeStreamStatus(status),
       }))}
-      createHref={firehosePaths.streams}
+      createHref={firehosePaths.createStream}
     />
   );
 }

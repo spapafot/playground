@@ -2,11 +2,12 @@ import { useState } from 'react';
 
 import { dialogFailure } from '../../../components/dialog-failure';
 import { FormModal } from '../../../components/FormModal';
+import { WebAclField } from '../../../components/WebAclField';
 import { useNotifications } from '../../../shell/notifications';
 import type { WebAclSummary } from './load-balancer-types';
 import { loadBalancersApi } from './load-balancers-api';
 import { useLoadBalancingMutation } from './load-balancers-queries';
-import { WebAclField } from './WebAclField';
+import { WEB_ACL_DESCRIPTION } from './web-acl-texts';
 
 /** null takes the web ACL off. */
 function useSetWebAcl(loadBalancerName: string) {
@@ -51,6 +52,7 @@ export function AssociateWebAclModal({
     >
       <WebAclField
         value={webAclArn}
+        description={WEB_ACL_DESCRIPTION}
         onChange={setWebAclArn}
         errorText={hasSubmitted && !webAclArn ? 'Choose a web ACL.' : undefined}
       />

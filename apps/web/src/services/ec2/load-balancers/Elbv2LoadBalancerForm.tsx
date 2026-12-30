@@ -12,6 +12,7 @@ import { useNavigate } from 'react-router-dom';
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { focusInvalidField } from '../../../components/focus-invalid-field';
+import { useWebAclOptions } from '../../../components/web-acl-options';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { type TagDraft } from '../../../utils/tags';
 import { plural } from '../ec2-format';
@@ -44,7 +45,7 @@ import type {
   LoadBalancerScheme,
 } from './load-balancer-types';
 import { loadBalancersApi } from './load-balancers-api';
-import { useLoadBalancingMutation, useWebAcls } from './load-balancers-queries';
+import { useLoadBalancingMutation } from './load-balancers-queries';
 import {
   HowItWorks,
   LoadBalancerNameField,
@@ -255,7 +256,7 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
   const [zones, setZones] = useState<ZoneSubnets>({});
   const [groupIds, setGroupIds] = useState<string[]>([]);
   const groups = useSecurityGroupOptions(vpcId ?? undefined);
-  const webAcls = useWebAcls(type === 'application');
+  const webAcls = useWebAclOptions(type === 'application');
   const [nextKey, setNextKey] = useState(1);
   const [listeners, setListeners] = useState<ListenerEntry[]>([
     { key: 0, draft: emptyListenerDraft(type) },

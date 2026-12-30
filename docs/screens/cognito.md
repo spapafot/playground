@@ -300,7 +300,7 @@ Section "Security" of the pool navigation: "AWS WAF", "Threat protection", "Log 
 Capture `admin/cognito/12-aws-waf`. H1 "AWS WAF" + Info.
 
 - **Container "WAF settings"** + Info + "Edit" (aria-label "Edit AWS WAF"). Description "Use AWS WAF web ACLs to monitor requests to your user pool." "Status" "Inactive" (grey) or "Active" (green, convention), and then "Web ACL" with its name.
-- **Edit AWS WAF** (`.../security/aws-waf/edit/acl`): the checkbox "Use AWS WAF with your user pool" and the select "AWS WAF web ACL" with a refresh button. It lists the regional web ACLs. A web ACL that is associated but not listed stays selected. Playground has no AWS WAF pages, so an empty list names the AWS CLI command that creates a web ACL (`aws wafv2 create-web-acl --scope REGIONAL`). The console's "Create web ACL in AWS WAF" is left out.
+- **Edit AWS WAF** (`.../security/aws-waf/edit/acl`): the checkbox "Use AWS WAF with your user pool" and the select "AWS WAF web ACL" with a refresh button. It lists the regional web ACLs. A web ACL that is associated but not listed stays selected. "Create web ACL" opens AWS WAF in a new tab (the console: "Create web ACL in AWS WAF"). The AWS WAF page links the web ACL.
 - Deleting a user pool takes its web ACL off first, and puts it back when the user pool cannot be deleted.
 
 ### Threat protection

@@ -4,7 +4,8 @@ import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { InfoLink } from '../../../components/InfoLink';
-import { WebAclField } from './WebAclField';
+import { WebAclField } from '../../../components/WebAclField';
+import { WEB_ACL_DESCRIPTION } from './web-acl-texts';
 
 export interface FirewallDraft {
   isOn: boolean;
@@ -50,6 +51,7 @@ export function ServiceIntegrationsSection({
         {firewall.isOn && (
           <WebAclField
             value={firewall.webAclArn}
+            description={WEB_ACL_DESCRIPTION}
             onChange={(webAclArn) => onChange({ ...firewall, webAclArn })}
             errorText={errorText}
           />

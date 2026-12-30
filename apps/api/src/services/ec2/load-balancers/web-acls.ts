@@ -6,7 +6,7 @@ import {
   type WAFV2Client,
 } from '@aws-sdk/client-wafv2';
 
-/** Load balancers are regional; the web ACLs of Amplify apps have the CloudFront scope. */
+/** Of load balancers, user pools and stages; those of Amplify apps have the CloudFront scope. */
 const SCOPE = 'REGIONAL';
 const LIST_LIMIT = 100;
 
@@ -52,19 +52,17 @@ export async function getWebAcl(
   };
 }
 
-/** Protects the load balancer with a web ACL, in place of the one it had; null takes it off. */
+/** Protects the resource with a web ACL, in place of the one it had; null takes it off. */
 export async function setWebAcl(
   client: WAFV2Client,
-  loadBalancerArn: string,
+  resourceArn: string,
   webAclArn: string | null,
 ): Promise<void> {
   if (webAclArn === null) {
-    await client.send(new DisassociateWebACLCommand({ ResourceArn: loadBalancerArn }));
+    await client.send(new DisassociateWebACLCommand({ ResourceArn: resourceArn }));
     return;
   }
-  await client.send(
-    new AssociateWebACLCommand({ ResourceArn: loadBalancerArn, WebACLArn: webAclArn }),
-  );
+  await client.send(new AssociateWebACLCommand({ ResourceArn: resourceArn, WebACLArn: webAclArn }));
 }
 
 /**

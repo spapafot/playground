@@ -7,19 +7,11 @@ import type { RiskSettings, UserActivityLogs, WebAclSummary } from './security-t
 
 /** Under the pool's key, so a save that refreshes the pool refreshes these too. */
 export const securityKeys = {
-  webAcls: [...cognitoKeys.all, 'web-acls'] as const,
   webAcl: (poolId: string) => cognitoKeys.poolPart(poolId, 'web-acl'),
   riskSettings: (poolId: string, clientId = '') =>
     cognitoKeys.poolPart(poolId, 'risk-settings', clientId),
   userActivityLogs: (poolId: string) => cognitoKeys.poolPart(poolId, 'user-activity-logs'),
 };
-
-export function useWebAcls(): UseQueryResult<WebAclSummary[], ApiError> {
-  return useQuery<WebAclSummary[], ApiError>({
-    queryKey: securityKeys.webAcls,
-    queryFn: securityApi.listWebAcls,
-  });
-}
 
 export function useWebAcl(poolId: string): UseQueryResult<WebAclSummary | null, ApiError> {
   return useQuery<WebAclSummary | null, ApiError>({

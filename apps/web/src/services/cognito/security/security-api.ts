@@ -16,9 +16,6 @@ function riskSettingsPath(poolId: string, clientId?: string): string {
 }
 
 export const securityApi = {
-  listWebAcls: async (): Promise<WebAclSummary[]> =>
-    (await request<{ webAcls: WebAclSummary[] }>('/cognito/web-acls')).webAcls,
-
   getWebAcl: async (poolId: string): Promise<WebAclSummary | null> =>
     (await request<{ webAcl: WebAclSummary | null }>(`${userPoolApiPath(poolId)}/web-acl`)).webAcl,
 

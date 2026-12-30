@@ -52,7 +52,6 @@ export const loadBalancerQueryKeys = {
   sslPolicies: (type: string) => [...AREA, 'ssl-policies', type] as const,
   attributes: (name: string) => [...loadBalancerQueryKeys.detail(name), 'attributes'] as const,
   tags: (name: string) => [...loadBalancerQueryKeys.detail(name), 'tags'] as const,
-  webAcls: [...AREA, 'web-acls'] as const,
   webAcl: (name: string) => [...loadBalancerQueryKeys.detail(name), 'web-acl'] as const,
   metrics: (name: string, range: string) =>
     [...loadBalancerQueryKeys.detail(name), 'metrics', range] as const,
@@ -168,15 +167,6 @@ export function useLoadBalancerTags(name: string): UseQueryResult<Ec2Tag[], ApiE
   return useQuery<Ec2Tag[], ApiError>({
     queryKey: loadBalancerQueryKeys.tags(name),
     queryFn: () => loadBalancersApi.getTags(name),
-  });
-}
-
-/** The regional web ACLs a load balancer can have. */
-export function useWebAcls(enabled = true): UseQueryResult<WebAclSummary[], ApiError> {
-  return useQuery<WebAclSummary[], ApiError>({
-    queryKey: loadBalancerQueryKeys.webAcls,
-    queryFn: loadBalancersApi.listWebAcls,
-    enabled,
   });
 }
 

@@ -3,6 +3,8 @@ import StatusIndicator from '@cloudscape-design/components/status-indicator';
 
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
+import { RouterLink } from '../../../../components/RouterLink';
+import { resourceHref } from '../../../resource-pages';
 import { SettingsContainer } from '../../authentication/components/SettingsContainer';
 import { PoolSecurityPageLayout } from '../PoolSecurityPageLayout';
 import { securityPaths } from '../security-paths';
@@ -20,12 +22,16 @@ function WebAclStatus({ poolId }: { poolId: string }) {
     const status = <StatusIndicator type="stopped">Inactive</StatusIndicator>;
     return <KeyValuePairs items={[{ label: 'Status', value: status }]} />;
   }
+  const href = resourceHref(webAcl.arn);
   return (
     <KeyValuePairs
       columns={2}
       items={[
         { label: 'Status', value: <StatusIndicator>Active</StatusIndicator> },
-        { label: 'Web ACL', value: webAcl.name },
+        {
+          label: 'Web ACL',
+          value: href ? <RouterLink href={href}>{webAcl.name}</RouterLink> : webAcl.name,
+        },
       ]}
     />
   );

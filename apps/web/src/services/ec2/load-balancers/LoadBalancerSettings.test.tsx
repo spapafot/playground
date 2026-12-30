@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
 import {
   createClassicLoadBalancer,
@@ -337,7 +337,7 @@ describe('Integrations tab', () => {
     expect(getRequestBodies(fetchMock, 'PUT', webAclUrl)).toEqual([{ webAclArn: WEB_ACL.arn }]);
   });
 
-  it('should say where a web ACL comes from when there are none', async () => {
+  it('should lead to a new web ACL when there are none', async () => {
     // Arrange
     const user = userEvent.setup();
     mockDetailApi({
@@ -351,9 +351,37 @@ describe('Integrations tab', () => {
     await user.click(await screen.findByRole('button', { name: 'Associate web ACL' }));
 
     // Assert
-    expect(
-      await screen.findByText('aws wafv2 create-web-acl --scope REGIONAL'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('There are no regional web ACLs.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Create web ACL/ })).toHaveAttribute(
+      'href',
+      '/waf/web-acls/create',
+    );
+  });
+
+  it('should link the web ACL and keep it chosen when the list cannot be loaded', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockDetailApi({
+      [webAclUrl]: { body: { webAcl: WEB_ACL } },
+      [WEB_ACLS_URL]: { status: 503, body: errorBody('EMULATOR_UNREACHABLE', 'Gone.') },
+      [`PUT ${webAclUrl}`]: { status: 204 },
+    });
+    renderApp(ec2Paths.loadBalancer('web'));
+    await user.click(await screen.findByRole('tab', { name: 'Integrations' }));
+    expect(await screen.findByRole('link', { name: 'shield' })).toHaveAttribute(
+      'href',
+      '/waf/web-acls?webAcl=regional%2Fshield%2F1111',
+    );
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Change web ACL' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Change web ACL' }));
+    expect(await dialog.findByRole('button', { name: /shield/ })).toBeVisible();
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully associated the web ACL.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', webAclUrl)).toEqual([{ webAclArn: WEB_ACL.arn }]);
   });
 
   it('should disassociate the web ACL after a confirmation', async () => {
