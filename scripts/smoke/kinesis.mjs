@@ -54,14 +54,33 @@ async function createStream({ page, log, openPage, screenshot, expectText }) {
   log('data stream created');
 }
 
+/** A link wider than its cell scrolls the cell when it gets the focus back from the dialog. */
+async function checkLongRecord(page) {
+  const link = page.getByRole('link', { name: /^Open the data/ }).filter({ hasText: '/search' });
+  await link.click();
+  const dialog = page.getByRole('dialog', { name: 'Record data' });
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.locator('td a:focus').waitFor();
+  const scrolled = await link.evaluate((element) => {
+    const cell = element.closest('td');
+    return Math.max(...[cell, ...cell.querySelectorAll('*')].map((part) => part.scrollLeft));
+  });
+  if (scrolled > 0) throw new Error(`The data cell is scrolled by ${scrolled} px`);
+}
+
 async function readRecords({ page, log, openPage, screenshot, expectText, chooseOption }) {
-  await putRecords({ page: '/shop', seconds: 12 }, { page: '/basket', seconds: 3 });
+  await putRecords(
+    { page: '/shop', seconds: 12 },
+    { page: '/basket', seconds: 3 },
+    { page: '/search', words: 'red shoes '.repeat(20) },
+  );
   await openPage(`${streamPath}/data-viewer`);
   await chooseOption(/^Shard/, SHARD);
   await chooseOption(/^Starting position/, 'Trim horizon');
   await page.getByRole('button', { name: 'Get records' }).click();
   await expectText('{"page":"/shop","seconds":12}');
-  await expectText('Records (2)');
+  await expectText('Records (3)');
+  await checkLongRecord(page);
   await screenshot('records');
 
   await putRecords({ page: '/thanks', seconds: 1 });
