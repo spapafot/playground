@@ -27,7 +27,7 @@ const TIME_COLUMN: TableProps.ColumnDefinition<SampledRequest> = {
   sortingField: 'timestamp',
 };
 
-/** A long URI must not push the action and the time out of view. The dialog has it in full. */
+/** A long URI or rule name must not push the action and the time out of view. The dialog has it in full. */
 const MAX_TEXT_WIDTH = 320;
 
 function toColumnDefinitions(
@@ -71,6 +71,7 @@ function toColumnDefinitions(
       header: 'Rule inside rule group',
       cell: ({ ruleWithinRuleGroup }) => ruleWithinRuleGroup ?? EMPTY_VALUE,
       sortingField: 'ruleWithinRuleGroup',
+      maxWidth: MAX_TEXT_WIDTH,
     },
     { id: 'action', header: 'Action', cell: ({ action }) => action, sortingField: 'action' },
     TIME_COLUMN,

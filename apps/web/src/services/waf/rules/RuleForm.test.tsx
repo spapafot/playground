@@ -229,6 +229,27 @@ describe('a new rule', () => {
     expect(getRequestBodies(fetchMock, 'POST', RULES_ROUTE)).toEqual([]);
   });
 
+  it('should open the custom response and the labels when they have the error', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi(routes);
+    openPanel('build-rule');
+    await typeName(user, 'closed-parts');
+    await user.click(screen.getByRole('checkbox', { name: 'Enable' }));
+    const code = screen.getByRole('textbox', { name: 'Response code' });
+    await user.clear(code);
+    await user.type(code, '99');
+    await user.click(screen.getByRole('button', { name: 'Add label' }));
+    const sections = [/^Custom response/, /^Add labels/].map((name) =>
+      screen.getByRole('button', { name, expanded: true }),
+    );
+    for (const section of sections) await user.click(section);
+
+    await user.click(screen.getByRole('button', { name: 'Add rule' }));
+
+    for (const section of sections) expect(section).toHaveAttribute('aria-expanded', 'true');
+    expect(getRequestBodies(fetchMock, 'POST', RULES_ROUTE)).toEqual([]);
+  });
+
   it('should build a rule from two statements', async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi(routes);
