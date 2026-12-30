@@ -428,6 +428,10 @@ describe('HealthCheckPage', () => {
     // Assert
     expect(await screen.findByRole('link', { name: 'shop-down' })).toBeInTheDocument();
     expect(screen.queryByText('other-down')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Create a CloudWatch alarm' })).toHaveAttribute(
+      'href',
+      `/cloudwatch/alarms/create?namespace=AWS%2FRoute53&metricName=HealthCheckStatus&dimension.HealthCheckId=${CHECK_ID}`,
+    );
   });
 
   it('should delete only after the word was typed and go back to the list', async () => {
