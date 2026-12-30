@@ -2,24 +2,20 @@ import { useCollection } from '@cloudscape-design/collection-hooks';
 import Button from '@cloudscape-design/components/button';
 import Header from '@cloudscape-design/components/header';
 import Pagination from '@cloudscape-design/components/pagination';
-import StatusIndicator from '@cloudscape-design/components/status-indicator';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table, { type TableProps } from '@cloudscape-design/components/table';
 
 import { CopyableValue } from '../../../components/CopyableValue';
+import { useFollowLink } from '../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE } from '../../../components/TablePreferences';
 import { EMPTY_VALUE } from '../../../config';
-import { validationStatusDisplay } from '../acm-format';
+import { acmPaths } from '../acm-paths';
 import type { CertificateDetail, DomainValidation } from '../acm-types';
 import { PAGINATION_LABELS } from '../pagination-labels';
+import { ValidationStatus } from '../ValidationStatus';
 import { downloadValidationCsv } from './validation-csv';
 
 const TITLE = 'Domain validation';
-
-function ValidationStatus({ status }: { status: string | null }) {
-  if (!status) return EMPTY_VALUE;
-  const { type, text } = validationStatusDisplay(status);
-  return <StatusIndicator type={type}>{text}</StatusIndicator>;
-}
 
 const COLUMNS: TableProps.ColumnDefinition<DomainValidation>[] = [
   {
@@ -69,6 +65,8 @@ const COLUMNS: TableProps.ColumnDefinition<DomainValidation>[] = [
 /** The CNAME records that prove the ownership of each domain name. */
 export function DomainValidationTable({ certificate }: { certificate: CertificateDetail }) {
   const { domainValidations } = certificate;
+  const followLink = useFollowLink();
+  const hasNoRecord = domainValidations.every(({ record }) => record === null);
   const { items, collectionProps, paginationProps } = useCollection(domainValidations, {
     pagination: { pageSize: DEFAULT_PAGE_SIZE },
   });
@@ -85,14 +83,23 @@ export function DomainValidationTable({ certificate }: { certificate: Certificat
         <Header
           counter={`(${domainValidations.length})`}
           actions={
-            <Button
-              iconName="download"
-              iconAlign="right"
-              disabled={domainValidations.every(({ record }) => record === null)}
-              onClick={() => downloadValidationCsv(certificate.id, domainValidations)}
-            >
-              Export to CSV
-            </Button>
+            <SpaceBetween direction="horizontal" size="xs">
+              <Button
+                href={acmPaths.createDnsRecords(certificate.id)}
+                onFollow={followLink}
+                disabled={hasNoRecord}
+              >
+                Create records in Route 53
+              </Button>
+              <Button
+                iconName="download"
+                iconAlign="right"
+                disabled={hasNoRecord}
+                onClick={() => downloadValidationCsv(certificate.id, domainValidations)}
+              >
+                Export to CSV
+              </Button>
+            </SpaceBetween>
           }
         >
           {TITLE}

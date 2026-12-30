@@ -89,6 +89,8 @@ export interface Ec2CollectionOptions<Item> {
   /** For values that are not plain properties of Item, such as tags or nested fields. */
   filteringFunction?: (item: Item, query: PropertyFilterQuery) => boolean;
   defaultQuery?: PropertyFilterQuery;
+  /** Selected at first. The items have to be there when the hook is first called. */
+  defaultSelectedItems?: readonly Item[];
 }
 
 /**
@@ -148,7 +150,11 @@ export function useEc2Collection<Item>(
     },
     sorting: { defaultState: options.defaultSorting },
     pagination: { pageSize: options.pageSize ?? DEFAULT_PAGE_SIZE },
-    selection: { keepSelection: true, trackBy: options.trackBy },
+    selection: {
+      keepSelection: true,
+      trackBy: options.trackBy,
+      defaultSelectedItems: options.defaultSelectedItems,
+    },
   });
   const storedSelection = collection.collectionProps.selectedItems;
   const selectedItems = useMemo(

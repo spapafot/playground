@@ -37,6 +37,12 @@ export interface DomainValidation {
   record: ValidationRecord | null;
 }
 
+/** The public hosted zones that answer for one domain of a certificate. */
+export interface CertificateDomain {
+  domainName: string;
+  hostedZones: Array<{ id: string; name: string }>;
+}
+
 export interface CertificateDetail {
   arn: string;
   id: string;

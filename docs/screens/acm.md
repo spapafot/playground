@@ -88,10 +88,20 @@ The API is mounted at `/api/acm`. It takes the certificate ID and makes the ARN 
   - "Key algorithm", "Signature algorithm" ("SHA-256 with RSA"), "Serial number", "Export option" ("Enabled" or "Disabled"), "Validation method" ("DNS"), "Can be used with" ("CloudFront, Elastic Load Balancing, API Gateway and other integrated services.", with a link to the guide).
   - "Owning account" and "Region of issuance". "Account email" is left out: the emulator's account has none.
 - **"Validity"**, four columns: "Requested at", "Issued at", "Not before", "Not after". An imported certificate has "Imported at" in place of the first two (convention).
-- **"Domain validation (n)"**: "Export to CSV" (download icon on the right), pages of 10, and the columns "Domain" (280), "Status" ("Success", 210), "Renewal status" (210), "Type" ("CNAME", 140), "CNAME name" (copy, 420), "CNAME value" (copy, 420). "Create records in Route 53" is left out. An imported certificate has no such table (convention). The CSV file is named after the certificate ID and has "Domain Name", "Record Name", "Record Type", "Record Value" (convention).
+- **"Domain validation (n)"**: "Export to CSV" (download icon on the right), pages of 10, and the columns "Domain" (280), "Status" ("Success", 210), "Renewal status" (210), "Type" ("CNAME", 140), "CNAME name" (copy, 420), "CNAME value" (copy, 420). "Create records in Route 53" stands before "Export to CSV" (convention) and opens the page below. An imported certificate has no such table (convention). The CSV file is named after the certificate ID and has "Domain Name", "Record Name", "Record Type", "Record Value" (convention).
 - **"Associated resources (n)"**: the column "Resources" with ARNs. An ARN is a link when Playground has a page for the resource.
 - **"Tags (n)"**: "A tag is a label that you assign to an AWS resource.", the columns "Key" and "Value", "Manage tags", and "No tags" / "No tags associated with this resource." when empty.
 - **"Manage tags"** opens the dialog "Tags" with "Add new tag", "Cancel" and "Submit".
+
+### Create DNS records in Amazon Route 53
+
+From a saved console page of 2026-12-29. Document title "Create DNS records | <certificate ID>".
+
+- **Table "Create DNS records in Amazon Route 53 (1/1)"** (selected / all domains), multi-select with every row ticked, pages of 10. Columns: "Domain" (280), "Validation status" (210, "Pending validation"), "Is domain in Route 53?" ("Yes" or "No").
+- **Property filter** "Search domains" with the match count, which starts with: "Validation status = Pending validation" or "Validation status = Failed", and "Is domain in Route 53? = Yes". "Clear filters" shows every domain. A domain without a public hosted zone can't be ticked (convention).
+- **Footer:** "Cancel" and "Create records". Both lead back to the certificate. The success flash "Successfully created DNS records in Amazon Route 53 for certificate with ID <certificate ID>." is a convention.
+- **Playground's own alerts:** a certificate without any domain in Route 53 gets a link to "Create hosted zone", and a failed request says that records don't change it.
+- **What it writes:** one CNAME record with a TTL of 300 seconds per validation record, in the most specific public hosted zone of the domain. A record that is there already is written again, which changes nothing. If several public hosted zones have the same name, each of them gets the record: the emulator reads only one of them.
 
 ### Delete
 
@@ -105,7 +115,6 @@ The API is mounted at `/api/acm`. It takes the certificate ID and makes the ARN 
 - The dashboard, with its monitoring offer, timeline and charts.
 - The page with the certificate type, and private certificates: they need a certificate authority of AWS Private CA, for which Playground has no pages.
 - Email validation: the emulator sends no email.
-- "Create records in Route 53": Playground has no Route 53.
 - "Export", "Renew" and "Revoke" of a certificate.
 - The management of expiry events.
 
