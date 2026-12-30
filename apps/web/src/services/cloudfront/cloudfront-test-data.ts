@@ -4,6 +4,7 @@ import type {
   Distribution,
   DistributionDetail,
   FunctionSummary,
+  KeyGroup,
   Origin,
   OriginAccessControl,
   PolicyOption,
@@ -87,6 +88,8 @@ export const defaultBehavior: Behavior = {
   responseHeadersPolicyId: null,
   legacyCache: null,
   isSmoothStreaming: false,
+  trustedKeyGroupIds: [],
+  trustedSigners: [],
   viewerRequestFunction: null,
   viewerResponseFunction: null,
   originRequestFunction: null,
@@ -174,6 +177,25 @@ export const sampleFunctionRow: FunctionSummary = {
   lastModifiedAt: '2027-01-05T10:00:00.000Z',
 };
 
+export const KEY_GROUP_ID = 'group-of-the-shop';
+
+export const sampleKeyGroups: KeyGroup[] = [
+  {
+    id: KEY_GROUP_ID,
+    name: 'shop',
+    description: 'Viewers who paid',
+    publicKeyIds: ['KRSA', 'KEC'],
+    lastModifiedAt: '2027-01-05T10:00:00.000Z',
+  },
+  {
+    id: 'group-of-the-press',
+    name: 'press',
+    description: '',
+    publicKeyIds: ['KEC'],
+    lastModifiedAt: '2027-01-05T10:00:00.000Z',
+  },
+];
+
 /** The API as every page of a distribution needs it. */
 export function mockCloudFront(
   routes: Parameters<typeof mockApi>[0] = {},
@@ -206,6 +228,7 @@ export function mockCloudFront(
       },
     },
     '/api/cloudfront/policy-options': { body: POLICY_OPTIONS },
+    '/api/cloudfront/key-groups': { body: { keyGroups: sampleKeyGroups } },
     '/api/cloudfront/origin-access-controls': { body: { originAccessControls: [sampleControl] } },
     '/api/cloudfront/origin-options/s3': {
       body: {

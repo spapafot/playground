@@ -5,15 +5,13 @@ import ContentLayout from '@cloudscape-design/components/content-layout';
 import Header from '@cloudscape-design/components/header';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table from '@cloudscape-design/components/table';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { CopyableValue } from '../../../components/CopyableValue';
-import { EmptyState } from '../../../components/EmptyState';
-import { RouterLink } from '../../../components/RouterLink';
 import { formatDateTime } from '../../../utils/format';
-import { behaviorLabel, orEmpty } from '../cloudfront-format';
+import { UsingDistributions } from '../behaviors/UsingDistributions';
+import { orEmpty } from '../cloudfront-format';
 import { cloudFrontPaths } from '../cloudfront-paths';
 import type {
   CachePolicySettings,
@@ -48,46 +46,6 @@ function settingsSections(kind: PolicyKind, settings: PolicyBase): PolicySection
     case 'response-headers':
       return sectionsOf(responseHeadersPolicyForm, settings as ResponseHeadersPolicySettings);
   }
-}
-
-function UsingDistributions({ kind, policy }: { kind: PolicyKind; policy: PolicyDetail<unknown> }) {
-  const { label } = POLICY_KINDS[kind];
-  return (
-    <Table
-      header={
-        <Header variant="h2" counter={`(${policy.usedBy.length})`}>
-          Distributions that use this policy
-        </Header>
-      }
-      items={policy.usedBy}
-      trackBy="distributionId"
-      wrapLines
-      columnDefinitions={[
-        {
-          id: 'distribution',
-          header: 'Distribution',
-          cell: ({ distributionId }) => (
-            <RouterLink href={cloudFrontPaths.distribution(distributionId, 'behaviors')}>
-              {distributionId}
-            </RouterLink>
-          ),
-        },
-        {
-          id: 'description',
-          header: 'Description',
-          cell: ({ description }) => orEmpty(description),
-        },
-        {
-          id: 'behaviors',
-          header: 'Behaviors',
-          cell: ({ pathPatterns }) => pathPatterns.map(behaviorLabel).join(', '),
-        },
-      ]}
-      empty={
-        <EmptyState title="No distributions" description={`No distribution uses this ${label}.`} />
-      }
-    />
-  );
 }
 
 function PolicyView({ kind, policy }: { kind: PolicyKind; policy: PolicyDetail<PolicyBase> }) {
@@ -136,7 +94,11 @@ function PolicyView({ kind, policy }: { kind: PolicyKind; policy: PolicyDetail<P
             />
           </Container>
         ))}
-        <UsingDistributions kind={kind} policy={policy} />
+        <UsingDistributions
+          title="Distributions that use this policy"
+          emptyDescription={`No distribution uses this ${POLICY_KINDS[kind].label}.`}
+          uses={policy.usedBy}
+        />
       </SpaceBetween>
       {isDeleting && (
         <DeletePolicyModal

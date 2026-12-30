@@ -1,10 +1,10 @@
 # CloudFront screen specs
 
-CloudFront: distributions with their settings, security, origins, behaviors, error pages, invalidations and tags, policies, functions, and origin access controls. Labels are verbatim from the real console unless marked "(convention)". `docs/service-coverage/cloudfront.md` records what is built and what is left out.
+CloudFront: distributions with their settings, security, origins, behaviors, error pages, invalidations and tags, policies, functions, public keys, key groups, and origin access controls. Labels are verbatim from the real console unless marked "(convention)". `docs/service-coverage/cloudfront.md` records what is built and what is left out.
 
 ## Captures
 
-Saved console pages of 2026-12-29: the list of distributions with its dialogs, the wizard "Create distribution" with each step, the page of a distribution with its tabs, "Edit settings", "Create origin", "Create behavior", "Create custom error response", "Create invalidation", the page of an invalidation, "Policies" with its three tabs, "Create cache policy", "Functions", "Create function", the page of a function with its three tabs and a test result, and "Origin access" with the dialog "Create new OAC". They are private: they hold domain names, an account and the user. Never copy a value from them.
+Saved console pages of 2026-12-29: the list of distributions with its dialogs, the wizard "Create distribution" with each step, the page of a distribution with its tabs, "Edit settings", "Create origin", "Create behavior", "Create custom error response", "Create invalidation", the page of an invalidation, "Policies" with its three tabs, "Create cache policy", "Functions", "Create function", the page of a function with its three tabs and a test result, "Public keys", "Create public key", "Key groups", "Create key group", and "Origin access" with the dialog "Create new OAC". They are private: they hold domain names, an account and the user. Never copy a value from them.
 
 Built without a capture (from console conventions):
 
@@ -21,13 +21,15 @@ Built without a capture (from console conventions):
 - The buttons "Enable", "Disable" and "Delete" on the page of a distribution, the question about an order of behaviors that isn't saved, and the alert about another stored order.
 - "Create origin request policy", "Create response headers policy", the forms that edit a policy and the page of a policy. The labels of the first two come from the documentation of AWS.
 - The edit dialog of a function, the dialogs "Add association" and "Remove association", the fields of a viewer response in a test, the result of a test that failed, the event as JSON, every status but "Deployed", and the question about code that isn't saved.
-- The delete dialogs of origins, origin groups, behaviors, error responses, policies, functions and origin access controls.
+- The page of a public key and the dialog that edits its description, "Edit key group", the page of a key group, and filled lists of both.
+- "Trusted authorization type", "Trusted key groups" and "Trusted signer" of a behavior. The labels come from the documentation of AWS.
+- The delete dialogs of origins, origin groups, behaviors, error responses, policies, functions, public keys, key groups and origin access controls.
 
 ## Shared chrome
 
 - **Browser title:** the name of the page, followed by "| CloudFront | `<region>`". The console keeps "Distributions" on every page of a distribution.
 - **Breadcrumbs:** "CloudFront" > "Distributions" > `<distribution ID>` > the page.
-- **Side nav:** "Distributions", "Policies", "Functions", and "Origin access" in the group "Security". The forms open with the nav closed, "Create origin" too, where the console leaves it open.
+- **Side nav:** "Distributions", "Policies", "Functions", "Origin access" in the group "Security", and "Public keys" and "Key groups" in the group "Key management". The forms open with the nav closed, "Create origin" too, where the console leaves it open.
 - **Missing values** are "-".
 - **Address:** the emulator answers at `127.0.0.1:<port>`, by HTTP and HTTPS, and not at a cloudfront.net name. The address is text with a copy button and not a link: a click on a page of another address is a cross-site request, and the emulator refuses it with 403.
 
@@ -59,6 +61,13 @@ Built without a capture (from console conventions):
 | `/cloudfront/functions`                                    | Functions                                                                                 |
 | `/cloudfront/functions/create`                             | Create function                                                                           |
 | `/cloudfront/functions/:name`                              | Page of a function, `?tab=` build, test, publish                                          |
+| `/cloudfront/public-keys`                                  | Public keys                                                                               |
+| `/cloudfront/public-keys/create`                           | Create public key                                                                         |
+| `/cloudfront/public-keys/:id`                              | Page of a public key                                                                      |
+| `/cloudfront/key-groups`                                   | Key groups                                                                                |
+| `/cloudfront/key-groups/create`                            | Create key group                                                                          |
+| `/cloudfront/key-groups/:id`                               | Page of a key group                                                                       |
+| `/cloudfront/key-groups/:id/edit`                          | Edit key group                                                                            |
 | `/cloudfront/origin-access`                                | Origin access                                                                             |
 | `/cloudfront/origin-access/:id`                            | Page of an origin access control                                                          |
 
@@ -184,11 +193,12 @@ The container of the wizard's step "Enable security". Turning the protections of
 ### Create behavior
 
 - "Settings": "Path pattern", "Origin and origin groups", "Compress objects automatically".
-- "Viewer": "Viewer protocol policy" (HTTP and HTTPS, Redirect HTTP to HTTPS, HTTPS only), "Allowed HTTP methods" (GET, HEAD; GET, HEAD, OPTIONS; GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE), and "Cache HTTP methods" with OPTIONS when it is allowed.
+- "Viewer": "Viewer protocol policy" (HTTP and HTTPS, Redirect HTTP to HTTPS, HTTPS only), "Allowed HTTP methods" (GET, HEAD; GET, HEAD, OPTIONS; GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE), and "Cache HTTP methods" with OPTIONS when it is allowed. "Restrict viewer access" ("If you restrict viewer access, viewers must use CloudFront signed URLs or signed cookies to access your content.") with No and Yes. With Yes, "Trusted key groups" takes from one to four groups, with a refresh button and the link "Create key group".
+- "Trusted authorization type" with "Trusted key groups (recommended)" and "Trusted signer" is there only for a behavior that already has a trusted signer. The console always shows it. A signer is kept and can be replaced, but not entered, because the emulator doesn't check it. The form says so, and it names the signers that a behavior has beside its key groups.
 - "Cache key and origin requests": "Cache policy and origin request policy (recommended)" with "Cache policy" (`CachingDisabled` at first), "Origin request policy - optional", or "Legacy cache settings" with "Headers", "Query strings", "Cookies" and "Object caching" (Use origin cache headers, Customize). Then "Response headers policy - optional". Each policy has a refresh button at its right, and below it "Create cache policy" (or the other kind), which opens a new tab, and "View policy" once one is chosen. Managed policies are listed without "Managed-".
 - "Additional settings", closed: "Smooth streaming".
 - "Function associations - optional": "Choose an edge function to associate with this cache behavior, and the CloudFront event that invokes the function." A row for each of Viewer request, Viewer response, Origin request and Origin response, with the columns "Function type" (No association, CloudFront Functions for the viewer events only, Lambda@Edge), "Function ARN / Name" ("Choose a function", or a field "Lambda function ARN") and "Include body" for a Lambda@Edge function at a request event. The list has only published functions.
-- Left out: "Restrict viewer access", field-level encryption, real-time logs and gRPC. A save keeps them as they are.
+- Left out: field-level encryption, real-time logs and gRPC. A save keeps them as they are.
 
 ### Error pages
 
@@ -264,6 +274,18 @@ The name, "Edit" and "Delete" for an own policy, "Details" (ID, Description, Typ
 - **Publish:** "Live stage last modified time", "Publish this function to copy it from the development stage to the live stage. Then you can associate the live function with one or more cache behaviors.", "Publish function". It says when the two stages differ (convention). "Associated distributions" with "View distribution", "Remove association", "Add association" and the columns Distribution ID, Description, Cache behavior, Event type.
 - Dialog "Add association": Distribution, Event type, Cache behavior. A behavior whose event has a function can't be chosen.
 
+## Public keys
+
+- Title "Public keys" with the number and Info. Buttons Refresh, "Delete", "Create public key". Columns: ID, Name, Type, Description. Without keys: "No public keys" and "You don't have any public keys.".
+- **Create public key:** "Name" ("Name to identify the public key."), "Description - optional" ("Enter, update, or remove the description for this public key."), "Key" ("Paste the RSA or ECDSA public key value in PEM format, including -----BEGIN PUBLIC KEY----- and -----END PUBLIC KEY-----."), and "Type", which is "Unknown" until the key is one that CloudFront takes: "RSA 2048" or "ECDSA P-256". For an ECDSA key the form says that the emulator refuses its signatures (convention).
+- **Page of a public key** (built without a capture): "Details" with ID, Type, Description and Created, "Key" with "Copy", and "Key groups with this key". "Edit" changes the description, because CloudFront keeps the name and the key as they are.
+
+## Key groups
+
+- Title "Key groups" with the number. Buttons Refresh, "Edit", "Delete", "Create key group". Columns: ID, Name, Description, Last modified. Without groups: "No key groups" and "You don't have any key groups.".
+- **Create key group:** "Name" ("Enter a name for this key group."), "Description - optional" ("Enter a description for this key group."), "Public keys" ("Choose from 1 to 5 public keys to add to this key group.", "Choose keys"). Playground adds a refresh button and the link "Create public key". "Edit key group" has the same fields.
+- **Page of a key group** (built without a capture): "Details", "Public keys" and "Distributions that use this key group" with the behaviors that trust it.
+
 ## Origin access
 
 - Title "Origin access".
@@ -313,3 +335,9 @@ The name, "Edit" and "Delete" for an own policy, "Details" (ID, Description, Typ
 - When the web ACL can't be set on the distribution, a new one is deleted again.
 - Geographic restrictions work: the answer is 403. A request from this machine counts as one from the United States, unless its header `CloudFront-Viewer-Country` names another country. AWS doesn't take the country from the viewer. A geo-based rule of AWS WAF ignores the header: for it, every request comes from the United States.
 - A list without a country is refused, and so is a code that CloudFront doesn't know. AWS WAF knows Kosovo (XK), CloudFront doesn't. The emulator takes the same country twice.
+- A behavior with a key group answers 403 to a request without a signature, also for HEAD and OPTIONS. Signed URLs with a canned or a custom policy and signed cookies work with an RSA key and SHA-1. A signature that has expired or that a key outside of the group made gets 403. A change of a group works at once.
+- The emulator takes ECDSA keys and refuses every signature that was made with one. It refuses RSA signatures with SHA-256 too, which CloudFront takes.
+- With a trusted signer the emulator asks for no signature, so everybody gets the content. A behavior that also has a key group asks for one.
+- The emulator takes a public key with P-384 and a key without a name. AWS refuses both, and so does the form.
+- The names of public keys and key groups are unique, and upper and lower case count. A public key that is in a group can't be deleted (409), and neither can a key group that a behavior trusts (409).
+- A distribution can trust four key groups at most, over all its behaviors.

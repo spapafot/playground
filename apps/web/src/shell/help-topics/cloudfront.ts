@@ -301,6 +301,21 @@ export const help: ServiceHelp = {
 
       A web ACL that you take off the distribution stays in AWS WAF.
     `,
+    'Restrict viewer access': `
+      Answers only viewers whose URL or cookies are signed with the private key of one of your key
+      groups. Everybody else gets the answer 403.
+
+      Your application makes the signature, with the private key and the ID of its public key. An
+      SDK has a function for it. The emulator checks the signatures of RSA keys. It refuses every
+      signature of an ECDSA key.
+    `,
+    'Public keys': `
+      CloudFront checks signed URLs and signed cookies with a public key. The private key stays with
+      you: your application signs with it.
+
+      A key has an effect once it is in a key group that a behavior trusts. Its name and its value
+      can't be changed. To replace a key, add a new one to the group and then remove the old one.
+    `,
     'CloudFront geographic restrictions': `
       Lets only viewers of some countries in, or keeps those of some countries out. The others get the
       answer 403. The restriction covers the whole distribution.

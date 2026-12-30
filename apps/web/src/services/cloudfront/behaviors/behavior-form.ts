@@ -15,6 +15,15 @@ import {
   toFunctionChoices,
   VIEWER_FUNCTION_FIELDS,
 } from './function-choice';
+import {
+  describeViewerAccess,
+  EVERYBODY,
+  fromViewerAccess,
+  keyGroupsError,
+  toViewerAccess,
+  VIEWER_ACCESS_FIELDS,
+  type ViewerAccessValues,
+} from './viewer-access';
 
 const MAX_PATTERN_LENGTH = 255;
 const PATH_PATTERN = /^[A-Za-z0-9_\-.*$/~"'@:+&?]+$/;
@@ -39,7 +48,7 @@ export const OBJECT_CACHING_LABELS = { origin: 'Use origin cache headers', custo
 /** What the console means with "Use origin cache headers". */
 const ORIGIN_TTLS = { minTtl: 0, defaultTtl: 86_400, maxTtl: 31_536_000 };
 
-export interface BehaviorValues extends Record<FunctionField, FunctionChoice> {
+export interface BehaviorValues extends Record<FunctionField, FunctionChoice>, ViewerAccessValues {
   pathPattern: string;
   targetOriginId: string;
   isCompressed: boolean;
@@ -75,6 +84,7 @@ export type BehaviorErrors = Partial<
     | 'minTtl'
     | 'maxTtl'
     | 'defaultTtl'
+    | 'trustedKeyGroupIds'
     | FunctionField,
     string
   >
@@ -103,6 +113,7 @@ export const NEW_BEHAVIOR_VALUES: BehaviorValues = {
   maxTtl: String(ORIGIN_TTLS.maxTtl),
   defaultTtl: String(ORIGIN_TTLS.defaultTtl),
   isSmoothStreaming: false,
+  ...EVERYBODY,
   ...NO_FUNCTIONS,
 };
 
@@ -150,6 +161,7 @@ export function toBehaviorValues(behavior: Behavior | undefined): BehaviorValues
     responseHeadersPolicyId: behavior.responseHeadersPolicyId,
     ...(behavior.legacyCache && toLegacyValues(behavior.legacyCache)),
     isSmoothStreaming: behavior.isSmoothStreaming,
+    ...toViewerAccess(behavior),
     ...toFunctionChoices(behavior),
   };
 }
@@ -193,6 +205,7 @@ export function fromBehaviorValues(values: BehaviorValues, isDefault: boolean): 
     responseHeadersPolicyId: values.responseHeadersPolicyId,
     legacyCache: usesPolicies ? null : toLegacyCache(values),
     isSmoothStreaming: values.isSmoothStreaming,
+    ...fromViewerAccess(values),
     ...fromFunctionChoices(values),
   };
 }
@@ -221,7 +234,13 @@ function describeLegacyCache(values: BehaviorValues): FieldTexts {
  */
 export function describeBehavior(
   values: BehaviorValues,
-  policyName: (kind: keyof PolicyOptions, id: string | null) => string | null,
+  {
+    policyName,
+    keyGroupName,
+  }: {
+    policyName: (kind: keyof PolicyOptions, id: string | null) => string | null;
+    keyGroupName: (id: string) => string;
+  },
 ): FieldTexts {
   return {
     'Path pattern': values.pathPattern,
@@ -231,6 +250,7 @@ export function describeBehavior(
       VIEWER_PROTOCOL_LABELS[values.viewerProtocolPolicy] ?? values.viewerProtocolPolicy,
     'Allowed HTTP methods': values.allowedMethods.join(', '),
     'Cache HTTP methods': cachedMethodsOf(values).join(', '),
+    ...describeViewerAccess(values, keyGroupName),
     'Cache key and origin requests': CACHE_MODE_LABELS[values.usesPolicies ? 'policies' : 'legacy'],
     ...(values.usesPolicies
       ? {
@@ -288,12 +308,14 @@ export function validateBehavior(
   { isDefault, takenPatterns }: { isDefault: boolean; takenPatterns: readonly string[] },
 ): BehaviorErrors {
   const pathPattern = isDefault ? undefined : patternError(values.pathPattern, takenPatterns);
+  const groupsError = keyGroupsError(values);
   const errors: BehaviorErrors = {
     ...(pathPattern && { pathPattern }),
     ...(!values.targetOriginId && { targetOriginId: 'Choose an origin or an origin group.' }),
     ...(values.usesPolicies
       ? !values.cachePolicyId && { cachePolicyId: 'Choose a cache policy.' }
       : legacyErrors(values)),
+    ...(groupsError && { trustedKeyGroupIds: groupsError }),
     ...functionErrors(values),
   };
   const ttlFields = ['minTtl', 'maxTtl', 'defaultTtl', 'usesOriginTtls', 'usesPolicies'] as const;
@@ -305,6 +327,7 @@ export function validateBehavior(
     minTtl: ttlFields,
     maxTtl: ttlFields,
     defaultTtl: ttlFields,
+    trustedKeyGroupIds: VIEWER_ACCESS_FIELDS,
     viewerResponseFunction: VIEWER_FUNCTION_FIELDS,
   });
 }
@@ -318,6 +341,7 @@ export function reapplyBehavior(
   const values = reapplyFields(opened, current, reopened, [
     ['allowedMethods', 'cachesOptions'],
     VIEWER_FUNCTION_FIELDS,
+    VIEWER_ACCESS_FIELDS,
     [
       'usesPolicies',
       'cachePolicyId',

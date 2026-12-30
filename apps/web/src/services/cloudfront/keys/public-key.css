@@ -1,0 +1,5 @@
+/* A key can be stored as one long line. */
+.cloudfront-public-key {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

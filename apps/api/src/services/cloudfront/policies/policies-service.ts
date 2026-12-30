@@ -1,4 +1,5 @@
-import type { CloudFrontClient, DistributionSummary } from '@aws-sdk/client-cloudfront';
+import type { CloudFrontClient } from '@aws-sdk/client-cloudfront';
+import { type BehaviorUse, findBehaviorUses } from '../behaviors/behavior-uses.js';
 import { listDistributionSummaries } from '../distributions/distribution-store.js';
 import { mergeChanges } from '../merge-changes.js';
 import { deleteWithETag, saveWithETag } from '../save-with-etag.js';
@@ -9,7 +10,6 @@ import type {
   PolicyBase,
   PolicyConfig,
   PolicyKind,
-  PolicyMember,
   StoredPolicy,
 } from './policy-kind.js';
 import { responseHeadersPolicyKind } from './response-headers-policy.js';
@@ -34,36 +34,17 @@ export interface PolicySummary extends PolicyOption {
   distributionCount: number;
 }
 
-/** A distribution with the behaviors that use a policy. Null is the default behavior. */
-export interface PolicyUse {
-  distributionId: string;
-  description: string | null;
-  pathPatterns: (string | null)[];
-}
-
 export interface PolicyDetail<Settings> {
   id: string;
   isManaged: boolean;
   lastModifiedAt: string | null;
   settings: Settings;
-  usedBy: PolicyUse[];
+  usedBy: BehaviorUse[];
 }
 
 export type PolicyEdit<Settings> = Settings & { loaded?: Settings };
 
 const MANAGED_TYPE = 'managed';
-
-function patternsWithPolicy(
-  distribution: DistributionSummary,
-  member: PolicyMember,
-  policyId: string,
-): (string | null)[] {
-  const ordered = (distribution.CacheBehaviors?.Items ?? [])
-    .filter((behavior) => behavior[member] === policyId)
-    .map((behavior) => behavior.PathPattern ?? '');
-  const isDefault = distribution.DefaultCacheBehavior?.[member] === policyId;
-  return [...ordered, ...(isDefault ? [null] : [])];
-}
 
 export function createPolicyService<Config extends PolicyConfig, Settings extends PolicyBase>(
   getClient: () => CloudFrontClient,
@@ -113,9 +94,8 @@ export function createPolicyService<Config extends PolicyConfig, Settings extend
       description: config.Comment || null,
       isManaged,
       lastModifiedAt,
-      distributionCount: distributions.filter(
-        (distribution) => patternsWithPolicy(distribution, kind.member, id).length > 0,
-      ).length,
+      distributionCount: findBehaviorUses(distributions, (behavior) => behavior[kind.member] === id)
+        .length,
     }));
   }
 
@@ -139,18 +119,7 @@ export function createPolicyService<Config extends PolicyConfig, Settings extend
       isManaged,
       lastModifiedAt: stored.lastModifiedAt,
       settings: kind.toSettings(stored.config),
-      usedBy: distributions.flatMap((distribution) => {
-        const pathPatterns = patternsWithPolicy(distribution, kind.member, id);
-        return pathPatterns.length === 0
-          ? []
-          : [
-              {
-                distributionId: distribution.Id ?? '',
-                description: distribution.Comment || null,
-                pathPatterns,
-              },
-            ];
-      }),
+      usedBy: findBehaviorUses(distributions, (behavior) => behavior[kind.member] === id),
     };
   }
 

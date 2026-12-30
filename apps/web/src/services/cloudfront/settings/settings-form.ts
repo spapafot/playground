@@ -1,5 +1,6 @@
 import { errorsOfChanges, reapplyFields } from '../../../utils/edited-form';
 import type { DistributionSettings } from '../cloudfront-types';
+import { reapplyNames } from '../forms/reapply-names';
 
 const MAX_DESCRIPTION_LENGTH = 128;
 export const DEFAULT_SECURITY_POLICY = 'TLSv1.2_2021';
@@ -111,16 +112,11 @@ export function reapplySettings(
   current: SettingsValues,
   reopened: SettingsValues,
 ): SettingsValues {
-  const removed = opened.aliases.filter((alias) => !current.aliases.includes(alias));
-  const added = current.aliases.filter((alias) => !opened.aliases.includes(alias));
   return {
     ...reapplyFields(opened, current, reopened, [
       ['certificateArn', 'minimumProtocolVersion'],
       ['isHttp2Enabled', 'isHttp3Enabled'],
     ]),
-    aliases: [
-      ...reopened.aliases.filter((alias) => !removed.includes(alias)),
-      ...added.filter((alias) => !reopened.aliases.includes(alias)),
-    ],
+    aliases: reapplyNames(opened.aliases, current.aliases, reopened.aliases),
   };
 }

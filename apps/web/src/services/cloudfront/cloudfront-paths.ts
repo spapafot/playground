@@ -5,6 +5,8 @@ export const CLOUDFRONT_BASE_PATH = '/cloudfront';
 const DISTRIBUTIONS = `${CLOUDFRONT_BASE_PATH}/distributions`;
 const FUNCTIONS = `${CLOUDFRONT_BASE_PATH}/functions`;
 const POLICIES = `${CLOUDFRONT_BASE_PATH}/policies`;
+const PUBLIC_KEYS = `${CLOUDFRONT_BASE_PATH}/public-keys`;
+const KEY_GROUPS = `${CLOUDFRONT_BASE_PATH}/key-groups`;
 const ORIGIN_ACCESS = `${CLOUDFRONT_BASE_PATH}/origin-access`;
 
 /** The page of a distribution opens one of these with `?tab=`. */
@@ -56,6 +58,13 @@ export const cloudFrontPaths = {
   createFunction: `${FUNCTIONS}/create`,
   function: (name: string, tab?: FunctionTab) =>
     withQuery(`${FUNCTIONS}/${encodeURIComponent(name)}`, 'tab', tab),
+  publicKeys: PUBLIC_KEYS,
+  createPublicKey: `${PUBLIC_KEYS}/create`,
+  publicKey: (id: string) => `${PUBLIC_KEYS}/${encodeURIComponent(id)}`,
+  keyGroups: KEY_GROUPS,
+  createKeyGroup: `${KEY_GROUPS}/create`,
+  keyGroup: (id: string) => `${KEY_GROUPS}/${encodeURIComponent(id)}`,
+  editKeyGroup: (id: string) => `${KEY_GROUPS}/${encodeURIComponent(id)}/edit`,
   originAccess: ORIGIN_ACCESS,
   accessControl: (id: string) => `${ORIGIN_ACCESS}/${encodeURIComponent(id)}`,
 };

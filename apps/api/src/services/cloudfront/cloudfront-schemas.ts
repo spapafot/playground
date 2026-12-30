@@ -133,6 +133,8 @@ export const behaviorFields = {
   responseHeadersPolicyId: z.string().min(1).nullable(),
   legacyCache: legacyCacheSchema.nullable(),
   isSmoothStreaming: z.boolean(),
+  trustedKeyGroupIds: names,
+  trustedSigners: names,
   viewerRequestFunction: edgeFunctionSchema,
   viewerResponseFunction: edgeFunctionSchema,
   originRequestFunction: edgeFunctionSchema,

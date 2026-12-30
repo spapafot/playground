@@ -106,6 +106,33 @@ describe('settings of a behavior', () => {
     });
   });
 
+  it('should trust other key groups, or nobody any more', () => {
+    // Arrange
+    const settings = toBehavior(main);
+    const none = { Enabled: false, Quantity: 0 };
+    expect(settings).toMatchObject({ trustedKeyGroupIds: ['keys'], trustedSigners: [] });
+
+    // Act and assert
+    expect(applyBehavior(main, { ...settings, trustedKeyGroupIds: ['keys', 'more'] })).toEqual({
+      ...main,
+      TrustedKeyGroups: { Enabled: true, Quantity: 2, Items: ['keys', 'more'] },
+    });
+    expect(applyBehavior(main, { ...settings, trustedKeyGroupIds: [] })).toEqual({
+      ...main,
+      TrustedKeyGroups: none,
+    });
+    const signed = {
+      ...main,
+      TrustedKeyGroups: none,
+      TrustedSigners: { Enabled: true, Quantity: 1, Items: ['self'] },
+    };
+    expect(toBehavior(signed)).toMatchObject({ trustedKeyGroupIds: [], trustedSigners: ['self'] });
+    expect(applyBehavior(signed, { ...toBehavior(signed), trustedSigners: [] })).toEqual({
+      ...signed,
+      TrustedSigners: none,
+    });
+  });
+
   it('should replace the legacy cache settings with a policy, and keep the rest', async () => {
     // Arrange
     const loaded = toBehavior(legacy);

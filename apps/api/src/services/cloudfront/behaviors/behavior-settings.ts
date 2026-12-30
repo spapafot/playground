@@ -41,6 +41,10 @@ export interface BehaviorSettings extends EdgeFunctions {
   /** Null when a cache policy decides. */
   legacyCache: LegacyCacheSettings | null;
   isSmoothStreaming: boolean;
+  /** With one of them, viewers need a signed URL or signed cookies. */
+  trustedKeyGroupIds: string[];
+  /** Accounts, or "self". The way before key groups. */
+  trustedSigners: string[];
 }
 
 /** CloudFront answers them in another order than they were sent in. */
@@ -89,6 +93,8 @@ export function toBehavior(behavior: AnyBehavior): BehaviorSettings {
     responseHeadersPolicyId: behavior.ResponseHeadersPolicyId || null,
     legacyCache: toLegacyCache(behavior),
     isSmoothStreaming: behavior.SmoothStreaming ?? false,
+    trustedKeyGroupIds: behavior.TrustedKeyGroups?.Items ?? [],
+    trustedSigners: behavior.TrustedSigners?.Items ?? [],
     ...toEdgeFunctions(behavior),
   };
 }
@@ -138,6 +144,10 @@ function setOrRemove(
   else delete behavior[member];
 }
 
+function toTrusted(items: readonly string[]) {
+  return { Enabled: items.length > 0, ...toItemList(items) };
+}
+
 /** The behavior with these settings. What didn't change stays as CloudFront answered it. */
 export function applyBehavior<Behavior extends AnyBehavior>(
   stored: Behavior,
@@ -173,6 +183,8 @@ export function applyBehavior<Behavior extends AnyBehavior>(
     responseHeadersPolicyId: () =>
       setOrRemove(next, 'ResponseHeadersPolicyId', settings.responseHeadersPolicyId),
     isSmoothStreaming: () => (next.SmoothStreaming = settings.isSmoothStreaming),
+    trustedKeyGroupIds: () => (next.TrustedKeyGroups = toTrusted(settings.trustedKeyGroupIds)),
+    trustedSigners: () => (next.TrustedSigners = toTrusted(settings.trustedSigners)),
     ...functionWriters,
   });
   return next;
@@ -186,8 +198,8 @@ function emptyBehavior(targetOriginId: string): DefaultCacheBehavior {
   return {
     TargetOriginId: targetOriginId,
     ViewerProtocolPolicy: 'allow-all',
-    TrustedSigners: { Enabled: false, Quantity: 0 },
-    TrustedKeyGroups: { Enabled: false, Quantity: 0 },
+    TrustedSigners: toTrusted([]),
+    TrustedKeyGroups: toTrusted([]),
     AllowedMethods: {
       Quantity: 2,
       Items: ['GET', 'HEAD'],

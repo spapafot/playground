@@ -103,6 +103,10 @@ export interface Behavior extends Record<FunctionField, EdgeFunction | null> {
   /** Null when a cache policy decides. */
   legacyCache: LegacyCacheSettings | null;
   isSmoothStreaming: boolean;
+  /** With one of them, viewers need a signed URL or signed cookies. */
+  trustedKeyGroupIds: string[];
+  /** Accounts, or "self". The way before key groups. */
+  trustedSigners: string[];
 }
 
 export interface ErrorResponse {
@@ -238,13 +242,20 @@ export interface PolicySummary extends PolicyOption {
   distributionCount: number;
 }
 
+/** A distribution with those of its behaviors that use a policy or a key group. */
+export interface BehaviorUse {
+  distributionId: string;
+  description: string | null;
+  /** Null is the default behavior. */
+  pathPatterns: (string | null)[];
+}
+
 export interface PolicyDetail<Settings> {
   id: string;
   isManaged: boolean;
   lastModifiedAt: string | null;
   settings: Settings;
-  /** Null among the path patterns is the default behavior. */
-  usedBy: { distributionId: string; description: string | null; pathPatterns: (string | null)[] }[];
+  usedBy: BehaviorUse[];
 }
 
 /** Which headers, cookies or query strings a policy takes. */
@@ -319,6 +330,37 @@ export interface OriginOption {
   name: string;
   domainName: string;
   websiteDomainName: string | null;
+}
+
+export interface NewPublicKey {
+  name: string;
+  description: string;
+  /** In PEM format. */
+  encodedKey: string;
+}
+
+export interface PublicKey extends NewPublicKey {
+  id: string;
+  createdAt: string | null;
+}
+
+export interface PublicKeyDetail extends PublicKey {
+  keyGroups: { id: string; name: string }[];
+}
+
+export interface KeyGroupSettings {
+  name: string;
+  description: string;
+  publicKeyIds: string[];
+}
+
+export interface KeyGroup extends KeyGroupSettings {
+  id: string;
+  lastModifiedAt: string | null;
+}
+
+export interface KeyGroupDetail extends KeyGroup {
+  usedBy: BehaviorUse[];
 }
 
 export type FunctionRuntime = 'cloudfront-js-1.0' | 'cloudfront-js-2.0';

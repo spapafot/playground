@@ -4,6 +4,7 @@ import { SERVICE_ICONS } from '../../components/service-icons';
 import type { Breadcrumb, RouteParams, ServiceDefinition } from '../types';
 import { CLOUDFRONT_BASE_PATH, cloudFrontPaths } from './cloudfront-paths';
 import type { PolicyKind } from './cloudfront-types';
+import { KeyGroupBreadcrumbs, PublicKeyBreadcrumbs } from './keys/KeyBreadcrumbs';
 import { AccessControlBreadcrumbs } from './origin-access/AccessControlBreadcrumbs';
 import { isPolicyKind, POLICY_KINDS } from './policies/policy-kinds';
 import { PolicyBreadcrumbs } from './policies/PolicyBreadcrumbs';
@@ -77,6 +78,27 @@ const CreateFunctionPage = lazy(async () => ({
 const FunctionPage = lazy(async () => ({
   default: (await import('./functions/FunctionPage')).FunctionPage,
 }));
+const PublicKeysPage = lazy(async () => ({
+  default: (await import('./keys/PublicKeysPage')).PublicKeysPage,
+}));
+const CreatePublicKeyPage = lazy(async () => ({
+  default: (await import('./keys/CreatePublicKeyPage')).CreatePublicKeyPage,
+}));
+const PublicKeyPage = lazy(async () => ({
+  default: (await import('./keys/PublicKeyPage')).PublicKeyPage,
+}));
+const KeyGroupsPage = lazy(async () => ({
+  default: (await import('./keys/KeyGroupsPage')).KeyGroupsPage,
+}));
+const CreateKeyGroupPage = lazy(async () => ({
+  default: (await import('./keys/KeyGroupFormPage')).CreateKeyGroupPage,
+}));
+const EditKeyGroupPage = lazy(async () => ({
+  default: (await import('./keys/KeyGroupFormPage')).EditKeyGroupPage,
+}));
+const KeyGroupPage = lazy(async () => ({
+  default: (await import('./keys/KeyGroupPage')).KeyGroupPage,
+}));
 const OriginAccessPage = lazy(async () => ({
   default: (await import('./origin-access/OriginAccessPage')).OriginAccessPage,
 }));
@@ -88,6 +110,10 @@ const DISTRIBUTIONS_TITLE = 'Distributions';
 const POLICIES_TITLE = 'Policies';
 const FUNCTIONS_TITLE = 'Functions';
 const ORIGIN_ACCESS_TITLE = 'Origin access';
+const PUBLIC_KEYS_TITLE = 'Public keys';
+const CREATE_PUBLIC_KEY_TITLE = 'Create public key';
+const KEY_GROUPS_TITLE = 'Key groups';
+const CREATE_KEY_GROUP_TITLE = 'Create key group';
 const CREATE_TITLE = 'Create distribution';
 const CREATE_FUNCTION_TITLE = 'Create function';
 
@@ -98,6 +124,14 @@ const DISTRIBUTIONS_BREADCRUMB: Breadcrumb = {
 const FUNCTIONS_BREADCRUMB: Breadcrumb = {
   text: FUNCTIONS_TITLE,
   href: cloudFrontPaths.functions,
+};
+const PUBLIC_KEYS_BREADCRUMB: Breadcrumb = {
+  text: PUBLIC_KEYS_TITLE,
+  href: cloudFrontPaths.publicKeys,
+};
+const KEY_GROUPS_BREADCRUMB: Breadcrumb = {
+  text: KEY_GROUPS_TITLE,
+  href: cloudFrontPaths.keyGroups,
 };
 const ORIGIN_ACCESS_BREADCRUMB: Breadcrumb = {
   text: ORIGIN_ACCESS_TITLE,
@@ -131,6 +165,10 @@ function policyBreadcrumbs(params: RouteParams): Breadcrumb[] {
   const { policyId = '' } = params;
   const href = cloudFrontPaths.policy(policyKindOf(params), policyId);
   return [...policiesBreadcrumbs(params), { text: policyId, href }];
+}
+
+function keyGroupBreadcrumbs({ keyGroupId = '' }: RouteParams): Breadcrumb[] {
+  return [KEY_GROUPS_BREADCRUMB, { text: keyGroupId, href: cloudFrontPaths.keyGroup(keyGroupId) }];
 }
 
 /** A form for a distribution or for one of its parts. */
@@ -170,6 +208,14 @@ export const cloudFrontService: ServiceDefinition = {
       type: 'section',
       text: 'Security',
       items: [{ type: 'link', text: ORIGIN_ACCESS_TITLE, href: cloudFrontPaths.originAccess }],
+    },
+    {
+      type: 'section',
+      text: 'Key management',
+      items: [
+        { type: 'link', text: PUBLIC_KEYS_TITLE, href: cloudFrontPaths.publicKeys },
+        { type: 'link', text: KEY_GROUPS_TITLE, href: cloudFrontPaths.keyGroups },
+      ],
     },
   ],
   routes: [
@@ -301,6 +347,66 @@ export const cloudFrontService: ServiceDefinition = {
         { text: accessControlId, href: cloudFrontPaths.accessControl(accessControlId) },
       ],
       breadcrumbGroup: AccessControlBreadcrumbs,
+    },
+    {
+      path: cloudFrontPaths.publicKeys,
+      component: PublicKeysPage,
+      pageTitle: () => PUBLIC_KEYS_TITLE,
+      breadcrumbs: () => [PUBLIC_KEYS_BREADCRUMB],
+    },
+    {
+      path: cloudFrontPaths.createPublicKey,
+      component: CreatePublicKeyPage,
+      pageTitle: () => CREATE_PUBLIC_KEY_TITLE,
+      breadcrumbs: () => [
+        PUBLIC_KEYS_BREADCRUMB,
+        { text: CREATE_PUBLIC_KEY_TITLE, href: cloudFrontPaths.createPublicKey },
+      ],
+      closesNavigation: true,
+    },
+    {
+      path: `${cloudFrontPaths.publicKeys}/:publicKeyId`,
+      component: PublicKeyPage,
+      pageTitle: ({ publicKeyId = '' }) => publicKeyId,
+      breadcrumbs: ({ publicKeyId = '' }) => [
+        PUBLIC_KEYS_BREADCRUMB,
+        { text: publicKeyId, href: cloudFrontPaths.publicKey(publicKeyId) },
+      ],
+      breadcrumbGroup: PublicKeyBreadcrumbs,
+    },
+    {
+      path: cloudFrontPaths.keyGroups,
+      component: KeyGroupsPage,
+      pageTitle: () => KEY_GROUPS_TITLE,
+      breadcrumbs: () => [KEY_GROUPS_BREADCRUMB],
+    },
+    {
+      path: cloudFrontPaths.createKeyGroup,
+      component: CreateKeyGroupPage,
+      pageTitle: () => CREATE_KEY_GROUP_TITLE,
+      breadcrumbs: () => [
+        KEY_GROUPS_BREADCRUMB,
+        { text: CREATE_KEY_GROUP_TITLE, href: cloudFrontPaths.createKeyGroup },
+      ],
+      closesNavigation: true,
+    },
+    {
+      path: `${cloudFrontPaths.keyGroups}/:keyGroupId`,
+      component: KeyGroupPage,
+      pageTitle: ({ keyGroupId = '' }) => keyGroupId,
+      breadcrumbs: keyGroupBreadcrumbs,
+      breadcrumbGroup: KeyGroupBreadcrumbs,
+    },
+    {
+      path: `${cloudFrontPaths.keyGroups}/:keyGroupId/edit`,
+      component: EditKeyGroupPage,
+      pageTitle: () => 'Edit key group',
+      breadcrumbs: (params) => [
+        ...keyGroupBreadcrumbs(params),
+        { text: 'Edit', href: cloudFrontPaths.editKeyGroup(params.keyGroupId ?? '') },
+      ],
+      breadcrumbGroup: KeyGroupBreadcrumbs,
+      closesNavigation: true,
     },
   ],
 };

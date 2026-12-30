@@ -10,19 +10,16 @@ import Tabs from '@cloudscape-design/components/tabs';
 import { useCallback, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { isNotFound } from '../../../api/client';
 import { CopyableValue } from '../../../components/CopyableValue';
 import { FormModal } from '../../../components/FormModal';
 import { InfoLink } from '../../../components/InfoLink';
-import { LoadingState } from '../../../components/LoadingState';
-import { NotFoundState } from '../../../components/NotFoundState';
-import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { TagsTable } from '../../../components/TagsTable';
 import { useLeavePageGuard } from '../../../shell/use-leave-page-guard';
 import { formatDateTime } from '../../../utils/format';
 import { orEmpty } from '../cloudfront-format';
 import { cloudFrontPaths, type FunctionTab } from '../cloudfront-paths';
 import type { FunctionDetail } from '../cloudfront-types';
+import { LoadedResource } from '../forms/LoadedResource';
 import { ManageTagsModal } from '../ManageTagsModal';
 import { BuildTab } from './BuildTab';
 import { DeleteFunctionModal } from './DeleteFunctionModal';
@@ -203,22 +200,15 @@ function FunctionContent({ edgeFunction }: { edgeFunction: FunctionDetail }) {
 
 export function FunctionPage() {
   const { functionName = '' } = useParams();
-  const { data: edgeFunction, error, refetch } = useFunction(functionName);
-  if (isNotFound(error)) {
-    return (
-      <NotFoundState
-        title="Function not found"
-        message={`The function ${functionName} does not exist.`}
-        backHref={cloudFrontPaths.functions}
-        backText="View all functions"
-      />
-    );
-  }
-  if (error && !edgeFunction) {
-    return (
-      <ResourceErrorAlert error={error} resourceLabel="function" onRetry={() => void refetch()} />
-    );
-  }
-  if (!edgeFunction) return <LoadingState text="Loading function" />;
-  return <FunctionContent edgeFunction={edgeFunction} />;
+  return (
+    <LoadedResource
+      query={useFunction(functionName)}
+      label="function"
+      id={functionName}
+      backHref={cloudFrontPaths.functions}
+      backText="View all functions"
+    >
+      {(edgeFunction) => <FunctionContent edgeFunction={edgeFunction} />}
+    </LoadedResource>
+  );
 }

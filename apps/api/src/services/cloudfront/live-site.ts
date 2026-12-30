@@ -141,6 +141,8 @@ export async function createInput(domainName: string, grantsOriginAccess: boolea
     responseHeadersPolicyId: null,
     legacyCache: null,
     isSmoothStreaming: false,
+    trustedKeyGroupIds: [],
+    trustedSigners: [],
     viewerRequestFunction: null,
     viewerResponseFunction: null,
     originRequestFunction: null,

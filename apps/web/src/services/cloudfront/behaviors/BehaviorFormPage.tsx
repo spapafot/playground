@@ -28,6 +28,7 @@ import {
 import { CacheKeyFields, ResponseHeadersPolicyField, ViewerFields } from './BehaviorFields';
 import { FunctionFields } from './FunctionFields';
 import { usePolicyName } from './PolicySelect';
+import { useKeyGroupName, ViewerAccessFields } from './ViewerAccessFields';
 
 const NO = 'no';
 const YES = 'yes';
@@ -46,6 +47,7 @@ function BehaviorForm({ distribution, editedPattern }: BehaviorFormProps) {
   const { id: distributionId, origins, originGroups, behaviors } = distribution;
   const isDefault = editedPattern === null;
   const policyName = usePolicyName();
+  const keyGroupName = useKeyGroupName();
   const takenPatterns = behaviors.flatMap(({ pathPattern }) =>
     pathPattern === null || pathPattern === editedPattern ? [] : [pathPattern],
   );
@@ -67,7 +69,7 @@ function BehaviorForm({ distribution, editedPattern }: BehaviorFormProps) {
     nameOf: ({ pathPattern }) => behaviorLabel(pathPattern),
     backPath: cloudFrontPaths.distribution(distributionId, 'behaviors'),
     reapply: reapplyBehavior,
-    describe: (shown) => describeBehavior(shown, policyName),
+    describe: (shown) => describeBehavior(shown, { policyName, keyGroupName }),
   });
   const fields = { values, errors, onChange: change };
 
@@ -137,6 +139,7 @@ function BehaviorForm({ distribution, editedPattern }: BehaviorFormProps) {
       <Container header={<Header variant="h2">Viewer</Header>}>
         <SpaceBetween size="l">
           <ViewerFields {...fields} />
+          <ViewerAccessFields {...fields} />
         </SpaceBetween>
       </Container>
       <Container

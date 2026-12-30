@@ -27,11 +27,15 @@ const CACHE_FIELDS = [
   'legacyCache',
 ] as const satisfies readonly (keyof BehaviorSettings)[];
 
-/** Fields that depend on each other: a viewer event excludes the other kind of function. */
+/**
+ * Fields that depend on each other: a viewer event excludes the other kind of function, and
+ * nobody needs a signature when both ways to trust one are off.
+ */
 const FIELD_GROUPS: (keyof BehaviorSettings)[][] = [
   [...CACHE_FIELDS],
   ['allowedMethods', 'cachedMethods'],
   ['viewerRequestFunction', 'viewerResponseFunction'],
+  ['trustedKeyGroupIds', 'trustedSigners'],
 ];
 
 function patternsOf(behaviors: readonly CacheBehavior[]): string[] {
