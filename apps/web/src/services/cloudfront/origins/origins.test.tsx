@@ -138,6 +138,35 @@ describe('the form of an origin', () => {
     }
   });
 
+  it('should refuse a header that fails every request, and say what a stored one does', async () => {
+    const broken = { name: 'X-Team', value: 'Gr\u00fcn' };
+    const origin = { ...customOrigin, customHeaders: [broken] };
+    const fetchMock = mockCloudFront(
+      { [`PUT ${ORIGINS}`]: { status: 204 } },
+      { ...sampleDistribution, origins: [bucketOrigin, origin] },
+    );
+    const user = await openForm(EDIT_CUSTOM);
+    const warning = /^The value of X-Team has a line break or .* the status 502/;
+    expect(screen.getByText(warning)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Add header' }));
+    await user.type(screen.getByRole('textbox', { name: /^Header name 2/ }), 'X-Shop');
+    const value = screen.getByRole('textbox', { name: /^Header value 2/ });
+    await user.type(value, 'caf\u00e9');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(screen.getAllByText(/^A header can have only ASCII characters/)).toHaveLength(1);
+    await user.clear(value);
+    await user.type(value, 'blue');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(getRequestBodies(fetchMock, 'PUT', ORIGINS)).toHaveLength(1));
+    expect(getRequestBodies(fetchMock, 'PUT', ORIGINS)[0]).toMatchObject({
+      customHeaders: [broken, { name: 'X-Shop', value: 'blue' }],
+    });
+    // The tab of the origins says it too
+    expect(await screen.findByText(warning)).toBeInTheDocument();
+  });
+
   it('should take a port and a timeout that CloudFront takes, and no other', async () => {
     const fetchMock = mockCloudFront({ [`PUT ${ORIGINS}`]: { status: 204 } });
     const user = await openForm(EDIT_CUSTOM);

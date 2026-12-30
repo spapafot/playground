@@ -119,7 +119,7 @@ export interface SettingsEdit {
 }
 
 export type ProtectableType =
-  'APPLICATION_LOAD_BALANCER' | 'API_GATEWAY' | 'COGNITO_USER_POOL' | 'AMPLIFY';
+  'APPLICATION_LOAD_BALANCER' | 'API_GATEWAY' | 'COGNITO_USER_POOL' | 'CLOUDFRONT' | 'AMPLIFY';
 
 export interface ResourceCandidate {
   arn: string;

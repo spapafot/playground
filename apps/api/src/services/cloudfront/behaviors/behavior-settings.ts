@@ -5,6 +5,13 @@ import type {
   Method,
 } from '@aws-sdk/client-cloudfront';
 import { forChangedFields, toItemList } from '../merge-changes.js';
+import {
+  type EdgeFunctions,
+  FUNCTION_FIELDS,
+  type FunctionField,
+  setEdgeFunction,
+  toEdgeFunctions,
+} from './edge-functions.js';
 
 /** The settings that cache and origin request policies replace. */
 export interface LegacyCacheSettings {
@@ -19,7 +26,7 @@ export interface LegacyCacheSettings {
   maxTtl: number;
 }
 
-export interface BehaviorSettings {
+export interface BehaviorSettings extends EdgeFunctions {
   /** Null for the default behavior, which takes every request that no other one matches. */
   pathPattern: string | null;
   /** The ID of an origin or of an origin group. */
@@ -34,6 +41,10 @@ export interface BehaviorSettings {
   /** Null when a cache policy decides. */
   legacyCache: LegacyCacheSettings | null;
   isSmoothStreaming: boolean;
+  /** With one of them, viewers need a signed URL or signed cookies. */
+  trustedKeyGroupIds: string[];
+  /** Accounts, or "self". The way before key groups. */
+  trustedSigners: string[];
 }
 
 /** CloudFront answers them in another order than they were sent in. */
@@ -82,6 +93,9 @@ export function toBehavior(behavior: AnyBehavior): BehaviorSettings {
     responseHeadersPolicyId: behavior.ResponseHeadersPolicyId || null,
     legacyCache: toLegacyCache(behavior),
     isSmoothStreaming: behavior.SmoothStreaming ?? false,
+    trustedKeyGroupIds: behavior.TrustedKeyGroups?.Items ?? [],
+    trustedSigners: behavior.TrustedSigners?.Items ?? [],
+    ...toEdgeFunctions(behavior),
   };
 }
 
@@ -130,6 +144,10 @@ function setOrRemove(
   else delete behavior[member];
 }
 
+function toTrusted(items: readonly string[]) {
+  return { Enabled: items.length > 0, ...toItemList(items) };
+}
+
 /** The behavior with these settings. What didn't change stays as CloudFront answered it. */
 export function applyBehavior<Behavior extends AnyBehavior>(
   stored: Behavior,
@@ -143,6 +161,9 @@ export function applyBehavior<Behavior extends AnyBehavior>(
     };
   };
   const setCache = () => applyCache(next, stored, settings);
+  const functionWriters = Object.fromEntries(
+    FUNCTION_FIELDS.map((field) => [field, () => setEdgeFunction(next, field, settings[field])]),
+  ) as Record<FunctionField, () => void>;
   forChangedFields(toBehavior(stored), settings, {
     pathPattern: () => {
       if (settings.pathPattern !== null) {
@@ -162,6 +183,9 @@ export function applyBehavior<Behavior extends AnyBehavior>(
     responseHeadersPolicyId: () =>
       setOrRemove(next, 'ResponseHeadersPolicyId', settings.responseHeadersPolicyId),
     isSmoothStreaming: () => (next.SmoothStreaming = settings.isSmoothStreaming),
+    trustedKeyGroupIds: () => (next.TrustedKeyGroups = toTrusted(settings.trustedKeyGroupIds)),
+    trustedSigners: () => (next.TrustedSigners = toTrusted(settings.trustedSigners)),
+    ...functionWriters,
   });
   return next;
 }
@@ -174,8 +198,8 @@ function emptyBehavior(targetOriginId: string): DefaultCacheBehavior {
   return {
     TargetOriginId: targetOriginId,
     ViewerProtocolPolicy: 'allow-all',
-    TrustedSigners: { Enabled: false, Quantity: 0 },
-    TrustedKeyGroups: { Enabled: false, Quantity: 0 },
+    TrustedSigners: toTrusted([]),
+    TrustedKeyGroups: toTrusted([]),
     AllowedMethods: {
       Quantity: 2,
       Items: ['GET', 'HEAD'],

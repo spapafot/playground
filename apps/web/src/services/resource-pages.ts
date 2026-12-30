@@ -121,6 +121,7 @@ const PAGES = new Map<string, FindPage>(
         : null,
     cloudfront: (arn, name) => {
       if (arn.includes(':distribution/')) return cloudFrontPaths.distribution(name);
+      if (arn.includes(':function/')) return cloudFrontPaths.function(name);
       return arn.includes(':origin-access-control/') ? cloudFrontPaths.accessControl(name) : null;
     },
     route53: (arn, name) => {

@@ -12,6 +12,10 @@ import {
   UntagResourceCommand,
   UpdateDistributionCommand,
 } from '@aws-sdk/client-cloudfront';
+import {
+  CloudWatchLogsClient,
+  DescribeDeliverySourcesCommand,
+} from '@aws-sdk/client-cloudwatch-logs';
 import { GetBucketPolicyCommand, PutBucketPolicyCommand, S3Client } from '@aws-sdk/client-s3';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -31,12 +35,14 @@ import { toSettings } from './distribution-settings.js';
 
 const cloudFront = mockClient(CloudFrontClient);
 const s3 = mockClient(S3Client);
+const logs = mockClient(CloudWatchLogsClient);
 const send = createTestRoutes();
 const PATH = `/distributions/${DISTRIBUTION_ID}`;
 
 beforeEach(() => {
   cloudFront.reset();
   s3.reset();
+  logs.reset();
 });
 
 describe('list of distributions', () => {
@@ -325,6 +331,7 @@ describe('state of a distribution', () => {
     // Arrange
     mockDistribution(cloudFront, fullConfig());
     cloudFront.on(DeleteDistributionCommand).resolves({});
+    logs.on(DescribeDeliverySourcesCommand).resolves({});
 
     // Act
     const { status } = await send('DELETE', PATH);
@@ -341,6 +348,7 @@ describe('state of a distribution', () => {
     // Arrange
     mockDistribution(cloudFront, fullConfig());
     cloudFront.on(DeleteDistributionCommand).rejectsOnce(staleETagError()).resolves({});
+    logs.on(DescribeDeliverySourcesCommand).resolves({});
 
     // Act
     const { status } = await send('DELETE', PATH);
@@ -411,6 +419,7 @@ describe('create distribution', () => {
     origin: bucketOrigin,
     behavior,
     grantsOriginAccess: true,
+    webAcl: { kind: 'none' },
   };
 
   beforeEach(() => {

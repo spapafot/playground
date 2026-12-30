@@ -13,7 +13,7 @@ import { cloudFrontApi } from '../cloudfront-api';
 import { behaviorLabel } from '../cloudfront-format';
 import { cloudFrontPaths } from '../cloudfront-paths';
 import type { Behavior, DistributionDetail } from '../cloudfront-types';
-import { FormPage } from '../distribution/FormPage';
+import { FormPage } from '../forms/FormPage';
 import { LoadedDistribution, PartNotFound } from '../distribution/LoadedDistribution';
 import { usePartForm } from '../distribution/use-part-form';
 import {
@@ -26,7 +26,9 @@ import {
   validateBehavior,
 } from './behavior-form';
 import { CacheKeyFields, ResponseHeadersPolicyField, ViewerFields } from './BehaviorFields';
+import { FunctionFields } from './FunctionFields';
 import { usePolicyName } from './PolicySelect';
+import { useKeyGroupName, ViewerAccessFields } from './ViewerAccessFields';
 
 const NO = 'no';
 const YES = 'yes';
@@ -45,6 +47,7 @@ function BehaviorForm({ distribution, editedPattern }: BehaviorFormProps) {
   const { id: distributionId, origins, originGroups, behaviors } = distribution;
   const isDefault = editedPattern === null;
   const policyName = usePolicyName();
+  const keyGroupName = useKeyGroupName();
   const takenPatterns = behaviors.flatMap(({ pathPattern }) =>
     pathPattern === null || pathPattern === editedPattern ? [] : [pathPattern],
   );
@@ -56,7 +59,7 @@ function BehaviorForm({ distribution, editedPattern }: BehaviorFormProps) {
     distribution,
     findPart: (state) => state.behaviors.find((behavior) => behavior.pathPattern === editedPattern),
     toValues: toBehaviorValues,
-    toSettings: (current) => fromBehaviorValues(current, isDefault),
+    toSettings: (current, stored) => fromBehaviorValues(current, isDefault, stored),
     validate: (current, opened) => validateBehavior(current, opened, { isDefault, takenPatterns }),
     save: (behavior, loaded) =>
       loaded
@@ -66,7 +69,7 @@ function BehaviorForm({ distribution, editedPattern }: BehaviorFormProps) {
     nameOf: ({ pathPattern }) => behaviorLabel(pathPattern),
     backPath: cloudFrontPaths.distribution(distributionId, 'behaviors'),
     reapply: reapplyBehavior,
-    describe: (shown) => describeBehavior(shown, policyName),
+    describe: (shown) => describeBehavior(shown, { policyName, keyGroupName }),
   });
   const fields = { values, errors, onChange: change };
 
@@ -136,6 +139,7 @@ function BehaviorForm({ distribution, editedPattern }: BehaviorFormProps) {
       <Container header={<Header variant="h2">Viewer</Header>}>
         <SpaceBetween size="l">
           <ViewerFields {...fields} />
+          <ViewerAccessFields {...fields} />
         </SpaceBetween>
       </Container>
       <Container
@@ -167,6 +171,7 @@ function BehaviorForm({ distribution, editedPattern }: BehaviorFormProps) {
           </ExpandableSection>
         </SpaceBetween>
       </Container>
+      <FunctionFields {...fields} />
     </FormPage>
   );
 }

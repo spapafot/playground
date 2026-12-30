@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../validation.js';
 import { editBody } from '../shared/edit-body.js';
+import { afterFinalStep } from '../shared/reported-rollback.js';
 import { createBehaviorsService } from './behaviors/behaviors-service.js';
 import type { CloudFrontContext } from './cloudfront-context.js';
 import {
@@ -17,7 +18,11 @@ import {
 } from './cloudfront-schemas.js';
 import { createDistributionsService } from './distributions/distributions-service.js';
 import { createErrorResponsesService } from './error-responses/error-responses-service.js';
+import { createFunctionRoutes } from './functions/function-routes.js';
 import { createInvalidationsService } from './invalidations/invalidations-service.js';
+import { createKeyRoutes } from './keys/key-routes.js';
+import { createLogDeliveriesService } from './logging/log-deliveries-service.js';
+import { createLoggingRoutes } from './logging/logging-routes.js';
 import { createOriginAccessService } from './origin-access/origin-access-service.js';
 import { createBucketAccessService } from './origins/bucket-access-service.js';
 import {
@@ -25,7 +30,9 @@ import {
   originOptionKindSchema,
 } from './origins/origin-options-service.js';
 import { createOriginsService } from './origins/origins-service.js';
-import { createPoliciesService } from './policies/policies-service.js';
+import { createPolicyRoutes } from './policies/policy-routes.js';
+import { createProtectionsService } from './security/protections-service.js';
+import { createSecurityRoutes, webAclChoiceSchema } from './security/security-routes.js';
 
 const CREATED = 201;
 const NO_CONTENT = 204;
@@ -37,6 +44,7 @@ const createDistributionSchema = z.object({
   origin: z.object(originFields),
   behavior: z.object(behaviorFields),
   grantsOriginAccess: z.boolean(),
+  webAcl: webAclChoiceSchema,
 });
 const newBehaviorSchema = z.object({ ...behaviorFields, pathPattern: pathPatternSchema });
 const behaviorEditSchema = editBody(behaviorFields, loadedSchema(behaviorFields)).refine(
@@ -48,14 +56,15 @@ const errorCodeSchema = z.object({ errorCode: z.coerce.number().int() });
 export function createCloudFrontRoutes(context: CloudFrontContext) {
   const { cloudFront, s3 } = context;
   const originAccess = createOriginAccessService(cloudFront);
-  const distributions = createDistributionsService(cloudFront, s3, originAccess);
+  const protections = createProtectionsService(cloudFront, context.waf);
+  const distributions = createDistributionsService(cloudFront, s3, originAccess, protections);
   const origins = createOriginsService(cloudFront);
   const bucketAccess = createBucketAccessService(cloudFront, s3);
   const behaviors = createBehaviorsService(cloudFront);
   const errorResponses = createErrorResponsesService(cloudFront);
   const invalidations = createInvalidationsService(cloudFront);
-  const policies = createPoliciesService(cloudFront);
   const originOptions = createOriginOptionsService(context);
+  const logDeliveries = createLogDeliveriesService(cloudFront, context.logs);
 
   const distributionRoutes = new Hono()
     .get('/', async (c) => c.json({ distributions: await distributions.listDistributions() }))
@@ -69,7 +78,11 @@ export function createCloudFrontRoutes(context: CloudFrontContext) {
       c.json({ distribution: await distributions.getDistribution(c.req.param('id')) }),
     )
     .delete('/:id', async (c) => {
-      await distributions.deleteDistribution(c.req.param('id'));
+      const id = c.req.param('id');
+      await distributions.deleteDistribution(id);
+      await afterFinalStep('The distribution was deleted. Its log destinations were not:', () =>
+        logDeliveries.deleteOwnLogDeliveries(id),
+      );
       return c.body(null, NO_CONTENT);
     })
     .put('/:id/state', validate('json', z.object({ isEnabled: z.boolean() })), async (c) => {
@@ -244,8 +257,13 @@ export function createCloudFrontRoutes(context: CloudFrontContext) {
     .route('/distributions', originRoutes)
     .route('/distributions', behaviorRoutes)
     .route('/distributions', invalidationRoutes)
+    .route('/distributions', createSecurityRoutes(cloudFront, protections))
+    .route('/distributions', createLoggingRoutes(cloudFront, logDeliveries))
+    .get('/web-acls', async (c) => c.json({ webAcls: await protections.listWebAcls() }))
     .route('/origin-access-controls', originAccessRoutes)
-    .get('/policy-options', async (c) => c.json(await policies.listPolicyOptions()))
+    .route('/', createPolicyRoutes(cloudFront))
+    .route('/functions', createFunctionRoutes(cloudFront))
+    .route('/', createKeyRoutes(cloudFront))
     .get('/origin-options/:kind', validate('param', originOptionKindSchema), async (c) =>
       c.json({
         originOptions: await originOptions.listOriginOptions(c.req.valid('param').kind),

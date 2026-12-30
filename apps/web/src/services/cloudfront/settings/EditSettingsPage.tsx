@@ -16,7 +16,7 @@ import { cloudFrontApi } from '../cloudfront-api';
 import { HTTP_VERSION_LABELS, PRICE_CLASS_LABELS } from '../cloudfront-format';
 import { cloudFrontPaths } from '../cloudfront-paths';
 import type { DistributionDetail, DistributionSettings } from '../cloudfront-types';
-import { FormPage } from '../distribution/FormPage';
+import { FormPage } from '../forms/FormPage';
 import { LoadedDistribution } from '../distribution/LoadedDistribution';
 import { usePartForm } from '../distribution/use-part-form';
 import {

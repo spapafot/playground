@@ -1,5 +1,6 @@
 import { errorsOfChanges, reapplyFields } from '../../../utils/edited-form';
 import type { OriginAccessControlSettings } from '../cloudfront-types';
+import { typedText } from '../typed-text';
 
 const MAX_NAME_LENGTH = 64;
 const MAX_DESCRIPTION_LENGTH = 256;
@@ -52,10 +53,13 @@ export function toAccessControlValues(
   };
 }
 
-export function fromAccessControlValues(values: AccessControlValues): OriginAccessControlSettings {
+export function fromAccessControlValues(
+  values: AccessControlValues,
+  stored?: OriginAccessControlSettings,
+): OriginAccessControlSettings {
   const signing = values.keepsAuthorization ? 'no-override' : 'always';
   return {
-    name: values.name.trim(),
+    name: typedText(values.name, stored?.name),
     description: values.description,
     originType: values.originType,
     signingBehavior: values.signsRequests ? signing : 'never',

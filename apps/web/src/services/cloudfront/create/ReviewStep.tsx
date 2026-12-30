@@ -20,6 +20,7 @@ import {
   type OriginValues,
   PROTOCOL_LABELS,
 } from '../origins/origin-form';
+import { webAclName } from '../security/web-acl-form';
 import {
   behaviorOf,
   canGrantAccess,
@@ -92,6 +93,7 @@ interface ReviewStepProps {
 
 export function ReviewStep({ values, onEdit }: ReviewStepProps) {
   const policyName = usePolicyName();
+  const { webAcl } = values;
   const origin = originOf(values);
   const behavior = behaviorOf(values);
   const isBucket = domainKindOf(origin.domainName) === 's3';
@@ -173,6 +175,22 @@ export function ReviewStep({ values, onEdit }: ReviewStepProps) {
           {
             label: 'Response headers policy',
             value: orEmpty(policyName('responseHeadersPolicies', behavior.responseHeadersPolicyId)),
+          },
+        ]}
+      />
+      <ReviewSection
+        title="Security"
+        onEdit={() => onEdit(2)}
+        items={[
+          { label: 'Security protections', value: webAcl.isEnabled ? 'Enabled' : 'None' },
+          {
+            label: 'Use monitor mode',
+            value: webAcl.isEnabled && !webAcl.usesExisting && webAcl.isMonitoring ? 'Yes' : 'No',
+          },
+          {
+            label: 'Use existing WAF configuration',
+            value:
+              webAcl.isEnabled && webAcl.usesExisting && webAcl.arn ? webAclName(webAcl.arn) : 'No',
           },
         ]}
       />

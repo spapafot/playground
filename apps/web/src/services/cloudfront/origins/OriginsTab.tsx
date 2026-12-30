@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { TableProps } from '@cloudscape-design/components/table';
 
@@ -9,6 +10,7 @@ import { orEmpty } from '../cloudfront-format';
 import { cloudFrontPaths } from '../cloudfront-paths';
 import type { DistributionDetail, Origin, OriginGroup } from '../cloudfront-types';
 import { PartsTable } from '../distribution/PartsTable';
+import { originHeaderProblem } from '../header-values';
 import { BucketAccessAlert } from './BucketAccessAlert';
 import { domainKindOf } from './origin-form';
 
@@ -127,6 +129,18 @@ export function OriginsTab({ distribution }: { distribution: DistributionDetail 
         .map((origin) => (
           <BucketAccessAlert key={origin.id} distributionId={id} origin={origin} />
         ))}
+      {origins.flatMap((origin) =>
+        origin.customHeaders.flatMap(({ name, value }) => {
+          const problem = originHeaderProblem(name, value);
+          return problem
+            ? [
+                <Alert key={`${origin.id} ${name}`} type="warning" header={`Origin ${origin.id}`}>
+                  {problem}
+                </Alert>,
+              ]
+            : [];
+        }),
+      )}
       <PartsTable
         distributionId={id}
         title="Origins"

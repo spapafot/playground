@@ -2,9 +2,7 @@ import Checkbox from '@cloudscape-design/components/checkbox';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
 import RadioGroup from '@cloudscape-design/components/radio-group';
-import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Textarea from '@cloudscape-design/components/textarea';
 
 import { InfoLink } from '../../../components/InfoLink';
 import { VIEWER_PROTOCOL_LABELS } from '../cloudfront-format';
@@ -15,6 +13,8 @@ import {
   METHOD_SETS,
   OBJECT_CACHING_LABELS,
 } from './behavior-form';
+import { COOKIES_PART, HEADERS_PART, QUERY_STRINGS_PART } from '../policies/name-choice';
+import { NameChoiceField } from '../policies/NameChoiceField';
 import { PolicySelect } from './PolicySelect';
 
 const POLICIES = 'policies';
@@ -79,19 +79,19 @@ export function CachePolicyFields({ values, errors, onChange }: BehaviorFieldsPr
   return (
     <SpaceBetween size="l">
       <PolicySelect
-        kind="cachePolicies"
+        kind="cache"
         label="Cache policy"
-        description="Choose an existing cache policy."
+        description="Choose an existing cache policy or create a new one."
         placeholder="Select cache policy"
         policyId={values.cachePolicyId}
         error={errors.cachePolicyId}
         onChange={(cachePolicyId) => onChange({ cachePolicyId })}
       />
       <PolicySelect
-        kind="originRequestPolicies"
+        kind="origin-request"
         label="Origin request policy"
         isOptional
-        description="Choose an existing origin request policy."
+        description="Choose an existing origin request policy or create a new one."
         placeholder="Select origin policy"
         policyId={values.originRequestPolicyId}
         onChange={(originRequestPolicyId) => onChange({ originRequestPolicyId })}
@@ -103,10 +103,10 @@ export function CachePolicyFields({ values, errors, onChange }: BehaviorFieldsPr
 export function ResponseHeadersPolicyField({ values, onChange }: BehaviorFieldsProps) {
   return (
     <PolicySelect
-      kind="responseHeadersPolicies"
+      kind="response-headers"
       label="Response headers policy"
       isOptional
-      description="Choose an existing response headers policy."
+      description="Choose an existing response headers policy or create a new one."
       placeholder="Select response headers"
       policyId={values.responseHeadersPolicyId}
       onChange={(responseHeadersPolicyId) => onChange({ responseHeadersPolicyId })}
@@ -115,30 +115,9 @@ export function ResponseHeadersPolicyField({ values, onChange }: BehaviorFieldsP
 }
 
 const CACHE_KEY_PARTS = [
-  {
-    field: 'headers',
-    namesField: 'headerNames',
-    label: 'Headers',
-    noun: 'headers',
-    namesLabel: 'Header names',
-    placeholder: 'Accept-Language',
-  },
-  {
-    field: 'queryStrings',
-    namesField: 'queryStringNames',
-    label: 'Query strings',
-    noun: 'query strings',
-    namesLabel: 'Query string names',
-    placeholder: 'page',
-  },
-  {
-    field: 'cookies',
-    namesField: 'cookieNames',
-    label: 'Cookies',
-    noun: 'cookies',
-    namesLabel: 'Cookie names',
-    placeholder: 'theme',
-  },
+  { field: 'headers', namesField: 'headerNames', part: HEADERS_PART },
+  { field: 'queryStrings', namesField: 'queryStringNames', part: QUERY_STRINGS_PART },
+  { field: 'cookies', namesField: 'cookieNames', part: COOKIES_PART },
 ] as const;
 
 const TTL_FIELDS = [
@@ -150,41 +129,21 @@ const TTL_FIELDS = [
 function LegacyCacheFields({ values, errors, onChange }: BehaviorFieldsProps) {
   return (
     <SpaceBetween size="l">
-      {CACHE_KEY_PARTS.map(({ field, namesField, label, noun, namesLabel, placeholder }) => {
-        const options = [
-          { value: 'none', label: 'None' },
-          { value: 'some', label: `Include the following ${noun}` },
-          { value: 'all', label: 'All' },
-        ];
-        return (
-          <SpaceBetween key={field} size="xs">
-            <FormField
-              label={label}
-              description={`Choose which ${noun} to include in the cache key.`}
-            >
-              <Select
-                selectedOption={options.find(({ value }) => value === values[field]) ?? null}
-                options={options}
-                onChange={({ detail }) => onChange({ [field]: detail.selectedOption.value })}
-              />
-            </FormField>
-            {values[field] === 'some' && (
-              <FormField
-                label={namesLabel}
-                description="Enter one in each line."
-                errorText={errors[namesField]}
-              >
-                <Textarea
-                  value={values[namesField]}
-                  rows={3}
-                  placeholder={placeholder}
-                  onChange={({ detail }) => onChange({ [namesField]: detail.value })}
-                />
-              </FormField>
-            )}
-          </SpaceBetween>
-        );
-      })}
+      {CACHE_KEY_PARTS.map(({ field, namesField, part }) => (
+        <NameChoiceField
+          key={field}
+          part={part}
+          description={`Choose which ${part.noun} to include in the cache key.`}
+          options={[
+            { value: 'none', label: 'None' },
+            { value: 'some', label: `Include the following ${part.noun}`, takesNames: true },
+            { value: 'all', label: 'All' },
+          ]}
+          values={{ behavior: values[field], names: values[namesField] }}
+          error={errors[namesField]}
+          onChange={({ behavior, names }) => onChange({ [field]: behavior, [namesField]: names })}
+        />
+      ))}
       <FormField label="Object caching" info={<InfoLink topic="Object caching" />}>
         <RadioGroup
           value={values.usesOriginTtls ? ORIGIN_TTLS : CUSTOM_TTLS}

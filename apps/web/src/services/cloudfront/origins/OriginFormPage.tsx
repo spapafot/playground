@@ -11,7 +11,7 @@ import { orEmpty } from '../cloudfront-format';
 import { cloudFrontPaths } from '../cloudfront-paths';
 import { useAccessControls } from '../cloudfront-queries';
 import type { DistributionDetail, Origin, OriginAccessControl } from '../cloudfront-types';
-import { FormPage } from '../distribution/FormPage';
+import { FormPage } from '../forms/FormPage';
 import { LoadedDistribution, PartNotFound } from '../distribution/LoadedDistribution';
 import { usePartForm } from '../distribution/use-part-form';
 import {
@@ -85,7 +85,7 @@ function OriginForm({ distribution, originId }: OriginFormProps) {
   const stored = distribution.origins.find((origin) => origin.id === originId);
   const { data: accessControls = [] } = useAccessControls();
   const takenNames = [...distribution.origins, ...distribution.originGroups].map(({ id }) => id);
-  const { values, change, errors, isNew, pageProps } = usePartForm<
+  const { values, opened, change, errors, isNew, pageProps } = usePartForm<
     Origin,
     OriginValues,
     OriginErrors
@@ -107,7 +107,7 @@ function OriginForm({ distribution, originId }: OriginFormProps) {
   });
   const isCustom = originKindOf(values.domainName, stored) === 'custom';
   const controlType = controlTypeOf(values.domainName, stored);
-  const fields = { values, errors, onChange: change };
+  const fields = { values, opened, errors, onChange: change };
 
   function changeDomain(domainName: string): void {
     // The console names an origin after its domain until the user enters a name

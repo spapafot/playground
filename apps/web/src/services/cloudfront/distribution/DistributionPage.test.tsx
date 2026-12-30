@@ -78,6 +78,31 @@ describe('the page of a distribution', () => {
     ]);
   });
 
+  it('should keep the dialog of a delete that failed halfway, and then say it is gone', async () => {
+    const message = 'The distribution was deleted. Its log destinations were not: Busy';
+    let isDeleted = false;
+    mockCloudFront({
+      [DISTRIBUTION_API]: () =>
+        isDeleted
+          ? { status: 404, body: errorBody('NoSuchDistribution', 'Gone') }
+          : { body: { distribution: { ...sampleDistribution, isEnabled: false } } },
+      [`DELETE ${DISTRIBUTION_API}`]: () => {
+        isDeleted = true;
+        return { status: 503, body: errorBody('Busy', message) };
+      },
+    });
+    const user = userEvent.setup();
+    renderApp(DISTRIBUTION_PATH);
+
+    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    expect(await within(dialog).findByText(message)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    expect(await screen.findByText('Distribution not found')).toBeInTheDocument();
+  });
+
   it('should change the name, which is a tag', async () => {
     const TAGS = `${DISTRIBUTION_API}/tags`;
     const fetchMock = mockCloudFront({ [`PUT ${TAGS}`]: { status: 204 } });

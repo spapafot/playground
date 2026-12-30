@@ -26,7 +26,7 @@ interface FormPageProps {
   children: ReactNode;
 }
 
-/** The page of every form of a distribution: heading, containers, messages and buttons. */
+/** The page of every form of CloudFront: heading, containers, messages and buttons. */
 export function FormPage({
   title,
   description,
