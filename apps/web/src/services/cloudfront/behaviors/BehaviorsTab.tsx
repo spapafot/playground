@@ -1,22 +1,38 @@
+import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { TableProps } from '@cloudscape-design/components/table';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { isChangedSinceOpened } from '../../../api/client';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
 import { InfoLink } from '../../../components/InfoLink';
 import { ResourceTable } from '../../../components/ResourceTable';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { isSameValue } from '../../../utils/changed-fields';
 import { cloudFrontApi } from '../cloudfront-api';
 import { behaviorLabel, orEmpty, VIEWER_PROTOCOL_LABELS } from '../cloudfront-format';
 import { cloudFrontPaths } from '../cloudfront-paths';
-import { useDistribution, useDistributionChange } from '../cloudfront-queries';
+import { cloudFrontKeys, useDistribution, useDistributionChange } from '../cloudfront-queries';
 import type { Behavior, DistributionDetail } from '../cloudfront-types';
 import { usePolicyName } from './PolicySelect';
 
 const DEFAULT_KEY = '';
+
+/** A new order that isn't saved yet. The default behavior is always the last one and not in it. */
+export interface BehaviorOrder {
+  patterns: string[];
+  /**
+   * The stored order when the user moved the first row, or the newer one that the page showed
+   * after a refused save. The API refuses the new order when another one is stored by then.
+   */
+  loaded: string[];
+  /** A save was refused, because the stored order was changed elsewhere. */
+  hasChanged: boolean;
+}
 
 interface BehaviorRow extends Behavior {
   /** From 0, as in the console. */
@@ -28,10 +44,10 @@ function patternsOf(behaviors: readonly Behavior[]): string[] {
 }
 
 /** The behaviors in the order that the user made, with those that it lacks before the default one. */
-function toRows(behaviors: readonly Behavior[], order: readonly string[] | null): BehaviorRow[] {
+function toRows(behaviors: readonly Behavior[], order: BehaviorOrder | null): BehaviorRow[] {
   const placeOf = ({ pathPattern }: Behavior) => {
     if (pathPattern === null) return behaviors.length + 1;
-    const place = order?.indexOf(pathPattern) ?? -1;
+    const place = order?.patterns.indexOf(pathPattern) ?? -1;
     return place === -1 ? behaviors.length : place;
   };
   const ordered = [...behaviors];
@@ -41,9 +57,9 @@ function toRows(behaviors: readonly Behavior[], order: readonly string[] | null)
 
 export interface BehaviorsTabProps {
   distribution: DistributionDetail;
-  /** The new order that isn't saved yet. The page has it, to ask before it is lost. */
-  order: string[] | null;
-  onOrderChange: (order: string[] | null) => void;
+  /** The page has it, to ask before it is lost. */
+  order: BehaviorOrder | null;
+  onOrderChange: (order: BehaviorOrder | null) => void;
   /** Does what loses the new order, after a question when there is one. */
   leave: (action: () => void) => void;
 }
@@ -51,6 +67,7 @@ export interface BehaviorsTabProps {
 export function BehaviorsTab({ distribution, order, onOrderChange, leave }: BehaviorsTabProps) {
   const { id, behaviors } = distribution;
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const policyName = usePolicyName();
@@ -68,24 +85,42 @@ export function BehaviorsTab({ distribution, order, onOrderChange, leave }: Beha
   function move(row: BehaviorRow, step: -1 | 1): void {
     const moved = patterns.filter((_pattern, place) => place !== row.precedence);
     moved.splice(row.precedence + step, 0, ...patterns.slice(row.precedence, row.precedence + 1));
-    onOrderChange(moved.join('\n') === patternsOf(behaviors).join('\n') ? null : moved);
+    const { loaded, hasChanged } = order ?? { loaded: patternsOf(behaviors), hasChanged: false };
+    const isBack = isSameValue(moved, loaded) || isSameValue(moved, patternsOf(behaviors));
+    onOrderChange(isBack ? null : { patterns: moved, loaded, hasChanged });
   }
 
-  function save(): void {
+  /** The other behaviors keep their new order. */
+  function dropFromOrder(pattern: string): void {
+    if (!order) return;
+    const [rest, loaded] = [order.patterns, order.loaded].map((list) =>
+      list.filter((other) => other !== pattern),
+    ) as [string[], string[]];
+    onOrderChange(isSameValue(rest, loaded) ? null : { ...order, patterns: rest, loaded });
+  }
+
+  function save({ loaded }: BehaviorOrder): void {
     saveOrder.mutate(
-      { pathPatterns: patterns, loaded: patternsOf(behaviors) },
+      { pathPatterns: patterns, loaded },
       {
         onSuccess: () => {
           onOrderChange(null);
           notify({ type: 'success', content: 'The order of the behaviors was saved.' });
         },
-        onError: (error) =>
-          reportError(
-            error,
-            isChangedSinceOpened(error)
-              ? 'The behaviors were changed elsewhere. Check the order and save it again.'
-              : 'Failed to save the order of the behaviors',
-          ),
+        onError: (error) => {
+          if (!isChangedSinceOpened(error)) {
+            reportError(error, 'Failed to save the order of the behaviors');
+            return;
+          }
+          const stored = queryClient.getQueryData<DistributionDetail>(
+            cloudFrontKeys.distribution(id),
+          );
+          onOrderChange({
+            patterns,
+            loaded: stored ? patternsOf(stored.behaviors) : loaded,
+            hasChanged: true,
+          });
+        },
       },
     );
   }
@@ -136,7 +171,14 @@ export function BehaviorsTab({ distribution, order, onOrderChange, leave }: Beha
   ];
 
   return (
-    <>
+    <SpaceBetween size="l">
+      {order?.hasChanged && (
+        <ChangedElsewhereAlert setting="The order of the behaviors">
+          The table shows your order. Saving again replaces the stored one:
+          <Box variant="p">{order.loaded.join(', ')}</Box>
+          <Button onClick={() => onOrderChange(null)}>Use the stored order</Button>
+        </ChangedElsewhereAlert>
+      )}
       <ResourceTable
         variant="container"
         title="Behaviors"
@@ -153,7 +195,8 @@ export function BehaviorsTab({ distribution, order, onOrderChange, leave }: Beha
         ]}
         isSelectable
         renderActions={(selected) => {
-          const isMovable = selected !== undefined && selected.pathPattern !== null;
+          const isDefault = selected?.pathPattern === null;
+          const isMovable = selected !== undefined && !isDefault && !saveOrder.isPending;
           return (
             <SpaceBetween direction="horizontal" size="xs">
               <Button
@@ -168,7 +211,11 @@ export function BehaviorsTab({ distribution, order, onOrderChange, leave }: Beha
               >
                 Move down
               </Button>
-              <Button disabled={order === null} loading={saveOrder.isPending} onClick={save}>
+              <Button
+                disabled={order === null}
+                loading={saveOrder.isPending}
+                onClick={() => order && save(order)}
+              >
                 Save
               </Button>
               <Button
@@ -181,10 +228,8 @@ export function BehaviorsTab({ distribution, order, onOrderChange, leave }: Beha
                 Edit
               </Button>
               <Button
-                disabled={!isMovable}
-                disabledReason={
-                  selected && !isMovable ? "The default behavior can't be deleted." : undefined
-                }
+                disabled={!selected || isDefault}
+                disabledReason={isDefault ? "The default behavior can't be deleted." : undefined}
                 onClick={() => selected?.pathPattern && setToDelete(selected.pathPattern)}
               >
                 Delete
@@ -207,9 +252,10 @@ export function BehaviorsTab({ distribution, order, onOrderChange, leave }: Beha
           name={toDelete}
           deletion={deletion}
           variables={toDelete}
+          onDeleted={() => dropFromOrder(toDelete)}
           onDismiss={() => setToDelete(null)}
         />
       )}
-    </>
+    </SpaceBetween>
   );
 }

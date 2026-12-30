@@ -253,39 +253,112 @@ describe('the Behaviors tab', () => {
     ]);
   });
 
-  it('should keep a behavior that was added elsewhere when the order is saved again', async () => {
-    const { behaviors } = sampleDistribution;
-    const added = { ...defaultBehavior, pathPattern: '/new/*' };
-    let hasChanged = false;
-    const fetchMock = mockCloudFront({
-      [DISTRIBUTION_API]: () => ({
-        body: {
-          distribution: {
-            ...sampleDistribution,
-            behaviors: hasChanged ? [added, ...behaviors] : behaviors,
-          },
+  describe('when the behaviors change elsewhere', () => {
+    const patternsOf = (behaviors: readonly Behavior[]) =>
+      behaviors.flatMap(({ pathPattern }) => pathPattern ?? []);
+    const news = { ...defaultBehavior, pathPattern: '/new/*' };
+    const old = legacyBehavior;
+    const images = { ...defaultBehavior, pathPattern: '/images/*' };
+
+    /** The API with the stored behaviors, which refuses an order that was made from another one. */
+    function mockStoredOrder() {
+      let stored: Behavior[] = [old, images, defaultBehavior];
+      const fetchMock = mockCloudFront({
+        [DISTRIBUTION_API]: () => ({
+          body: { distribution: { ...sampleDistribution, behaviors: stored } },
+        }),
+        [`PUT ${ORDER}`]: ({ body }) => {
+          const { loaded } = body as { loaded: string[] };
+          return loaded.join() === patternsOf(stored).join()
+            ? { status: 204 }
+            : { status: 409, body: errorBody('ChangedSinceOpened', 'The order was changed.') };
         },
-      }),
-      [`PUT ${ORDER}`]: () => {
-        if (hasChanged) return { status: 204 };
-        hasChanged = true;
-        return { status: 409, body: errorBody('ChangedSinceOpened', 'The order was changed.') };
-      },
+        [`DELETE ${BEHAVIORS}?pathPattern=${encodeURIComponent('/old/*')}`]: () => {
+          stored = stored.filter((behavior) => behavior !== old);
+          return { status: 204 };
+        },
+      });
+      return {
+        changeElsewhere: (behaviors: Behavior[]) => {
+          stored = behaviors;
+        },
+        sent: () => getRequestBodies(fetchMock, 'PUT', ORDER),
+      };
+    }
+
+    async function move(user: UserEvent, pattern: string, direction: 'up' | 'down') {
+      await user.click(screen.getByRole('radio', { name: `Select ${pattern}` }));
+      await user.click(screen.getByRole('button', { name: `Move ${direction}` }));
+    }
+
+    it('should not replace an order that a refresh brought in while the user moved rows', async () => {
+      const { changeElsewhere, sent } = mockStoredOrder();
+      const user = await openTab();
+
+      await move(user, '/images/*', 'up');
+      changeElsewhere([old, images, news, defaultBehavior]);
+      await user.click(screen.getByRole('button', { name: 'Refresh behaviors' }));
+      expect(await screen.findByRole('rowheader', { name: '/new/*' })).toBeInTheDocument();
+      await move(user, '/new/*', 'up');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      const title = 'The order of the behaviors changed since you opened this page';
+      expect(await screen.findByText(title)).toBeInTheDocument();
+      expect(sent()).toEqual([
+        { pathPatterns: ['/images/*', '/new/*', '/old/*'], loaded: ['/old/*', '/images/*'] },
+      ]);
     });
-    const user = await openTab();
 
-    await user.click(screen.getByRole('radio', { name: 'Select /images/*' }));
-    await user.click(screen.getByRole('button', { name: 'Move up' }));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText(/^The behaviors were changed elsewhere/)).toBeInTheDocument();
-    expect(await screen.findByRole('rowheader', { name: '/new/*' })).toBeInTheDocument();
-    expect(shownPatterns()).toEqual(['/images/*', '/old/*', '/new/*', 'Default (*)']);
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    it('should show the stored order after a refused save, and replace it with the next one', async () => {
+      const { changeElsewhere, sent } = mockStoredOrder();
+      const user = await openTab();
 
-    await waitFor(() => expect(getRequestBodies(fetchMock, 'PUT', ORDER)).toHaveLength(2));
-    expect(getRequestBodies(fetchMock, 'PUT', ORDER)[1]).toEqual({
-      pathPatterns: ['/images/*', '/old/*', '/new/*'],
-      loaded: ['/new/*', '/old/*', '/images/*'],
+      await move(user, '/images/*', 'up');
+      changeElsewhere([news, old, images, defaultBehavior]);
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByText('/new/*, /old/*, /images/*')).toBeInTheDocument();
+      expect(shownPatterns()).toEqual(['/images/*', '/old/*', '/new/*', 'Default (*)']);
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      expect(await screen.findByText('The order of the behaviors was saved.')).toBeInTheDocument();
+      expect(sent()[1]).toEqual({
+        pathPatterns: ['/images/*', '/old/*', '/new/*'],
+        loaded: ['/new/*', '/old/*', '/images/*'],
+      });
+      expect(screen.queryByText('/new/*, /old/*, /images/*')).not.toBeInTheDocument();
+    });
+
+    it('should take the stored order after a refused save', async () => {
+      const { changeElsewhere, sent } = mockStoredOrder();
+      const user = await openTab();
+
+      await move(user, '/images/*', 'up');
+      changeElsewhere([news, old, images, defaultBehavior]);
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await user.click(await screen.findByRole('button', { name: 'Use the stored order' }));
+
+      expect(shownPatterns()).toEqual(['/new/*', '/old/*', '/images/*', 'Default (*)']);
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+      expect(sent()).toHaveLength(1);
+    });
+
+    it('should save the new order after the user deleted a behavior', async () => {
+      const { changeElsewhere, sent } = mockStoredOrder();
+      changeElsewhere([old, news, images, defaultBehavior]);
+      const user = await openTab();
+
+      await move(user, '/images/*', 'up');
+      await user.click(screen.getByRole('radio', { name: 'Select /old/*' }));
+      await user.click(screen.getAllByRole('button', { name: 'Delete' }).at(-1)!);
+      await user.type(within(screen.getByRole('dialog')).getByRole('textbox'), 'delete');
+      await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
+      expect(await screen.findByText('Behavior /old/* was deleted.')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      expect(await screen.findByText('The order of the behaviors was saved.')).toBeInTheDocument();
+      expect(sent()).toEqual([
+        { pathPatterns: ['/images/*', '/new/*'], loaded: ['/new/*', '/images/*'] },
+      ]);
     });
   });
 

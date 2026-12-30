@@ -13,7 +13,11 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CopyableValue } from '../../../components/CopyableValue';
 import { FormModal } from '../../../components/FormModal';
 import { InfoLink } from '../../../components/InfoLink';
-import { BehaviorsTab, type BehaviorsTabProps } from '../behaviors/BehaviorsTab';
+import {
+  type BehaviorOrder,
+  BehaviorsTab,
+  type BehaviorsTabProps,
+} from '../behaviors/BehaviorsTab';
 import { lastModifiedLabel } from '../cloudfront-format';
 import { cloudFrontPaths, type DistributionTab } from '../cloudfront-paths';
 import type { DistributionDetail } from '../cloudfront-types';
@@ -93,7 +97,7 @@ function DistributionContent({ distribution }: { distribution: DistributionDetai
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get(TAB_PARAM);
   const activeTab = TABS.find((tab) => tab === requestedTab) ?? 'general';
-  const [order, setOrder] = useState<string[] | null>(null);
+  const [order, setOrder] = useState<BehaviorOrder | null>(null);
   /** What the user wanted to do while the new order of the behaviors wasn't saved. */
   const [heldAction, setHeldAction] = useState<(() => void) | null>(null);
 

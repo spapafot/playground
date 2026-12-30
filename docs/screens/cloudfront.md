@@ -17,7 +17,7 @@ Built without a capture (from console conventions):
 - The dialog "Manage tags".
 - The origin type "Lambda function URL" of the wizard, and the button "Use website endpoint".
 - The warning about an origin domain that nothing in the emulator answers for.
-- The buttons "Enable", "Disable" and "Delete" on the page of a distribution, and the question about an order of behaviors that isn't saved.
+- The buttons "Enable", "Disable" and "Delete" on the page of a distribution, the question about an order of behaviors that isn't saved, and the alert about another stored order.
 - The delete dialogs of origins, origin groups, behaviors, error responses and origin access controls.
 
 ## Shared chrome
@@ -136,7 +136,7 @@ Left out: the logging rows, "Cache tag header", "Continuous deployment" and the 
 
 ### Behaviors
 
-- Buttons "Move up", "Move down", "Save", "Edit", "Delete", "Create behavior". A new order is saved with "Save".
+- Buttons "Move up", "Move down", "Save", "Edit", "Delete", "Create behavior". A new order is saved with "Save". When another order was stored since the first move, the save is refused, and an alert above the table shows the stored order. The next "Save" replaces it, and "Use the stored order" drops the new one (convention).
 - Columns: Precedence, Path pattern, Origin or origin group, Viewer protocol policy, Cache policy name, Origin request policy name, Response headers policy name. The last row is "Default (`*`)". It can't be moved or deleted.
 
 ### Create behavior
