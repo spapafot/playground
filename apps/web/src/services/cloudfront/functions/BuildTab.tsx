@@ -5,7 +5,6 @@ import ExpandableSection from '@cloudscape-design/components/expandable-section'
 import Header from '@cloudscape-design/components/header';
 import SegmentedControl from '@cloudscape-design/components/segmented-control';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useState } from 'react';
 
 import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
@@ -33,11 +32,13 @@ function codeError(code: string): string | undefined {
 
 interface BuildTabProps {
   edgeFunction: FunctionDetail;
+  /** The stage whose code is shown. */
+  stage: FunctionStage;
+  onStageChange: (stage: FunctionStage) => void;
   draft: CodeDraft;
 }
 
-export function BuildTab({ edgeFunction, draft }: BuildTabProps) {
-  const [stage, setStage] = useState<FunctionStage>('DEVELOPMENT');
+export function BuildTab({ edgeFunction, stage, onStageChange, draft }: BuildTabProps) {
   const { development, live } = edgeFunction;
   const error = draft.isUnsaved ? codeError(draft.code) : undefined;
   const isDevelopment = stage === 'DEVELOPMENT';
@@ -72,7 +73,7 @@ export function BuildTab({ edgeFunction, draft }: BuildTabProps) {
           selectedId={stage}
           label="Stage"
           options={Object.entries(STAGE_LABELS).map(([id, text]) => ({ id, text }))}
-          onChange={({ detail }) => setStage(detail.selectedId as FunctionStage)}
+          onChange={({ detail }) => onStageChange(detail.selectedId as FunctionStage)}
         />
         {shownStage?.isUtf8 === false && (
           <Alert type="warning">

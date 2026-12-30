@@ -19,7 +19,12 @@ interface LoadedResourceProps<Resource extends object> {
   backText: string;
   /** For a form: waits for a fresh read, and then keeps the resource as it was at that moment. */
   isForm?: boolean;
-  children: (resource: Resource) => ReactNode;
+  /**
+   * For a page that can have unsaved input. Once its resource is gone, it gets the "not found"
+   * state in place of being replaced by it, and shows that when there is no input to keep.
+   */
+  keepsInput?: boolean;
+  children: (resource: Resource, notFound: ReactNode) => ReactNode;
 }
 
 /** The resource of the address, or what the page shows while there is none. */
@@ -30,27 +35,27 @@ export function LoadedResource<Resource extends object>({
   backHref,
   backText,
   isForm = false,
+  keepsInput = false,
   children,
 }: LoadedResourceProps<Resource>) {
   const { error, refetch } = query;
   const resource = isForm ? freshData(query) : query.data;
 
-  if (isNotFound(error)) {
-    return (
-      <NotFoundState
-        title={`${label.charAt(0).toUpperCase()}${label.slice(1)} not found`}
-        message={`The ${label} ${id} does not exist.`}
-        backHref={backHref}
-        backText={backText}
-      />
-    );
-  }
+  const notFound = isNotFound(error) ? (
+    <NotFoundState
+      title={`${label.charAt(0).toUpperCase()}${label.slice(1)} not found`}
+      message={`The ${label} ${id} does not exist.`}
+      backHref={backHref}
+      backText={backText}
+    />
+  ) : null;
+  if (notFound && !(keepsInput && resource)) return notFound;
   if (error && !resource) {
     return (
       <ResourceErrorAlert error={error} resourceLabel={label} onRetry={() => void refetch()} />
     );
   }
   if (!resource) return <LoadingState text={`Loading ${label}`} />;
-  if (!isForm) return children(resource);
-  return <OpenedForm openedWith={resource}>{children}</OpenedForm>;
+  if (!isForm) return children(resource, notFound);
+  return <OpenedForm openedWith={resource}>{(opened) => children(opened, null)}</OpenedForm>;
 }

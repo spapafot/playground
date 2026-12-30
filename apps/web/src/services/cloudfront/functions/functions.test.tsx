@@ -399,6 +399,27 @@ describe('the page of a function', () => {
     expect(within(dialog).getByText(/^This function has a KeyValueStore/)).toBeInTheDocument();
   });
 
+  it('should keep unsaved code when another client deleted the function', async () => {
+    let isGone = false;
+    const missing = { status: 404, body: errorBody('NoSuchFunctionExists', 'Not there.') };
+    mockFunction({
+      [FUNCTION_API]: () => (isGone ? missing : { body: { function: sampleFunction } }),
+      [`PUT ${FUNCTION_API}/code`]: () => {
+        isGone = true;
+        return missing;
+      },
+    });
+    const user = await openFunction();
+    fireEvent.change(await editor(), { target: { value: NEW_CODE } });
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText('The function was deleted elsewhere')).toBeInTheDocument();
+    expect(await editor()).toHaveValue(NEW_CODE);
+    fireEvent.change(await editor(), { target: { value: CODE } });
+    expect(await screen.findByText('The function rewrite does not exist.')).toBeInTheDocument();
+  });
+
   it('should say that a function is missing', async () => {
     mockCloudFront({
       [FUNCTION_API]: { status: 404, body: errorBody('NoSuchFunctionExists', 'Not there.') },
@@ -564,6 +585,25 @@ describe('publish and associations', () => {
     await user.click(screen.getByRole('button', { name: 'Publish function' }));
     expect(await screen.findByText(PUBLISHED)).toBeInTheDocument();
     expect(stored.live?.code).toBe(OTHER_CODE);
+    expect(await screen.findByText(/It is live already:$/)).toBeInTheDocument();
+    expect(screen.queryByText(/Publishing puts this code live/)).not.toBeInTheDocument();
+  });
+
+  it('should show the stored code first when only the live code was on the screen', async () => {
+    const { stored } = mockFunction({ [`PUT ${FUNCTION_API}/tags`]: { status: 204 } });
+    const user = await openFunction();
+    await user.click(await screen.findByRole('button', { name: 'Live' }));
+    stored.code = OTHER_CODE;
+    await user.click(screen.getByRole('button', { name: 'Manage tags' }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole('tab', { name: 'Publish' }));
+
+    expect(await screen.findByText(CHANGED)).toBeInTheDocument();
+    expect(screen.getByText(OTHER_CODE)).toBeInTheDocument();
   });
 
   it('should publish nothing when the code changed while the tab was open', async () => {

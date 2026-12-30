@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
@@ -7,7 +8,7 @@ import Header from '@cloudscape-design/components/header';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tabs from '@cloudscape-design/components/tabs';
-import { useCallback, useState } from 'react';
+import { type ReactNode, useCallback, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { CopyableValue } from '../../../components/CopyableValue';
@@ -18,7 +19,7 @@ import { useLeavePageGuard } from '../../../shell/use-leave-page-guard';
 import { formatDateTime } from '../../../utils/format';
 import { orEmpty } from '../cloudfront-format';
 import { cloudFrontPaths, type FunctionTab } from '../cloudfront-paths';
-import type { FunctionDetail, KeyValueStore } from '../cloudfront-types';
+import type { FunctionDetail, FunctionStage, KeyValueStore } from '../cloudfront-types';
 import { LoadedResource } from '../forms/LoadedResource';
 import { ManageTagsModal } from '../ManageTagsModal';
 import { BuildTab } from './BuildTab';
@@ -101,7 +102,13 @@ function KeyValueStores({ stores }: { stores: ReturnType<typeof storesOf> }) {
   );
 }
 
-function FunctionContent({ edgeFunction }: { edgeFunction: FunctionDetail }) {
+interface FunctionContentProps {
+  edgeFunction: FunctionDetail;
+  /** What to show for a function that is gone. Nothing while it is there. */
+  notFound: ReactNode;
+}
+
+function FunctionContent({ edgeFunction, notFound }: FunctionContentProps) {
   const { name, tags } = edgeFunction;
   const stores = storesOf(edgeFunction);
   const navigate = useNavigate();
@@ -110,8 +117,11 @@ function FunctionContent({ edgeFunction }: { edgeFunction: FunctionDetail }) {
   const activeTab = TABS.find((tab) => tab === requestedTab) ?? 'build';
   const [dialog, setDialog] = useState<'edit' | 'tags' | 'delete' | null>(null);
   const close = () => setDialog(null);
+  const [codeStage, setCodeStage] = useState<FunctionStage>('DEVELOPMENT');
   // Kept here, so what the user typed in one tab is still there after a look at another
-  const draft = useCodeDraft(edgeFunction, { isShown: activeTab === 'build' });
+  const draft = useCodeDraft(edgeFunction, {
+    isShown: activeTab === 'build' && codeStage === 'DEVELOPMENT',
+  });
   const [testForm, setTestForm] = useState(NEW_TEST_FORM);
   const test = useTestFunction(name);
   /** What the user wanted to do while the code wasn't saved. */
@@ -131,7 +141,14 @@ function FunctionContent({ edgeFunction }: { edgeFunction: FunctionDetail }) {
   function tabContent(tab: FunctionTab) {
     switch (tab) {
       case 'build':
-        return <BuildTab edgeFunction={edgeFunction} draft={draft} />;
+        return (
+          <BuildTab
+            edgeFunction={edgeFunction}
+            stage={codeStage}
+            onStageChange={setCodeStage}
+            draft={draft}
+          />
+        );
       case 'test':
         return (
           <TestTab
@@ -147,6 +164,7 @@ function FunctionContent({ edgeFunction }: { edgeFunction: FunctionDetail }) {
     }
   }
 
+  if (notFound && !draft.isUnsaved) return notFound;
   return (
     <ContentLayout
       header={
@@ -156,6 +174,12 @@ function FunctionContent({ edgeFunction }: { edgeFunction: FunctionDetail }) {
       }
     >
       <SpaceBetween size="l">
+        {notFound && (
+          <Alert type="warning" header="The function was deleted elsewhere">
+            Your changes of the code aren&apos;t saved. Copy the code from the Build tab if you
+            still need it.
+          </Alert>
+        )}
         <Details edgeFunction={edgeFunction} onEdit={() => setDialog('edit')} />
         {stores.length > 0 && <KeyValueStores stores={stores} />}
         <ExpandableSection
@@ -221,8 +245,11 @@ export function FunctionPage() {
       id={functionName}
       backHref={cloudFrontPaths.functions}
       backText="View all functions"
+      keepsInput
     >
-      {(edgeFunction) => <FunctionContent edgeFunction={edgeFunction} />}
+      {(edgeFunction, notFound) => (
+        <FunctionContent edgeFunction={edgeFunction} notFound={notFound} />
+      )}
     </LoadedResource>
   );
 }

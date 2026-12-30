@@ -172,7 +172,10 @@ export function PublishTab({ edgeFunction, draft, leave }: PublishTabProps) {
           )}
           {draft.newStoredCode !== null && (
             <StoredCodeAlert storedCode={draft.newStoredCode}>
-              It isn&apos;t the code that the Build tab showed you. Publishing puts this code live:
+              It isn&apos;t the code that the Build tab showed you.{' '}
+              {live?.code === draft.newStoredCode
+                ? 'It is live already:'
+                : 'Publishing puts this code live:'}
             </StoredCodeAlert>
           )}
           {isNewer && (
