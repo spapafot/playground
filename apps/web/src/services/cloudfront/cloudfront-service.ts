@@ -162,12 +162,20 @@ function policyKindOf({ policyKind }: RouteParams): PolicyKind {
   return isPolicyKind(policyKind) ? policyKind : 'cache';
 }
 
+/** An address with another word in place of the kind has the state "Page not found". */
+function hasUnknownKind({ policyKind }: RouteParams): boolean {
+  return policyKind !== undefined && !isPolicyKind(policyKind);
+}
+
+function policyNounOf(params: RouteParams): string {
+  return hasUnknownKind(params) ? 'policy' : POLICY_KINDS[policyKindOf(params)].label;
+}
+
 function policiesBreadcrumbs(params: RouteParams): Breadcrumb[] {
+  const policies = { text: POLICIES_TITLE, href: cloudFrontPaths.policies() };
+  if (hasUnknownKind(params)) return [policies];
   const kind = policyKindOf(params);
-  return [
-    { text: POLICIES_TITLE, href: cloudFrontPaths.policies() },
-    { text: POLICY_KINDS[kind].tab, href: cloudFrontPaths.policies(kind) },
-  ];
+  return [policies, { text: POLICY_KINDS[kind].tab, href: cloudFrontPaths.policies(kind) }];
 }
 
 function policyBreadcrumbs(params: RouteParams): Breadcrumb[] {
@@ -288,14 +296,14 @@ export const cloudFrontService: ServiceDefinition = {
     {
       path: `${POLICIES_PATTERN}/create`,
       component: CreatePolicyPage,
-      pageTitle: (params) => `Create ${POLICY_KINDS[policyKindOf(params)].label}`,
-      breadcrumbs: (params) => {
-        const kind = policyKindOf(params);
-        return [
-          ...policiesBreadcrumbs(params),
-          { text: `Create ${POLICY_KINDS[kind].label}`, href: cloudFrontPaths.createPolicy(kind) },
-        ];
-      },
+      pageTitle: (params) => `Create ${policyNounOf(params)}`,
+      breadcrumbs: (params) => [
+        ...policiesBreadcrumbs(params),
+        {
+          text: `Create ${policyNounOf(params)}`,
+          href: cloudFrontPaths.createPolicy(policyKindOf(params)),
+        },
+      ],
       closesNavigation: true,
     },
     {
@@ -308,7 +316,7 @@ export const cloudFrontService: ServiceDefinition = {
     {
       path: `${POLICIES_PATTERN}/:policyId/edit`,
       component: EditPolicyPage,
-      pageTitle: (params) => `Edit ${POLICY_KINDS[policyKindOf(params)].label}`,
+      pageTitle: (params) => `Edit ${policyNounOf(params)}`,
       breadcrumbs: (params) => [
         ...policyBreadcrumbs(params),
         {

@@ -224,11 +224,14 @@ describe('the list of policies', () => {
     expect(isMarked()).toBe(true);
   });
 
-  it('should say that there is no such kind of policy', async () => {
+  it.each(['', '/create'])('should say that there is no such kind of policy: %s', async (part) => {
     mockApi({});
-    renderApp('/cloudfront/policies/other');
+    renderApp(`/cloudfront/policies/other${part}`);
 
     expect(await screen.findByText('Page not found')).toBeInTheDocument();
+    const breadcrumbs = screen.getByRole('navigation', { name: 'Breadcrumbs' });
+    expect(within(breadcrumbs).getAllByText('Policies')).not.toHaveLength(0);
+    expect(within(breadcrumbs).queryByText(/cache/i)).not.toBeInTheDocument();
   });
 });
 
