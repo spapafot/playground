@@ -281,6 +281,8 @@ await runSmoke({
     await openPage(`${distributionPath}?tab=logging`);
     await button('Add').click();
     await page.getByRole('menuitem', { name: 'Amazon S3', exact: true }).click();
+    // The table before has a resize button that is called Destination too
+    await page.getByRole('heading', { name: /^Add Amazon S3 destination/ }).waitFor();
     await chooseOption(/^Destination/, logBucketName);
     await textbox(/^Prefix/).fill('site');
     await screenshot('add-log-destination');

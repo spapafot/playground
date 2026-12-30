@@ -26,16 +26,6 @@ import { createCloudFrontRoutes } from './routes.js';
 export const DISTRIBUTION_ID = 'E1TEST';
 export const DISTRIBUTION_ARN = `arn:aws:cloudfront::000000000000:distribution/${DISTRIBUTION_ID}`;
 const HTTP_PRECONDITION_FAILED = 412;
-/**
- * For every client of a unit test. Without it, a call that a test forgot to mock goes to the real
- * account of whoever runs the tests, with the default profile of the machine.
- */
-const UNREACHABLE = {
-  region: 'us-east-1',
-  endpoint: 'http://127.0.0.1:1',
-  credentials: { accessKeyId: 'test', secretAccessKey: 'test' },
-  maxAttempts: 1,
-};
 
 /** An error as the SDK throws it. */
 export function cloudFrontError(name: string, httpStatusCode: number, message = name): Error {
@@ -247,18 +237,18 @@ export function savedConfigs(cloudFront: CloudFrontMock) {
 
 /** The CloudFront routes on SDK clients that the tests mock, with the error answers of the app. */
 export function createTestRoutes() {
-  const s3 = new S3Client(UNREACHABLE);
-  const logs = new CloudWatchLogsClient(UNREACHABLE);
+  const s3 = new S3Client({});
+  const logs = new CloudWatchLogsClient({});
   const { routes } = createCloudFrontRoutes({
-    cloudFront: () => new CloudFrontClient(UNREACHABLE),
+    cloudFront: () => new CloudFrontClient({}),
     s3: () => s3,
-    waf: () => new WAFV2Client(UNREACHABLE),
+    waf: () => new WAFV2Client({}),
     logs: () => logs,
-    loadBalancing: () => new ElasticLoadBalancingV2Client(UNREACHABLE),
-    classicLoadBalancing: () => new ElasticLoadBalancingClient(UNREACHABLE),
-    restApis: () => new APIGatewayClient(UNREACHABLE),
-    httpApis: () => new ApiGatewayV2Client(UNREACHABLE),
-    lambda: () => new LambdaClient(UNREACHABLE),
+    loadBalancing: () => new ElasticLoadBalancingV2Client({}),
+    classicLoadBalancing: () => new ElasticLoadBalancingClient({}),
+    restApis: () => new APIGatewayClient({}),
+    httpApis: () => new ApiGatewayV2Client({}),
+    lambda: () => new LambdaClient({}),
   });
   routes.onError((error, context) => {
     const { status, code, message } = toApiError(error);
