@@ -6,10 +6,10 @@
 // Env: PLAYGROUND_WEB_URL, PLAYGROUND_API_URL, and EMULATOR_DIR and EMULATOR_ENDPOINT for the
 // records, which an application would write.
 import { Buffer } from 'node:buffer';
-import { KinesisClient, PutRecordsCommand } from '@aws-sdk/client-kinesis';
+import { PutRecordsCommand } from '@aws-sdk/client-kinesis';
 
-import { createEmulatorEc2Client } from './lib/emulator-clients.mjs';
 import { expectTitle } from './lib/expect-title.mjs';
+import { createKinesisClient } from './lib/kinesis-client.mjs';
 import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
 
 const LIST = '/kinesis/data-streams';
@@ -18,12 +18,6 @@ const SHARD = 'shardId-000000000000';
 const suffix = uniqueSuffix();
 const streamName = `pg-kin-${suffix}`;
 const streamPath = `${LIST}/details/${streamName}`;
-
-/** The same endpoint, credentials and certificate as the other clients of the smoke scripts. */
-function createKinesisClient() {
-  const { endpoint, region, credentials, requestHandler } = createEmulatorEc2Client().config;
-  return new KinesisClient({ endpoint, region, credentials, requestHandler });
-}
 
 async function putRecords(...values) {
   await createKinesisClient().send(
