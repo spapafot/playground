@@ -230,7 +230,7 @@ The container of the wizard's step "Enable security". Turning the protections of
 - "Additional settings": "Field selection" (all fields but `timestamp` at first; `date` and `time` have to stay), "Partitioning" (empty for the default), "Hive-compatible file format", "Output format" (JSON at first, Plain, W3C, Raw, Parquet) and "Field delimiter" (Tab at first, Space, Comma), which JSON and Parquet don't have.
 - An edit shows the bucket and the format as text, because AWS lets nobody change them.
 - When the distribution has a destination with the same bucket, prefix and output format already, the form warns that every request is then logged twice there. It can be added all the same (convention).
-- Deleting a destination deletes the delivery and its delivery destination in CloudWatch Logs, unless another delivery uses that. The delivery source stays, as in the console.
+- Deleting a destination deletes the delivery and its delivery destination in CloudWatch Logs, unless another delivery uses that. When that destination was made elsewhere, the dialog names it and says so (convention). The delivery source stays, as in the console.
 
 ### Add and edit Amazon S3 (Legacy) destination (built without a capture)
 
@@ -380,4 +380,4 @@ Header values that aren't sent or that make requests fail have an alert at the t
 - The emulator needs no bucket policy for the deliveries. AWS adds one to the bucket when its console adds the destination. Playground doesn't.
 - The legacy logging needs a bucket with ACLs enabled: "The S3 bucket that you specified for CloudFront logs does not enable ACL access" (400). It gives the account of the logs access in the ACL of the bucket. When it is turned off, CloudFront forgets the bucket and the prefix, and keeps the choice about cookies.
 - "Cookie logging" decides only about the cookies in the legacy logs. The other destinations have them when the field `cs-cookie` is chosen. On AWS the setting counts for both.
-- The delete of a distribution leaves its deliveries behind in CloudWatch Logs, where no page shows them. Playground deletes those that it made.
+- The delete of a distribution leaves its deliveries behind in CloudWatch Logs, where no page shows them. Playground deletes those whose delivery destination has a name that it gave (`CreatedByCloudFront-<distribution ID>-...`), and its delivery source when no other delivery uses that. What was made elsewhere stays.

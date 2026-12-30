@@ -33,6 +33,7 @@ const DISTRIBUTION = `/distributions/${DISTRIBUTION_ID}`;
 const DELIVERIES = `${DISTRIBUTION}/log-deliveries`;
 const OWN_SOURCE = `CreatedByCloudFront-${DISTRIBUTION_ID}`;
 const ARN = 'arn:aws:logs:us-east-1:000000000000:delivery-destination:to-bucket';
+const OWN_DESTINATION = `${OWN_SOURCE}-0a1b2c3d`;
 const DEFAULT_PATH = '{region}/{distribution_id}/{yyyy}/{MM}/{dd}/{HH}/';
 
 const settings = {
@@ -49,6 +50,12 @@ const stored: Delivery = {
   recordFields: settings.fields,
   fieldDelimiter: '\t',
   s3DeliveryConfiguration: { suffixPath: DEFAULT_PATH, enableHiveCompatiblePath: false },
+};
+/** As Playground makes it: with a destination of its own. */
+const ownDelivery: Delivery = {
+  ...stored,
+  id: 'd2',
+  deliveryDestinationArn: ARN.replace('to-bucket', OWN_DESTINATION),
 };
 const otherDelivery: Delivery = { ...stored, id: 'd9', deliverySourceName: 'of-a-bus' };
 
@@ -75,6 +82,12 @@ function mockDeliveries(deliveries = [stored], source: DeliverySource = { name: 
           outputFormat: 'w3c',
           deliveryDestinationConfiguration: { destinationResourceArn: 'arn:aws:s3:::shop-logs/a' },
         },
+        {
+          name: OWN_DESTINATION,
+          arn: ownDelivery.deliveryDestinationArn,
+          outputFormat: 'json',
+          deliveryDestinationConfiguration: { destinationResourceArn: 'arn:aws:s3:::shop-logs/b' },
+        },
       ],
     });
 }
@@ -92,6 +105,8 @@ beforeEach(() => {
 
 describe('the log destinations of a distribution', () => {
   it('should be read from every page, without those of other resources', async () => {
+    mockDeliveries([stored, ownDelivery]);
+
     const { body } = await send('GET', DELIVERIES);
 
     expect(body.logDeliveries).toEqual([
@@ -100,6 +115,15 @@ describe('the log destinations of a distribution', () => {
         kind: 'S3',
         destinationArn: 'arn:aws:s3:::shop-logs/a',
         outputFormat: 'w3c',
+        foreignDestinationName: 'to-bucket',
+        ...settings,
+      },
+      {
+        id: 'd2',
+        kind: 'S3',
+        destinationArn: 'arn:aws:s3:::shop-logs/b',
+        outputFormat: 'json',
+        foreignDestinationName: null,
         ...settings,
       },
     ]);
@@ -257,18 +281,42 @@ describe('the log destinations of a distribution', () => {
 
   describe('when the distribution is deleted', () => {
     it('should go with it', async () => {
+      mockDeliveries([ownDelivery]);
+
       expect((await send('DELETE', DISTRIBUTION)).status).toBe(204);
 
-      expect(inputsOf(DeleteDeliveryCommand)).toEqual([{ id: 'd1' }]);
+      expect(inputsOf(DeleteDeliveryCommand)).toEqual([{ id: 'd2' }]);
+      expect(inputsOf(DeleteDeliveryDestinationCommand)).toEqual([{ name: OWN_DESTINATION }]);
       expect(inputsOf(DeleteDeliverySourceCommand)).toEqual([{ name: OWN_SOURCE }]);
     });
 
-    it('should stay when they were made elsewhere', async () => {
-      mockDeliveries([{ ...stored, deliverySourceName: 'by-hand' }], { name: 'by-hand' });
+    it('should leave those that were made elsewhere, and the source that they use', async () => {
+      mockDeliveries([stored, ownDelivery]);
+      logs
+        .on(DeleteDeliverySourceCommand)
+        .rejects(cloudFrontError('ConflictException', 400, 'In use'));
 
-      await send('DELETE', DISTRIBUTION);
+      expect((await send('DELETE', DISTRIBUTION)).status).toBe(204);
 
-      expect(inputsOf(DeleteDeliveryCommand)).toEqual([]);
+      expect(inputsOf(DeleteDeliveryCommand)).toEqual([{ id: 'd2' }]);
+      expect(inputsOf(DeleteDeliveryDestinationCommand)).toEqual([{ name: OWN_DESTINATION }]);
+    });
+
+    it('should go also from a source that was made elsewhere, which stays', async () => {
+      const deliverySourceName = 'by-hand';
+      mockDeliveries(
+        [
+          { ...stored, deliverySourceName },
+          { ...ownDelivery, deliverySourceName },
+        ],
+        { name: deliverySourceName },
+      );
+
+      expect((await send('DELETE', DISTRIBUTION)).status).toBe(204);
+
+      expect(inputsOf(DeleteDeliveryCommand)).toEqual([{ id: 'd2' }]);
+      expect(inputsOf(DeleteDeliveryDestinationCommand)).toEqual([{ name: OWN_DESTINATION }]);
+      expect(inputsOf(DeleteDeliverySourceCommand)).toEqual([]);
     });
 
     it('should stay when the distribution stays', async () => {
@@ -281,6 +329,7 @@ describe('the log destinations of a distribution', () => {
     });
 
     it('should say that the distribution is gone when they could not be deleted', async () => {
+      mockDeliveries([ownDelivery]);
       logs.on(DeleteDeliveryCommand).rejects(new Error('Busy'));
 
       const { body } = await send('DELETE', DISTRIBUTION);

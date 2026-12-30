@@ -37,6 +37,11 @@ export interface LogDeliveryDto extends LogDeliverySettings {
   /** The ARN of the bucket, with "/<prefix>" when it has one, of the log group or the stream. */
   destinationArn: string;
   outputFormat: string | null;
+  /**
+   * The delivery destination in CloudWatch Logs when it was made elsewhere. It goes with the
+   * delivery, unless another one uses it.
+   */
+  foreignDestinationName: string | null;
 }
 
 export interface CreateLogDeliveryInput extends LogDeliverySettings {
@@ -55,6 +60,15 @@ const LOG_TYPE = 'ACCESS_LOGS';
 const NAME_PREFIX = 'CreatedByCloudFront';
 const RANDOM_LENGTH = 8;
 const BY_HAND = 'Delete it by hand with the API of CloudWatch Logs.';
+
+function sourceNameOf(distributionId: string): string {
+  return `${NAME_PREFIX}-${distributionId}`;
+}
+
+/** Playground makes a destination of its own for each delivery, so its name tells for both. */
+function isMadeHere(distributionId: string, destination: DeliveryDestination | undefined): boolean {
+  return destination?.name?.startsWith(`${sourceNameOf(distributionId)}-`) ?? false;
+}
 
 /** The answer to the delete of a source or a destination that another delivery uses. */
 function isInUse(error: unknown): boolean {
@@ -82,7 +96,10 @@ function toSettings({
   };
 }
 
-function toLogDelivery({ delivery, destination }: StoredDelivery): LogDeliveryDto {
+function toLogDelivery(
+  distributionId: string,
+  { delivery, destination }: StoredDelivery,
+): LogDeliveryDto {
   return {
     id: delivery.id ?? '',
     kind: delivery.deliveryDestinationType ?? '',
@@ -91,6 +108,9 @@ function toLogDelivery({ delivery, destination }: StoredDelivery): LogDeliveryDt
       delivery.deliveryDestinationArn ??
       '',
     outputFormat: destination?.outputFormat ?? null,
+    foreignDestinationName: isMadeHere(distributionId, destination)
+      ? null
+      : (destination?.name ?? null),
     ...toSettings(delivery),
   };
 }
@@ -148,7 +168,8 @@ export function createLogDeliveriesService(
   }
 
   async function listLogDeliveries(distributionId: string): Promise<LogDeliveryDto[]> {
-    return (await listStored(await findSourceName(distributionId))).map(toLogDelivery);
+    const stored = await listStored(await findSourceName(distributionId));
+    return stored.map((entry) => toLogDelivery(distributionId, entry));
   }
 
   async function readStored(distributionId: string, deliveryId: string): Promise<StoredDelivery> {
@@ -166,7 +187,7 @@ export function createLogDeliveriesService(
     const { Distribution: distribution } = await getClient().send(
       new GetDistributionCommand({ Id: distributionId }),
     );
-    const name = `${NAME_PREFIX}-${distributionId}`;
+    const name = sourceNameOf(distributionId);
     await getLogs().send(
       new PutDeliverySourceCommand({ name, resourceArn: distribution?.ARN, logType: LOG_TYPE }),
     );
@@ -185,7 +206,7 @@ export function createLogDeliveriesService(
     return withReportedRollback(BY_HAND, async (onFailure) => {
       const deliverySourceName = await ensureSource(distributionId, onFailure);
       const random = randomUUID().slice(0, RANDOM_LENGTH);
-      const name = `${NAME_PREFIX}-${distributionId}-${random}`;
+      const name = `${sourceNameOf(distributionId)}-${random}`;
       const { deliveryDestination } = await getLogs().send(
         new PutDeliveryDestinationCommand({
           name,
@@ -253,14 +274,16 @@ export function createLogDeliveriesService(
   }
 
   /**
-   * For a distribution that is gone, because no page shows its deliveries any more. A source that
-   * was made elsewhere stays with whoever made it.
+   * For a distribution that is gone, because no page shows its deliveries any more. What was made
+   * elsewhere stays with whoever made it, also a source of Playground that such a delivery uses.
    */
-  async function deleteAllLogDeliveries(distributionId: string): Promise<void> {
+  async function deleteOwnLogDeliveries(distributionId: string): Promise<void> {
     const name = await findSourceName(distributionId);
-    if (!name?.startsWith(NAME_PREFIX)) return;
-    for (const stored of await listStored(name)) await removeStored(stored);
-    await getLogs().send(new DeleteDeliverySourceCommand({ name }));
+    for (const stored of await listStored(name)) {
+      if (isMadeHere(distributionId, stored.destination)) await removeStored(stored);
+    }
+    if (name !== sourceNameOf(distributionId)) return;
+    await unlessInUse(() => getLogs().send(new DeleteDeliverySourceCommand({ name })));
   }
 
   return {
@@ -268,7 +291,7 @@ export function createLogDeliveriesService(
     createLogDelivery,
     updateLogDelivery,
     deleteLogDelivery,
-    deleteAllLogDeliveries,
+    deleteOwnLogDeliveries,
   };
 }
 

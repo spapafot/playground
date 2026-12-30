@@ -81,7 +81,7 @@ export function createCloudFrontRoutes(context: CloudFrontContext) {
       const id = c.req.param('id');
       await distributions.deleteDistribution(id);
       await afterFinalStep('The distribution was deleted. Its log destinations were not:', () =>
-        logDeliveries.deleteAllLogDeliveries(id),
+        logDeliveries.deleteOwnLogDeliveries(id),
       );
       return c.body(null, NO_CONTENT);
     })

@@ -39,6 +39,7 @@ const delivery: LogDelivery = {
   kind: 'S3',
   destinationArn: 'arn:aws:s3:::shop-logs/site',
   outputFormat: 'json',
+  foreignDestinationName: null,
   fields: ['date', 'time'],
   fieldDelimiter: '',
   suffixPath: '',

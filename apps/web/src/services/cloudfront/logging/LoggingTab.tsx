@@ -207,6 +207,14 @@ export function LoggingTab({ distribution }: { distribution: DistributionDetail 
           onDismiss={() => setToDelete(null)}
         >
           Logs that were delivered before stay where they are.
+          {toDelete.delivery?.foreignDestinationName && (
+            <>
+              {' '}
+              The delivery destination <b>{toDelete.delivery.foreignDestinationName}</b> in
+              CloudWatch Logs, which was not made here, is deleted too unless another delivery uses
+              it.
+            </>
+          )}
         </DeleteResourceModal>
       )}
     </>

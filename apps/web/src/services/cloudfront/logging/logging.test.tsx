@@ -27,6 +27,7 @@ const delivery: LogDelivery = {
   kind: 'S3',
   destinationArn: 'arn:aws:s3:::shop-logs/site',
   outputFormat: 'w3c',
+  foreignDestinationName: null,
   fields: ['date', 'time', 'c-ip'],
   fieldDelimiter: '\t',
   suffixPath: '{yyyy}/',
@@ -44,6 +45,7 @@ const toLogGroup: LogDelivery = {
   kind: 'CWL',
   destinationArn: 'arn:aws:logs:us-east-1:000000000000:log-group:/shop/access',
   outputFormat: null,
+  foreignDestinationName: 'to-the-log-group',
   fields: [],
   suffixPath: '',
 };
@@ -101,7 +103,9 @@ describe('the logging of a distribution', () => {
       'true',
     );
     await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
-    expect(await screen.findByText(/stay where they are/)).toBeInTheDocument();
+    expect(await screen.findByText(/stay where they are/)).toHaveTextContent(
+      'The delivery destination to-the-log-group in CloudWatch Logs, which was not made here, is deleted too unless another delivery uses it.',
+    );
     await userEvent.type(within(screen.getByRole('dialog')).getByRole('textbox'), 'delete');
     await userEvent.click(
       within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }),

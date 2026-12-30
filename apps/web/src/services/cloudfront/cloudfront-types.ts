@@ -183,6 +183,8 @@ export interface LogDelivery extends LogDeliverySettings {
   /** For a bucket with "/<prefix>" when it has one. */
   destinationArn: string;
   outputFormat: LogOutputFormat | null;
+  /** The delivery destination in CloudWatch Logs when it was made elsewhere. */
+  foreignDestinationName: string | null;
 }
 
 export interface LogDeliveryInput extends LogDeliverySettings {

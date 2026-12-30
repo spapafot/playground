@@ -1,8 +1,13 @@
 import { gunzipSync } from 'node:zlib';
 import {
   CloudWatchLogsClient,
+  CreateDeliveryCommand,
+  DeleteDeliveryCommand,
+  DeleteDeliveryDestinationCommand,
+  DeleteDeliverySourceCommand,
   DescribeDeliveryDestinationsCommand,
   DescribeDeliverySourcesCommand,
+  PutDeliveryDestinationCommand,
 } from '@aws-sdk/client-cloudwatch-logs';
 import {
   CreateBucketCommand,
@@ -170,15 +175,38 @@ describeLive('CloudFront access logs against the live emulator', () => {
   );
 
   it(
-    'should delete the log destinations with the distribution',
+    'should delete its own log destinations with the distribution, and no others',
     async () => {
-      expect(await namesOf(id)).not.toEqual([]);
+      // Arrange: a delivery that somebody else connected to the source of Playground
+      const source = `CreatedByCloudFront-${id}`;
+      const name = uniqueName(LIVE_PREFIX);
+      const { deliveryDestination } = await getLogs().send(
+        new PutDeliveryDestinationCommand({
+          name,
+          deliveryDestinationConfiguration: { destinationResourceArn: `arn:aws:s3:::${logBucket}` },
+        }),
+      );
+      const { delivery } = await getLogs().send(
+        new CreateDeliveryCommand({
+          deliverySourceName: source,
+          deliveryDestinationArn: deliveryDestination?.arn,
+        }),
+      );
+      expect(await namesOf(id)).toHaveLength(2);
+      expect((await deliveries()).map((stored) => stored.foreignDestinationName)).toEqual(
+        expect.arrayContaining([null, name]),
+      );
 
+      // Act
       await expectOk('PUT', `/distributions/${id}/state`, { isEnabled: false });
       await waitUntilDeployed(id);
       await expectOk('DELETE', `/distributions/${id}`);
 
-      expect(await namesOf(id)).toEqual([]);
+      // Assert: only the source that the other delivery uses is still there
+      expect(await namesOf(id)).toEqual([source]);
+      await getLogs().send(new DeleteDeliveryCommand({ id: delivery?.id }));
+      await getLogs().send(new DeleteDeliveryDestinationCommand({ name }));
+      await getLogs().send(new DeleteDeliverySourceCommand({ name: source }));
     },
     LIVE_TIMEOUT_MS,
   );
