@@ -33,6 +33,7 @@ const PREBUNDLED_CLOUDSCAPE_COMPONENTS = [
   'toggle',
   'radio-group',
   'attribute-editor',
+  'autosuggest',
   'multiselect',
   'textarea',
   'file-upload',

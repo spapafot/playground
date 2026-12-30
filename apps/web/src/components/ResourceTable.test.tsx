@@ -177,6 +177,46 @@ describe('ResourceTable', () => {
     expect(screen.getByPlaceholderText('Find VPC links for REST APIs')).toBeInTheDocument();
   });
 
+  describe('with more rows than a page has', () => {
+    function renderTwelve(props: { hidesPages?: boolean }) {
+      const pipes = Array.from({ length: 12 }, (_unused, place) => ({
+        name: `pipe-${place}`,
+        state: 'RUNNING',
+      }));
+      render(
+        <ResourceTable
+          title="Pipes"
+          query={createQuery(pipes)}
+          columnDefinitions={[
+            { id: 'name', header: 'Name', cell: (pipe) => pipe.name, isRowHeader: true },
+          ]}
+          getKey={(pipe) => pipe.name}
+          getName={(pipe) => pipe.name}
+          getSearchTexts={(pipe) => [pipe.name]}
+          emptyTitle="No pipes"
+          emptyDescription="No pipes to display."
+          {...props}
+        />,
+      );
+    }
+
+    it('should have two pages', () => {
+      renderTwelve({});
+
+      expect(screen.getAllByRole('rowheader')).toHaveLength(10);
+      expect(screen.getByRole('button', { name: 'Page 2' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Preferences' })).toBeInTheDocument();
+    });
+
+    it('should show all rows, no pages and no page size when it hides the pages', () => {
+      renderTwelve({ hidesPages: true });
+
+      expect(screen.getAllByRole('rowheader')).toHaveLength(12);
+      expect(screen.queryByRole('button', { name: /page/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Preferences' })).not.toBeInTheDocument();
+    });
+  });
+
   describe('when the list refetches after a row was selected', () => {
     it('should give the actions the current data of the selected row', async () => {
       // Arrange

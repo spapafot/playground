@@ -1,16 +1,222 @@
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+  type UseMutationResult,
+  type UseQueryResult,
+} from '@tanstack/react-query';
 
 import type { ApiError } from '../../api/client';
+import { queryKeys } from '../../api/queries';
+import { refreshAfterDelete } from '../../api/remove-queries-once-unused';
 import { cloudFrontApi } from './cloudfront-api';
-import type { Distribution } from './cloudfront-types';
+import type {
+  BucketAccess,
+  CreateDistributionInput,
+  Distribution,
+  DistributionDetail,
+  Edit,
+  Invalidation,
+  InvalidationSummary,
+  OriginAccessControl,
+  OriginAccessControlDetail,
+  OriginAccessControlSettings,
+  OriginOption,
+  OriginOptionKind,
+  PolicyOptions,
+} from './cloudfront-types';
+
+const IN_PROGRESS = 'InProgress';
+const CHANGING_POLL_MS = 1500;
 
 export const cloudFrontKeys = {
   distributions: ['cloudfront', 'distributions'] as const,
+  distributionList: ['cloudfront', 'distributions', 'list'] as const,
+  distribution: (id: string) => ['cloudfront', 'distributions', 'detail', id] as const,
+  bucketAccess: (id: string, originId: string) =>
+    ['cloudfront', 'distributions', 'detail', id, 'bucket-access', originId] as const,
+  invalidations: (id: string) =>
+    ['cloudfront', 'distributions', 'detail', id, 'invalidations'] as const,
+  invalidation: (id: string, invalidationId: string) =>
+    ['cloudfront', 'distributions', 'detail', id, 'invalidations', invalidationId] as const,
+  accessControls: ['cloudfront', 'access-controls'] as const,
+  accessControl: (id: string) => ['cloudfront', 'access-controls', 'detail', id] as const,
+  policyOptions: ['cloudfront', 'policy-options'] as const,
+  originOptions: (kind: OriginOptionKind) => ['cloudfront', 'origin-options', kind] as const,
 };
+
+/** Distributions, the origins that access controls name, and the count on the dashboard. */
+async function invalidateDistributions(queryClient: QueryClient): Promise<void> {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: cloudFrontKeys.distributions }),
+    queryClient.invalidateQueries({ queryKey: cloudFrontKeys.accessControls }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.services }),
+  ]);
+}
 
 export function useDistributions(): UseQueryResult<Distribution[], ApiError> {
   return useQuery<Distribution[], ApiError>({
-    queryKey: cloudFrontKeys.distributions,
+    queryKey: cloudFrontKeys.distributionList,
     queryFn: cloudFrontApi.listDistributions,
+    refetchInterval: ({ state }) =>
+      state.data?.some((distribution) => distribution.status === IN_PROGRESS) && CHANGING_POLL_MS,
+  });
+}
+
+export function useDistribution(id: string): UseQueryResult<DistributionDetail, ApiError> {
+  return useQuery<DistributionDetail, ApiError>({
+    queryKey: cloudFrontKeys.distribution(id),
+    queryFn: () => cloudFrontApi.getDistribution(id),
+    enabled: id !== '',
+    refetchInterval: ({ state }) => state.data?.status === IN_PROGRESS && CHANGING_POLL_MS,
+  });
+}
+
+export function useCreateDistribution(): UseMutationResult<
+  { id: string },
+  ApiError,
+  CreateDistributionInput
+> {
+  const queryClient = useQueryClient();
+  return useMutation<{ id: string }, ApiError, CreateDistributionInput>({
+    mutationFn: cloudFrontApi.createDistribution,
+    // Also after a failure: a part that couldn't be taken back is there
+    onSettled: () => invalidateDistributions(queryClient),
+  });
+}
+
+/** A change of one distribution, or of one of its parts, by the given call of the API. */
+export function useDistributionChange<Variables>(
+  change: (variables: Variables) => Promise<unknown>,
+): UseMutationResult<void, ApiError, Variables> {
+  const queryClient = useQueryClient();
+  return useMutation<void, ApiError, Variables>({
+    mutationFn: async (variables) => {
+      await change(variables);
+    },
+    // Also after a failure: the form then offers to save over the new state
+    onSettled: () => invalidateDistributions(queryClient),
+  });
+}
+
+export function useDeleteDistribution(): UseMutationResult<void, ApiError, string> {
+  const queryClient = useQueryClient();
+  return useMutation<void, ApiError, string>({
+    mutationFn: cloudFrontApi.deleteDistribution,
+    onSuccess: (_result, id) =>
+      refreshAfterDelete(queryClient, cloudFrontKeys.distribution(id), [
+        cloudFrontKeys.distributions,
+        cloudFrontKeys.accessControls,
+        queryKeys.services,
+      ]),
+  });
+}
+
+export function useBucketAccess(
+  id: string,
+  originId: string,
+): UseQueryResult<BucketAccess, ApiError> {
+  return useQuery<BucketAccess, ApiError>({
+    queryKey: cloudFrontKeys.bucketAccess(id, originId),
+    queryFn: () => cloudFrontApi.getBucketAccess(id, originId),
+  });
+}
+
+export function useInvalidations(id: string): UseQueryResult<InvalidationSummary[], ApiError> {
+  return useQuery<InvalidationSummary[], ApiError>({
+    queryKey: cloudFrontKeys.invalidations(id),
+    queryFn: () => cloudFrontApi.listInvalidations(id),
+    refetchInterval: ({ state }) =>
+      state.data?.some((invalidation) => invalidation.status === IN_PROGRESS) && CHANGING_POLL_MS,
+  });
+}
+
+/** Without an ID it reads nothing, for a form that copies no invalidation. */
+export function useInvalidation(
+  id: string,
+  invalidationId: string,
+): UseQueryResult<Invalidation, ApiError> {
+  return useQuery<Invalidation, ApiError>({
+    queryKey: cloudFrontKeys.invalidation(id, invalidationId),
+    queryFn: () => cloudFrontApi.getInvalidation(id, invalidationId),
+    enabled: invalidationId !== '',
+    refetchInterval: ({ state }) => state.data?.status === IN_PROGRESS && CHANGING_POLL_MS,
+  });
+}
+
+export function useCreateInvalidation(
+  id: string,
+): UseMutationResult<Invalidation, ApiError, string[]> {
+  const queryClient = useQueryClient();
+  return useMutation<Invalidation, ApiError, string[]>({
+    mutationFn: (paths) => cloudFrontApi.createInvalidation(id, paths),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: cloudFrontKeys.invalidations(id) }),
+  });
+}
+
+export function useAccessControls(): UseQueryResult<OriginAccessControl[], ApiError> {
+  return useQuery<OriginAccessControl[], ApiError>({
+    queryKey: cloudFrontKeys.accessControls,
+    queryFn: cloudFrontApi.listAccessControls,
+  });
+}
+
+export function useAccessControl(id: string): UseQueryResult<OriginAccessControlDetail, ApiError> {
+  return useQuery<OriginAccessControlDetail, ApiError>({
+    queryKey: cloudFrontKeys.accessControl(id),
+    queryFn: () => cloudFrontApi.getAccessControl(id),
+  });
+}
+
+export function useCreateAccessControl(): UseMutationResult<
+  { id: string },
+  ApiError,
+  OriginAccessControlSettings
+> {
+  const queryClient = useQueryClient();
+  return useMutation<{ id: string }, ApiError, OriginAccessControlSettings>({
+    mutationFn: cloudFrontApi.createAccessControl,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: cloudFrontKeys.accessControls }),
+  });
+}
+
+export function useUpdateAccessControl(
+  id: string,
+): UseMutationResult<void, ApiError, Edit<OriginAccessControlSettings>> {
+  const queryClient = useQueryClient();
+  return useMutation<void, ApiError, Edit<OriginAccessControlSettings>>({
+    mutationFn: (edit) => cloudFrontApi.updateAccessControl(id, edit),
+    // Also after a failure: the form then offers to save over the new state
+    onSettled: () => queryClient.invalidateQueries({ queryKey: cloudFrontKeys.accessControls }),
+  });
+}
+
+export function useDeleteAccessControl(): UseMutationResult<void, ApiError, string> {
+  const queryClient = useQueryClient();
+  return useMutation<void, ApiError, string>({
+    mutationFn: cloudFrontApi.deleteAccessControl,
+    onSuccess: (_result, id) =>
+      refreshAfterDelete(queryClient, cloudFrontKeys.accessControl(id), [
+        cloudFrontKeys.accessControls,
+      ]),
+  });
+}
+
+export function usePolicyOptions(): UseQueryResult<PolicyOptions, ApiError> {
+  return useQuery<PolicyOptions, ApiError>({
+    queryKey: cloudFrontKeys.policyOptions,
+    queryFn: cloudFrontApi.getPolicyOptions,
+  });
+}
+
+export function useOriginOptions(
+  kind: OriginOptionKind,
+  isEnabled: boolean,
+): UseQueryResult<OriginOption[], ApiError> {
+  return useQuery<OriginOption[], ApiError>({
+    queryKey: cloudFrontKeys.originOptions(kind),
+    queryFn: () => cloudFrontApi.listOriginOptions(kind),
+    enabled: isEnabled,
   });
 }

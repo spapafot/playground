@@ -115,6 +115,7 @@ describe('topic help', () => {
     'apigateway',
     'bedrock',
     'bedrock-agentcore',
+    'cloudfront',
     'cloudwatch',
     'acm',
     'cognito',

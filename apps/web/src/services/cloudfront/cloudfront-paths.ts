@@ -1,5 +1,43 @@
 export const CLOUDFRONT_BASE_PATH = '/cloudfront';
 
+const DISTRIBUTIONS = `${CLOUDFRONT_BASE_PATH}/distributions`;
+const ORIGIN_ACCESS = `${CLOUDFRONT_BASE_PATH}/origin-access`;
+
+/** The page of a distribution opens one of these with `?tab=`. */
+export type DistributionTab =
+  'general' | 'origins' | 'behaviors' | 'errors' | 'invalidations' | 'tags';
+
+function distributionPath(id: string, part = ''): string {
+  return `${DISTRIBUTIONS}/${encodeURIComponent(id)}${part}`;
+}
+
+function withQuery(path: string, name: string, value: string | null | undefined): string {
+  return value ? `${path}?${name}=${encodeURIComponent(value)}` : path;
+}
+
 export const cloudFrontPaths = {
-  distributions: `${CLOUDFRONT_BASE_PATH}/distributions`,
+  distributions: DISTRIBUTIONS,
+  createDistribution: `${DISTRIBUTIONS}/create`,
+  distribution: (id: string, tab?: DistributionTab) => withQuery(distributionPath(id), 'tab', tab),
+  editSettings: (id: string) => distributionPath(id, '/edit'),
+  createOrigin: (id: string) => distributionPath(id, '/origins/create'),
+  // Names of origins and path patterns can have slashes, so they are no part of the path
+  editOrigin: (id: string, originId: string) =>
+    withQuery(distributionPath(id, '/origins/edit'), 'origin', originId),
+  createOriginGroup: (id: string) => distributionPath(id, '/origin-groups/create'),
+  editOriginGroup: (id: string, groupId: string) =>
+    withQuery(distributionPath(id, '/origin-groups/edit'), 'group', groupId),
+  createBehavior: (id: string) => distributionPath(id, '/behaviors/create'),
+  /** Without a pattern, the default behavior. */
+  editBehavior: (id: string, pathPattern: string | null) =>
+    withQuery(distributionPath(id, '/behaviors/edit'), 'pattern', pathPattern),
+  createErrorResponse: (id: string) => distributionPath(id, '/errors/create'),
+  editErrorResponse: (id: string, errorCode: number) =>
+    distributionPath(id, `/errors/${errorCode}/edit`),
+  createInvalidation: (id: string, copiedId?: string) =>
+    withQuery(distributionPath(id, '/invalidations/create'), 'copy', copiedId),
+  invalidation: (id: string, invalidationId: string) =>
+    distributionPath(id, `/invalidations/${encodeURIComponent(invalidationId)}`),
+  originAccess: ORIGIN_ACCESS,
+  accessControl: (id: string) => `${ORIGIN_ACCESS}/${encodeURIComponent(id)}`,
 };

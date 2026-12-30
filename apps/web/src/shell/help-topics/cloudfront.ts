@@ -1,0 +1,224 @@
+import type { ServiceHelp } from '../topic-help';
+
+export const help: ServiceHelp = {
+  documentationUrl:
+    'https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/Introduction.html',
+  topics: {
+    Distributions: `
+      A distribution takes requests at an address of its own, gets the content from your origins
+      and keeps it in a cache.
+
+      In the emulator, the address is 127.0.0.1 with a port. Each distribution takes one port of the
+      range that the emulator has for its listeners, which load balancers and APIs use too. Delete
+      distributions that you don't need, so that the ports don't run out.
+    `,
+    'Distribution domain name': `
+      The address of the distribution, for both HTTP and HTTPS. On AWS it is a name that ends in
+      cloudfront.net.
+
+      Copy it and paste it into the address bar of your browser. The emulator answers 403 to a
+      request that starts on another page, so a link on this page wouldn't work.
+
+      The address answers a few moments after the distribution was created. For HTTPS, a browser
+      warns about the certificate, because it comes from the emulator.
+    `,
+    'Distribution options': `
+      The name is stored as the tag Name, so you can change it later under Tags. The description is
+      a setting of the distribution.
+    `,
+    'Domains and certificate': `
+      Alternate domain names are your own names for the distribution, such as www.example.com. A
+      certificate that covers them is needed too.
+    `,
+    'Edit settings': `
+      The settings that are for the whole distribution. Origins, behaviors and error pages have tabs
+      of their own.
+    `,
+    'Alternate domain name (CNAME)': `
+      Your own names for the distribution, such as www.example.com or *.example.com. The certificate
+      has to cover each of them.
+
+      A name doesn't lead to the distribution by itself, also not with a record in Route 53, because
+      your system can't resolve the names of the emulator. To try one, send it as the host of a
+      request to the address of the distribution.
+    `,
+    'Custom SSL certificate': `
+      The certificate for the alternate domain names. It has to be issued. A certificate that you
+      import into ACM can be used at once.
+
+      Without one, the distribution uses the certificate of CloudFront, which covers only its own
+      address.
+    `,
+    'Security policy': `
+      The oldest version of TLS and the ciphers that viewers can use for HTTPS.
+    `,
+    'Supported HTTP versions': `
+      The versions that viewers can use besides HTTP/1.0 and HTTP/1.1.
+
+      The emulator keeps the setting, but it always answers with HTTP/1.1.
+    `,
+    'Price class': `
+      The Regions whose edge locations serve your content, which decides about the price.
+
+      The emulator keeps the setting, but it has no effect: there is one edge location, on this
+      machine, and it costs nothing.
+    `,
+    IPv6: `
+      Whether viewers can reach the distribution over IPv6 too.
+
+      The emulator keeps the setting, but it has no effect: a distribution answers only at
+      127.0.0.1, an IPv4 address.
+    `,
+    Origins: `
+      An origin is where the distribution gets your content from. Behaviors decide which requests go
+      to which origin.
+
+      An origin can be deleted once no behavior and no origin group uses it.
+    `,
+    'Origin domain': `
+      Where the content comes from. These origins work in the emulator: a bucket, the website of a
+      bucket, a load balancer, an HTTP or REST API of API Gateway, and the URL of a Lambda function.
+
+      For every other domain the distribution answers 502, because the emulator sends no requests to
+      the internet or to a server on this machine.
+
+      The stage of a REST API belongs into the origin path, for example /prod.
+    `,
+    Protocol: `
+      How CloudFront connects to the origin. Match viewer uses the protocol of the request.
+
+      The website of a bucket answers only HTTP. An API and the URL of a function need HTTPS.
+      A load balancer answers the protocol of its listener.
+    `,
+    'Origin access': `
+      Whether CloudFront signs its requests to the origin. With an origin access control, a bucket
+      can stay private: its policy lets only this distribution read the objects.
+
+      When the policy of the bucket has no such statement, the Origins tab offers it, to copy or to
+      add.
+
+      On AWS, a function URL needs a permission for CloudFront too. The emulator answers signed
+      requests without it.
+    `,
+    'Origin Shield': `
+      One more cache between the edge locations and the origin, in the Region that you choose.
+
+      The emulator keeps the setting, but it has no effect.
+    `,
+    'Connection attempts and timeout': `
+      How often CloudFront tries to connect to the origin, and how long it waits each time. After
+      that the viewer gets an error, or an origin group sends the request to its secondary origin.
+
+      The emulator keeps both settings, but they have no effect: it knows at once whether an origin
+      can be reached.
+    `,
+    'Response timeout': `
+      How long CloudFront waits for the origin to answer, and to send the next part of an answer.
+
+      The emulator counts the time of the whole answer. The viewer gets 504 when it takes longer.
+    `,
+    'Keep-alive timeout': `
+      How long an idle connection to the origin stays open for the next request.
+
+      The emulator keeps the setting, but it has no effect: it opens no connections to its origins.
+    `,
+    'Response completion timeout': `
+      The longest time for the whole answer of the origin. It can't be shorter than the response
+      timeout.
+
+      The emulator keeps the setting, but it has no effect, because its response timeout already
+      counts for the whole answer.
+    `,
+    'Origin IP address type and HTTP version': `
+      Which kind of addresses and which version of HTTP CloudFront uses for connections to the
+      origin.
+
+      The emulator keeps both settings, but they have no effect on its origins.
+    `,
+    'Origin groups': `
+      A primary and a secondary origin for the same content. When the primary origin fails with one
+      of the chosen status codes, CloudFront sends the request to the secondary one.
+
+      In the emulator, an origin that can't be reached counts as 502 or 504, so choose these codes
+      too.
+
+      Choose the group as the origin of a behavior. On AWS, such a behavior can allow only GET, HEAD
+      and OPTIONS. The emulator doesn't check that.
+    `,
+    'Allow private access to CloudFront': `
+      Playground creates an origin access control with the distribution. For a bucket it also adds a
+      statement to the bucket policy that lets only this distribution read the objects. The other
+      statements stay.
+    `,
+    'Default settings of an origin type': `
+      Every type: HTTP is redirected to HTTPS, 3 connection attempts, a connection timeout of 10
+      seconds and a response timeout of 30 seconds.
+
+      Amazon S3: GET and HEAD, with the cache policy CachingOptimized.
+
+      The other types: all methods, with the cache policy CachingDisabled and the origin request
+      policy AllViewerExceptHostHeader. Nothing is cached until you choose another cache policy.
+    `,
+    Behaviors: `
+      A behavior says what happens with the requests for a path pattern: which origin gets them, who
+      can send them and how long the answer is cached.
+
+      CloudFront uses the first behavior whose pattern matches, in the order of this list. The
+      default behavior is always the last one. Move a behavior up or down, and then choose Save.
+    `,
+    'Path pattern': `
+      The requests that the behavior is for, such as /images/*.jpg or /api/*. The asterisk stands for
+      any characters, the question mark for one. Upper and lower case count.
+
+      The default behavior takes every request that no other pattern matches.
+    `,
+    'Compress objects automatically': `
+      CloudFront compresses files such as text, CSS and JavaScript when the viewer accepts it. The
+      cache policy has to allow it too.
+    `,
+    'Smooth streaming': `
+      For media files in the format of Microsoft Smooth Streaming.
+
+      The emulator keeps the setting, but it has no effect: a request for such a file gets the same
+      answer with and without it.
+    `,
+    'Viewer protocol policy': `
+      Whether viewers can use HTTP. The redirect answers a request over HTTP with 301 and the same
+      address with https.
+    `,
+    'Cache key and origin requests': `
+      The cache policy says which headers, cookies and query strings make a difference for the cache,
+      and how long an object stays. The origin request policy says what else the origin gets.
+
+      Legacy cache settings do both in the behavior itself. Use one of the policies when you can.
+    `,
+    'Object caching': `
+      Use origin cache headers lets the Cache-Control header of the origin decide, with one day for
+      an object without it. Customize sets the limits for that yourself.
+    `,
+    'Error pages': `
+      What viewers get when the origin answers with an error: a page of your own, and another status
+      code if you want.
+    `,
+    'Error response': `
+      The minimum TTL says how long CloudFront keeps the error before it asks the origin again.
+
+      The page is an object that the distribution can serve itself, so a behavior has to lead to it.
+      For a single page application, answer 403 and 404 with /index.html and the code 200.
+    `,
+    Invalidations: `
+      An invalidation removes objects from the cache before they expire. The next request for them
+      goes to the origin again.
+    `,
+    'Object paths to invalidate': `
+      The paths as viewers request them, each one starting with a slash. /images/* removes
+      everything below /images/, and /* removes the whole cache.
+    `,
+    'Origin access controls': `
+      An origin access control says how CloudFront signs its requests to a bucket or a function, so
+      that only your distribution can read them. One control can be used by many origins.
+
+      A control that an origin uses can't be deleted.
+    `,
+  },
+};

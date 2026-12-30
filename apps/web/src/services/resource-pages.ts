@@ -2,6 +2,7 @@ import { DEFAULT_ACCOUNT_ID, DEFAULT_REGION } from '../config';
 import { acmPaths } from './acm/acm-paths';
 import { apigatewayPaths } from './apigateway/apigateway-paths';
 import { cloudformationPaths } from './cloudformation/cloudformation-paths';
+import { cloudFrontPaths } from './cloudfront/cloudfront-paths';
 import { cloudwatchPaths } from './cloudwatch/cloudwatch-paths';
 import { dynamodbPaths } from './dynamodb/dynamodb-paths';
 import { ec2Paths } from './ec2/ec2-paths';
@@ -118,6 +119,10 @@ const PAGES = new Map<string, FindPage>(
       resourceOf(arn).startsWith('/domainnames/')
         ? apigatewayPaths.domainName(arn.split(':')[ACCOUNT_SEGMENT] ? 'rest' : 'http', name)
         : null,
+    cloudfront: (arn, name) => {
+      if (arn.includes(':distribution/')) return cloudFrontPaths.distribution(name);
+      return arn.includes(':origin-access-control/') ? cloudFrontPaths.accessControl(name) : null;
+    },
     route53: (arn, name) => {
       if (arn.includes(':hostedzone/')) return route53Paths.hostedZone(name);
       if (arn.includes(':healthcheck/')) return route53Paths.healthCheck(name);
