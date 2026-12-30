@@ -116,7 +116,7 @@ Each page has its title, one container, "Cancel" and "Save changes". After a sav
 
 - A stream changes its state in less than a second.
 - An on-demand stream has 4 shards and never scales.
-- A shard refuses what is over its capacity of 1 MiB or 1,000 records per second with `ProvisionedThroughputExceededException`.
+- A shard refuses what is over its capacity of 1 MiB or 1,000 records per second with `ProvisionedThroughputExceededException`, and so it does with more than five reads per second.
 - A shard keeps its last 10,000 records, or 16 MiB. Records older than the retention period are left out when a shard is read.
 - The quota is 1000 shards. `UpdateShardCount` goes up to double and down to half of the open shards.
 - `DescribeStreamSummary` leaves out `RecordDistributionStrategy` for a provisioned stream. After a switch to on-demand it is `USER_PARTITION_KEY`.

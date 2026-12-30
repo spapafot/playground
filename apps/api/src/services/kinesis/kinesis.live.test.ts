@@ -13,6 +13,7 @@ const WAIT = { timeout: 15_000, interval: 250 };
 /** For CloudWatch, which gets the numbers of a minute after it. */
 const METRICS_WAIT = { timeout: 50_000, interval: 1000 };
 const HOUR_MS = 3_600_000;
+const READ_PAUSE_MS = 250;
 
 const app = liveApp();
 const config = loadConfig();
@@ -69,8 +70,11 @@ const putRecords = (...texts: Array<string | Uint8Array>) =>
     }),
   );
 
-const read = (position: unknown) =>
-  send<RecordsPageDto>('POST', streamPath('/records/read'), position);
+/** A shard takes five reads a second, so each one waits a little. */
+async function read(position: unknown): Promise<RecordsPageDto> {
+  await new Promise((resolve) => setTimeout(resolve, READ_PAUSE_MS));
+  return send<RecordsPageDto>('POST', streamPath('/records/read'), position);
+}
 
 const textsOf = (page: RecordsPageDto) =>
   page.records.map(({ data }) => Buffer.from(data, 'base64').toString('utf8'));
