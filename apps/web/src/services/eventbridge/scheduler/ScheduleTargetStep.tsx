@@ -12,6 +12,7 @@ import { TARGET_KIND_LABELS } from '../eventbridge-format';
 import type { TargetKind } from '../eventbridge-types';
 import { EcsTaskFields } from '../targets/EcsTaskFields';
 import { TargetResourceField } from '../targets/TargetResourceField';
+import { FirehoseTargetAlert } from './FirehoseTargetAlert';
 import {
   EMPTY_SCHEDULE_TARGET,
   isFifoTarget,
@@ -28,7 +29,7 @@ interface KindText {
   inputLabel?: string;
 }
 
-const KIND_TEXTS: Record<(typeof SCHEDULE_TARGET_KINDS)[number], KindText> = {
+const KIND_TEXTS: Record<(typeof SCHEDULE_TARGET_KINDS)[number] | 'firehose', KindText> = {
   lambda: { operation: 'Invoke', inputLabel: 'Payload' },
   sqs: { operation: 'SendMessage', inputLabel: 'Message body' },
   sns: { operation: 'Publish', inputLabel: 'Message' },
@@ -43,11 +44,15 @@ const KIND_TEXTS: Record<(typeof SCHEDULE_TARGET_KINDS)[number], KindText> = {
 const INPUT_ROWS = 4;
 const INPUT_EDITOR_HEIGHT_PX = 160;
 
-const KIND_OPTIONS = SCHEDULE_TARGET_KINDS.map((kind) => ({
-  value: kind as string,
-  label: TARGET_KIND_LABELS[kind],
-  description: KIND_TEXTS[kind].operation,
-}));
+function toKindOption(kind: keyof typeof KIND_TEXTS) {
+  return {
+    value: kind as string,
+    label: TARGET_KIND_LABELS[kind],
+    description: KIND_TEXTS[kind].operation,
+  };
+}
+
+const KIND_OPTIONS = SCHEDULE_TARGET_KINDS.map(toKindOption);
 
 interface ScheduleTargetStepProps {
   target: ScheduleTargetDraft;
@@ -139,13 +144,16 @@ function EventFields({ target, errors, onChange }: ScheduleTargetStepProps) {
 export function ScheduleTargetStep(props: ScheduleTargetStepProps) {
   const { target, errors, onChange } = props;
   const { kind } = target;
+  // Only a schedule that another tool made has a Firehose stream
+  const kindOptions =
+    kind === 'firehose' ? [...KIND_OPTIONS, toKindOption('firehose')] : KIND_OPTIONS;
   return (
     <Container header={<Header variant="h2">Target detail</Header>}>
       <SpaceBetween size="l">
         <FormField label="Target API" errorText={errors.kind}>
           <Select
-            selectedOption={KIND_OPTIONS.find(({ value }) => value === kind) ?? null}
-            options={KIND_OPTIONS}
+            selectedOption={kindOptions.find(({ value }) => value === kind) ?? null}
+            options={kindOptions}
             placeholder="Choose a target"
             onChange={({ detail }) =>
               onChange({
@@ -164,6 +172,7 @@ export function ScheduleTargetStep(props: ScheduleTargetStepProps) {
             onChange={(arn) => onChange({ ...target, arn })}
           />
         )}
+        {kind === 'firehose' && <FirehoseTargetAlert />}
         {isFifoTarget(target) && (
           <FormField
             label="Message group ID"

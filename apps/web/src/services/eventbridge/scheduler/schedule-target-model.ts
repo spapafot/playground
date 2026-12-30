@@ -18,7 +18,10 @@ const UNIVERSAL_TARGET_PREFIX = 'arn:aws:scheduler:::aws-sdk:';
 const API_PART_PATTERN = /^[A-Za-z0-9-]+$/;
 const RESERVED_SOURCE_PREFIX = 'aws.';
 
-/** The kinds the form offers, in the order of the console's tiles. */
+/**
+ * The kinds the form offers, in the order of the console's tiles. The emulator takes a Firehose
+ * stream too, but never sends anything to it.
+ */
 export const SCHEDULE_TARGET_KINDS = [
   'lambda',
   'sqs',
@@ -26,7 +29,6 @@ export const SCHEDULE_TARGET_KINDS = [
   'states',
   'events',
   'kinesis',
-  'firehose',
   'ecs',
   'aws-sdk',
 ] as const satisfies readonly TargetKind[];

@@ -19,6 +19,7 @@ import { prettyPrintJson, TARGET_KIND_LABELS } from '../eventbridge-format';
 import { eventbridgePaths } from '../eventbridge-paths';
 import { formatEventAge } from '../targets/delivery-settings';
 import { LAUNCH_TYPE_LABELS } from '../targets/ecs-task-model';
+import { FirehoseTargetAlert } from './FirehoseTargetAlert';
 import { useDeleteSchedule, useSchedule } from './scheduler-queries';
 import type { ScheduleDetail, ScheduleTarget } from './scheduler-types';
 import { useScheduleStateToggle } from './use-schedule-state-toggle';
@@ -104,7 +105,12 @@ function ScheduleTabs({ schedule }: { schedule: ScheduleDetail }) {
         {
           id: 'target',
           label: 'Target',
-          content: <DetailPairs title="Target" items={targetItems(target)} />,
+          content: (
+            <SpaceBetween size="l">
+              {target.kind === 'firehose' && <FirehoseTargetAlert />}
+              <DetailPairs title="Target" items={targetItems(target)} />
+            </SpaceBetween>
+          ),
         },
         {
           id: 'retry-policy',

@@ -8,6 +8,8 @@ import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/t
 import type { ScheduleDetail } from './scheduler-types';
 
 const QUEUE_ARN = 'arn:aws:sqs:us-east-1:000000000000:orders';
+const STREAM_ARN = 'arn:aws:kinesis:us-east-1:000000000000:stream/orders';
+const FIREHOSE_ARN = 'arn:aws:firehose:us-east-1:000000000000:deliverystream/audit';
 const ROLE_ARN = 'arn:aws:iam::000000000000:role/scheduler';
 const SCHEDULES = '/api/eventbridge/schedules';
 
@@ -408,6 +410,85 @@ describe('Edit schedule after a change elsewhere', () => {
         target: { input: 'elsewhere', maximumRetryAttempts: 9 },
       },
     });
+  });
+
+  it('should send to a data stream from the list', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...routes,
+      '/api/kinesis/streams': {
+        body: { streams: [{ name: 'orders', arn: STREAM_ARN, status: 'ACTIVE' }] },
+      },
+      [`PUT ${path}`]: { body: { arn: schedule.arn } },
+    });
+    renderApp('/eventbridge/schedules/reports/nightly/edit');
+    await user.click(await screen.findByRole('button', { name: 'Next' }));
+    await chooseOption(user, /^Target API/, /Kinesis data stream/);
+    await user.click(screen.getByRole('combobox', { name: 'Kinesis stream' }));
+    await user.click(await screen.findByRole('option', { name: /orders/ }));
+    await user.type(screen.getByRole('textbox', { name: 'Partition key' }), 'order');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save schedule' }));
+
+    // Assert
+    await screen.findByText('Schedule nightly was saved.');
+    expect(getRequestBodies(fetchMock, 'PUT', path)).toMatchObject([
+      { target: { arn: STREAM_ARN, kinesisPartitionKey: 'order' } },
+    ]);
+  });
+
+  it('should keep a Firehose stream without its list and say that nothing arrives there', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...routes,
+      [path]: {
+        body: {
+          schedule: {
+            ...schedule,
+            targetKind: 'firehose',
+            targetArn: FIREHOSE_ARN,
+            target: { ...schedule.target, kind: 'firehose', arn: FIREHOSE_ARN },
+          },
+        },
+      },
+      '/api/firehose/streams': { status: 503, body: errorBody('EMULATOR_UNREACHABLE', 'Gone.') },
+      [`PUT ${path}`]: { body: { arn: schedule.arn } },
+    });
+    renderApp('/eventbridge/schedules/reports/nightly/edit');
+    await user.click(await screen.findByRole('button', { name: 'Next' }));
+    expect(screen.getByRole('combobox', { name: 'Firehose stream' })).toHaveValue(FIREHOSE_ARN);
+    expect(screen.getByText(/nothing arrives there/)).toBeVisible();
+    fireEvent.change(screen.getByRole('textbox', { name: /^Record data/ }), {
+      target: { value: 'changed' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save schedule' }));
+
+    // Assert
+    await screen.findByText('Schedule nightly was saved.');
+    expect(getRequestBodies(fetchMock, 'PUT', path)).toMatchObject([
+      { target: { arn: FIREHOSE_ARN, input: 'changed' } },
+    ]);
+  });
+
+  it('should not offer a Firehose stream, which gets nothing from a schedule', async () => {
+    mockApi(routes);
+    const user = userEvent.setup();
+    renderApp('/eventbridge/schedules/reports/nightly/edit');
+    await user.click(await screen.findByRole('button', { name: 'Next' }));
+
+    await user.click(screen.getByRole('button', { name: /^Target API/ }));
+
+    expect(await screen.findByRole('option', { name: /Kinesis data stream/ })).toBeVisible();
+    expect(screen.queryByRole('option', { name: /Firehose/ })).not.toBeInTheDocument();
   });
 
   it('should save the expression and its time zone as the review shows them', async () => {
