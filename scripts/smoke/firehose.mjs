@@ -211,6 +211,7 @@ async function changeSettings(tools) {
     { path: 'edit-service-access', saved: `The service role of ${name} was saved.` },
     () => page.getByRole('radio', { name: 'Create and use a new service role' }).click(),
   );
+  await rememberRole(name);
   await edit(
     tools,
     name,
