@@ -8,6 +8,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { ReactNode } from 'react';
 
 import { InfoLink } from '../../../components/InfoLink';
+import { originHeaderProblem } from '../header-values';
 import {
   domainKindOf,
   IP_ADDRESS_LABELS,
@@ -72,6 +73,8 @@ const SHIELD_REGIONS = [
 
 export interface OriginFieldsProps {
   values: OriginValues;
+  /** The stored values. Nothing for a new origin. */
+  opened?: OriginValues;
   errors: OriginErrors;
   onChange: (changes: Partial<OriginValues>) => void;
 }
@@ -164,8 +167,9 @@ export function OriginPathField({
   );
 }
 
-export function OriginHeaderFields({ values, errors, onChange }: OriginFieldsProps) {
+export function OriginHeaderFields({ values, opened, errors, onChange }: OriginFieldsProps) {
   const { customHeaders } = values;
+  const storedValues = opened?.customHeaders.map(({ value }) => value) ?? [];
   const update = (index: number, change: { name: string } | { value: string }) =>
     onChange({
       customHeaders: customHeaders.map((header, position) =>
@@ -216,6 +220,9 @@ export function OriginHeaderFields({ values, errors, onChange }: OriginFieldsPro
                 onChange={({ detail }) => update(index, { value: detail.value })}
               />
             ),
+            errorText: (_header, index) => errors.customHeaders?.[index]?.value,
+            warningText: ({ name, value }) =>
+              storedValues.includes(value) ? originHeaderProblem(name, value) : undefined,
           },
         ]}
       />

@@ -3,9 +3,12 @@ import type {
   Behavior,
   Distribution,
   DistributionDetail,
+  FunctionSummary,
+  KeyGroup,
   Origin,
   OriginAccessControl,
   PolicyOption,
+  PolicyOptions,
 } from './cloudfront-types';
 
 export const DISTRIBUTION_ID = 'E0000000000001';
@@ -85,6 +88,12 @@ export const defaultBehavior: Behavior = {
   responseHeadersPolicyId: null,
   legacyCache: null,
   isSmoothStreaming: false,
+  trustedKeyGroupIds: [],
+  trustedSigners: [],
+  viewerRequestFunction: null,
+  viewerResponseFunction: null,
+  originRequestFunction: null,
+  originResponseFunction: null,
 };
 
 export const legacyBehavior: Behavior = {
@@ -129,6 +138,9 @@ export const sampleDistribution: DistributionDetail = {
     { errorCode: 404, minTtl: 10, pagePath: '/not-found.html', responseCode: '404' },
     { errorCode: 503, minTtl: 5, pagePath: null, responseCode: null },
   ],
+  webAclArn: null,
+  geoRestriction: { type: 'none', countries: [] },
+  legacyLogging: { isEnabled: false, bucket: '', prefix: '', includesCookies: false },
   tags: { Name: 'shop', team: 'web' },
 };
 
@@ -145,7 +157,7 @@ function policy(id: string, name: string, isManaged = true): PolicyOption {
   return { id, name, description: null, isManaged };
 }
 
-const POLICY_OPTIONS = {
+export const POLICY_OPTIONS: PolicyOptions = {
   cachePolicies: [
     policy(CACHING_OPTIMIZED, 'Managed-CachingOptimized'),
     policy(CACHING_DISABLED, 'Managed-CachingDisabled'),
@@ -155,6 +167,36 @@ const POLICY_OPTIONS = {
   responseHeadersPolicies: [policy('cors', 'Managed-SimpleCORS')],
 };
 
+export const FUNCTION_ARN = 'arn:aws:cloudfront::000000000000:function/rewrite';
+
+export const sampleFunctionRow: FunctionSummary = {
+  name: 'rewrite',
+  arn: FUNCTION_ARN,
+  description: 'Adds index.html',
+  runtime: 'cloudfront-js-2.0',
+  status: 'DEPLOYED',
+  lastModifiedAt: '2027-01-05T10:00:00.000Z',
+};
+
+export const KEY_GROUP_ID = 'group-of-the-shop';
+
+export const sampleKeyGroups: KeyGroup[] = [
+  {
+    id: KEY_GROUP_ID,
+    name: 'shop',
+    description: 'Viewers who paid',
+    publicKeyIds: ['KRSA', 'KEC'],
+    lastModifiedAt: '2027-01-05T10:00:00.000Z',
+  },
+  {
+    id: 'group-of-the-press',
+    name: 'press',
+    description: '',
+    publicKeyIds: ['KEC'],
+    lastModifiedAt: '2027-01-05T10:00:00.000Z',
+  },
+];
+
 /** The API as every page of a distribution needs it. */
 export function mockCloudFront(
   routes: Parameters<typeof mockApi>[0] = {},
@@ -163,6 +205,7 @@ export function mockCloudFront(
   return mockApi({
     '/api/cloudfront/distributions': { body: { distributions: [sampleRow] } },
     [DISTRIBUTION_API]: { body: { distribution } },
+    [`${DISTRIBUTION_API}/log-deliveries`]: { body: { logDeliveries: [] } },
     [`${DISTRIBUTION_API}/origins/site/bucket-access`]: {
       body: {
         bucketAccess: {
@@ -173,7 +216,21 @@ export function mockCloudFront(
         },
       },
     },
+    '/api/cloudfront/functions': {
+      body: {
+        functions: [
+          sampleFunctionRow,
+          {
+            ...sampleFunctionRow,
+            name: 'draft',
+            arn: FUNCTION_ARN.replace('rewrite', 'draft'),
+            status: 'UNPUBLISHED',
+          },
+        ],
+      },
+    },
     '/api/cloudfront/policy-options': { body: POLICY_OPTIONS },
+    '/api/cloudfront/key-groups': { body: { keyGroups: sampleKeyGroups } },
     '/api/cloudfront/origin-access-controls': { body: { originAccessControls: [sampleControl] } },
     '/api/cloudfront/origin-options/s3': {
       body: {

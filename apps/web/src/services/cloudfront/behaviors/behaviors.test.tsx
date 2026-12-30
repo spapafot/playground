@@ -8,6 +8,8 @@ import {
   defaultBehavior,
   DISTRIBUTION_API,
   DISTRIBUTION_PATH,
+  FUNCTION_ARN,
+  KEY_GROUP_ID,
   legacyBehavior,
   mockChangedElsewhere,
   mockCloudFront,
@@ -70,6 +72,149 @@ describe('the form of a behavior', () => {
     ]);
   });
 
+  it('should run functions at the events that the user chose', async () => {
+    const version = 'arn:aws:lambda:us-east-1:000000000000:function:edge:3';
+    const fetchMock = mockCloudFront({ [`PUT ${BEHAVIORS}`]: { status: 204 } });
+    renderApp(`${DISTRIBUTION_PATH}/behaviors/edit`);
+    const user = userEvent.setup();
+
+    await screen.findByRole('heading', { name: /^Function associations/ });
+    await choose(user, /^Function type of Viewer request/, /^Lambda@Edge/);
+    await user.type(
+      screen.getByRole('textbox', { name: 'Lambda function ARN of Viewer request' }),
+      version.replace(/:3$/, ''),
+    );
+    await choose(user, /^Function type of Viewer response/, /^CloudFront Functions/);
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(screen.getByText(/It ends with the number of the version\.$/)).toBeInTheDocument();
+    expect(screen.getByText('Choose a function.')).toBeInTheDocument();
+
+    // A function without a live stage can't be chosen
+    await user.click(screen.getByRole('button', { name: /^Function of Viewer response/ }));
+    expect(await screen.findByRole('option', { name: /^rewrite/ })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /^draft/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('option', { name: /^rewrite/ }));
+    await user.type(
+      screen.getByRole('textbox', { name: 'Lambda function ARN of Viewer request' }),
+      ':3',
+    );
+    expect(screen.getByText(/^Choose the same type for both viewer events/)).toBeInTheDocument();
+
+    await choose(user, /^Function type of Viewer request/, /^CloudFront Functions/);
+    await choose(user, /^Function of Viewer request/, /^rewrite/);
+    await choose(user, /^Function type of Viewer response/, /^No association/);
+    expect(screen.queryByText(/doesn't run them/)).not.toBeInTheDocument();
+    await choose(user, /^Function type of Origin request/, /^Lambda@Edge/);
+    await user.type(
+      screen.getByRole('textbox', { name: 'Lambda function ARN of Origin request' }),
+      version,
+    );
+    await user.click(screen.getByRole('checkbox', { name: 'Include body of Origin request' }));
+    expect(screen.getByText(/doesn't run them/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText('Behavior Default (*) was updated.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', BEHAVIORS)).toEqual([
+      {
+        ...defaultBehavior,
+        viewerRequestFunction: {
+          kind: 'cloudfront-function',
+          arn: FUNCTION_ARN,
+          includesBody: false,
+        },
+        originRequestFunction: { kind: 'lambda', arn: version, includesBody: true },
+        loaded: defaultBehavior,
+      },
+    ]);
+  });
+
+  describe('with restricted access', () => {
+    const save = () => userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    const restrict = async (answer: 'Yes' | 'No') => {
+      const question = await screen.findByRole('radiogroup', { name: /^Restrict viewer access/ });
+      await userEvent.click(within(question).getByRole('radio', { name: answer }));
+    };
+    function withDefault(trust: Partial<Behavior>) {
+      return { ...sampleDistribution, behaviors: [{ ...defaultBehavior, ...trust }] };
+    }
+    async function savedTrust(fetchMock: ReturnType<typeof mockCloudFront>) {
+      await screen.findByText('Behavior Default (*) was updated.');
+      const [body] = getRequestBodies(fetchMock, 'PUT', BEHAVIORS) as Behavior[];
+      return { groups: body?.trustedKeyGroupIds, signers: body?.trustedSigners };
+    }
+    const saved = { [`PUT ${BEHAVIORS}`]: { status: 204 } };
+
+    it('should need a key group, and send the chosen ones', async () => {
+      const fetchMock = mockCloudFront(saved);
+      renderApp(`${DISTRIBUTION_PATH}/behaviors/edit`);
+
+      await restrict('Yes');
+      await save();
+      expect(screen.getByText('Choose at least one key group.')).toBeInTheDocument();
+      expect(screen.queryByText('Trusted authorization type')).not.toBeInTheDocument();
+      await choose(userEvent.setup(), /^Trusted key groups/, /^press/);
+      await userEvent.keyboard('{Escape}');
+      await save();
+
+      expect(await savedTrust(fetchMock)).toEqual({ groups: ['group-of-the-press'], signers: [] });
+    });
+
+    it('should trust nobody any more, also when signers were stored beside the groups', async () => {
+      const both = { trustedKeyGroupIds: [KEY_GROUP_ID], trustedSigners: ['self'] };
+      const fetchMock = mockCloudFront(saved, withDefault(both));
+      renderApp(`${DISTRIBUTION_PATH}/behaviors/edit`);
+
+      expect(await screen.findByText(/also has a trusted signer \(self\)/)).toBeInTheDocument();
+      await restrict('No');
+      await save();
+
+      expect(await savedTrust(fetchMock)).toEqual({ groups: [], signers: [] });
+    });
+
+    it('should keep the signers beside other groups', async () => {
+      const both = { trustedKeyGroupIds: [KEY_GROUP_ID], trustedSigners: ['self'] };
+      const fetchMock = mockCloudFront(saved, withDefault(both));
+      renderApp(`${DISTRIBUTION_PATH}/behaviors/edit`);
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Remove shop' }));
+      await choose(userEvent.setup(), /^Trusted key groups/, /^press/);
+      await userEvent.keyboard('{Escape}');
+      await save();
+
+      expect(await savedTrust(fetchMock)).toEqual({
+        groups: ['group-of-the-press'],
+        signers: ['self'],
+      });
+    });
+
+    it('should replace a signer with key groups', async () => {
+      const fetchMock = mockCloudFront(saved, withDefault({ trustedSigners: ['self'] }));
+      renderApp(`${DISTRIBUTION_PATH}/behaviors/edit`);
+
+      expect(await screen.findByRole('radio', { name: 'Trusted signer' })).toBeChecked();
+      expect(screen.getByText(/every viewer gets the content/)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('radio', { name: /^Trusted key groups/ }));
+      await choose(userEvent.setup(), /^Trusted key groups Choose/, /^shop/);
+      await userEvent.keyboard('{Escape}');
+      await save();
+
+      expect(await savedTrust(fetchMock)).toEqual({ groups: [KEY_GROUP_ID], signers: [] });
+    });
+
+    it('should name the key groups that the next save replaces', async () => {
+      const changed = withDefault({ trustedKeyGroupIds: [KEY_GROUP_ID] });
+      mockChangedElsewhere('/behaviors', changed);
+      renderApp(`${DISTRIBUTION_PATH}/behaviors/edit`);
+
+      await restrict('Yes');
+      await choose(userEvent.setup(), /^Trusted key groups/, /^press/);
+      await userEvent.keyboard('{Escape}');
+      await save();
+
+      expect(await screen.findByText('Trusted key groups: shop')).toBeInTheDocument();
+    });
+  });
+
   it('should say that smooth streaming has no effect in the emulator', async () => {
     mockCloudFront();
     renderApp(`${DISTRIBUTION_PATH}/behaviors/create`);
@@ -117,6 +262,35 @@ describe('the form of a behavior', () => {
     expect(getRequestBodies(fetchMock, 'PUT', BEHAVIORS)[0]).toMatchObject({
       legacyCache: { ...legacyBehavior.legacyCache, cookieNames: ['theme', 'size'], maxTtl: 3000 },
     });
+  });
+
+  it('should check the names and the times of the legacy cache settings', async () => {
+    const fetchMock = mockCloudFront({ [`PUT ${BEHAVIORS}`]: { status: 204 } });
+    renderApp(`${DISTRIBUTION_PATH}/behaviors/edit?pattern=%2Fold%2F*`);
+    const user = userEvent.setup();
+    const cookies = await screen.findByRole('textbox', { name: /^Cookie names/ });
+    const headers = screen.getByRole('textbox', { name: /^Header names/ });
+    const maximum = screen.getByRole('textbox', { name: /^Maximum TTL/ });
+    const enter = async (field: HTMLElement, text: string) => {
+      await user.clear(field);
+      await user.type(field, text);
+    };
+
+    await enter(cookies, 'theme{enter}theme');
+    await enter(maximum, '9'.repeat(20));
+    for (const [text, error] of [
+      ['Accept: x', /^Enter only names, such as Accept-Language/],
+      ['Accept{enter}accept', /^Enter each header only once/],
+      ['Accept{enter}*', /^An asterisk alone is no name/],
+    ] as const) {
+      await enter(headers, text);
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      expect(screen.getByText(error)).toBeInTheDocument();
+    }
+
+    expect(screen.getByText('Enter each cookie only once.')).toBeInTheDocument();
+    expect(screen.getByText(/^Enter a whole number of seconds up to/)).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', BEHAVIORS)).toEqual([]);
   });
 
   it('should edit the default behavior, which has no pattern to change', async () => {

@@ -19,6 +19,12 @@ import {
   protocolFor,
   validateOrigin,
 } from '../origins/origin-form';
+import {
+  NO_WEB_ACL_VALUES,
+  toWebAclChoice,
+  validateWebAcl,
+  type WebAclValues,
+} from '../security/web-acl-form';
 
 const NAME_TAG = 'Name';
 const MAX_NAME_LENGTH = 256;
@@ -86,6 +92,7 @@ export interface CreateValues {
   customizesOrigin: boolean;
   customizesCache: boolean;
   behavior: BehaviorValues;
+  webAcl: WebAclValues;
 }
 
 export interface GetStartedErrors {
@@ -119,6 +126,7 @@ export function initialValues(): CreateValues {
     customizesOrigin: false,
     customizesCache: false,
     behavior: NEW_BEHAVIOR_VALUES,
+    webAcl: NO_WEB_ACL_VALUES,
   };
 }
 
@@ -129,6 +137,7 @@ export function withOriginType(values: CreateValues, originType: OriginType): Cr
     name: values.name,
     description: values.description,
     tags: values.tags,
+    webAcl: values.webAcl,
     originType,
   };
 }
@@ -195,10 +204,12 @@ export function isStepValid(stepIndex: number, values: CreateValues): boolean {
     const { name, description, tags } = validateGetStarted(values);
     return !name && !description && tags.every((error) => error === null);
   }
-  if (stepIndex > 1) return true;
-  const { origin, behavior } = validateOriginStep(values);
-  // The name of the origin is its domain name, so an error in it is one of the domain name
-  return [origin, behavior].every((errors) => Object.keys(errors).length === 0);
+  if (stepIndex === 1) {
+    const { origin, behavior } = validateOriginStep(values);
+    // The name of the origin is its domain name, so an error in it is one of the domain name
+    return [origin, behavior].every((errors) => Object.keys(errors).length === 0);
+  }
+  return stepIndex !== 2 || !validateWebAcl(values.webAcl).arn;
 }
 
 export function toCreateInput(values: CreateValues): CreateDistributionInput {
@@ -210,5 +221,6 @@ export function toCreateInput(values: CreateValues): CreateDistributionInput {
     origin,
     behavior: { ...fromBehaviorValues(behaviorOf(values), true), targetOriginId: origin.id },
     grantsOriginAccess: values.grantsAccess && canGrantAccess(values),
+    webAcl: toWebAclChoice(values.webAcl),
   };
 }

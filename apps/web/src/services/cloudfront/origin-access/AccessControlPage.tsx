@@ -8,16 +8,14 @@ import Table from '@cloudscape-design/components/table';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
-import { isNotFound } from '../../../api/client';
 import { CopyableValue } from '../../../components/CopyableValue';
 import { EmptyState } from '../../../components/EmptyState';
-import { LoadingState } from '../../../components/LoadingState';
-import { NotFoundState } from '../../../components/NotFoundState';
-import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
 import { orEmpty } from '../cloudfront-format';
 import { cloudFrontPaths } from '../cloudfront-paths';
 import { useAccessControl } from '../cloudfront-queries';
+import type { OriginAccessControlDetail } from '../cloudfront-types';
+import { LoadedResource } from '../forms/LoadedResource';
 import {
   ORIGIN_TYPE_LABELS,
   SIGNING_PROTOCOL_LABELS,
@@ -26,34 +24,10 @@ import {
 import { DeleteAccessControlModal } from './DeleteAccessControlModal';
 import { EditAccessControlModal } from './EditAccessControlModal';
 
-/** Built without a capture. */
-export function AccessControlPage() {
-  const { accessControlId = '' } = useParams();
+function AccessControlView({ control }: { control: OriginAccessControlDetail }) {
   const navigate = useNavigate();
-  const { data: control, error, refetch } = useAccessControl(accessControlId);
   const [dialog, setDialog] = useState<'edit' | 'delete' | null>(null);
   const close = () => setDialog(null);
-
-  if (isNotFound(error)) {
-    return (
-      <NotFoundState
-        title="Origin access control not found"
-        message={`The origin access control ${accessControlId} does not exist.`}
-        backHref={cloudFrontPaths.originAccess}
-        backText="View all origin access controls"
-      />
-    );
-  }
-  if (error && !control) {
-    return (
-      <ResourceErrorAlert
-        error={error}
-        resourceLabel="origin access control"
-        onRetry={() => void refetch()}
-      />
-    );
-  }
-  if (!control) return <LoadingState text="Loading origin access control" />;
 
   return (
     <ContentLayout
@@ -126,5 +100,21 @@ export function AccessControlPage() {
         />
       )}
     </ContentLayout>
+  );
+}
+
+/** Built without a capture. */
+export function AccessControlPage() {
+  const { accessControlId = '' } = useParams();
+  return (
+    <LoadedResource
+      query={useAccessControl(accessControlId)}
+      label="origin access control"
+      id={accessControlId}
+      backHref={cloudFrontPaths.originAccess}
+      backText="View all origin access controls"
+    >
+      {(control) => <AccessControlView control={control} />}
+    </LoadedResource>
   );
 }

@@ -1,15 +1,11 @@
 import type { ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 
-import { isNotFound } from '../../../api/client';
-import { freshData } from '../../../api/fresh-data';
-import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
-import { OpenedForm } from '../../../components/OpenedForm';
-import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { cloudFrontPaths } from '../cloudfront-paths';
 import { useDistribution } from '../cloudfront-queries';
 import type { DistributionDetail } from '../cloudfront-types';
+import { LoadedResource } from '../forms/LoadedResource';
 
 interface LoadedDistributionProps {
   /**
@@ -23,32 +19,18 @@ interface LoadedDistributionProps {
 /** The distribution of the address, or what the page shows while there is none. */
 export function LoadedDistribution({ isForm = false, children }: LoadedDistributionProps) {
   const { distributionId = '' } = useParams();
-  const query = useDistribution(distributionId);
-  const { error, refetch } = query;
-  const distribution = isForm ? freshData(query) : query.data;
-
-  if (isNotFound(error)) {
-    return (
-      <NotFoundState
-        title="Distribution not found"
-        message={`The distribution ${distributionId} does not exist.`}
-        backHref={cloudFrontPaths.distributions}
-        backText="View all distributions"
-      />
-    );
-  }
-  if (error && !distribution) {
-    return (
-      <ResourceErrorAlert
-        error={error}
-        resourceLabel="distribution"
-        onRetry={() => void refetch()}
-      />
-    );
-  }
-  if (!distribution) return <LoadingState text="Loading distribution" />;
-  if (!isForm) return children(distribution);
-  return <OpenedForm openedWith={distribution}>{children}</OpenedForm>;
+  return (
+    <LoadedResource
+      query={useDistribution(distributionId)}
+      label="distribution"
+      id={distributionId}
+      backHref={cloudFrontPaths.distributions}
+      backText="View all distributions"
+      isForm={isForm}
+    >
+      {children}
+    </LoadedResource>
+  );
 }
 
 /** For a form whose part of the distribution is gone, for example an origin. */

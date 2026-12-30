@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { wafPaths } from '../waf-paths';
+import type { ResourceCandidate } from '../waf-types';
 import {
+  distributionCandidate,
   protectedCandidate,
   restApiCandidate,
   webAclKey,
@@ -143,6 +145,42 @@ describe('CreateWebAclPage', () => {
     expect(await rowOf('Core rule set')).not.toHaveTextContent(/emulator|localhost/);
   });
 
+  it('should create a global web ACL that protects a distribution', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...createRoutes,
+      '/api/waf/resources?scope=CLOUDFRONT': { body: { resources: [distributionCandidate] } },
+      '/api/waf/managed-rule-groups?scope=CLOUDFRONT': { body: { managedRuleGroups: [] } },
+      [`POST ${CREATE_ROUTE}`]: { status: 201, body: { webAcl: webAclRow } },
+    });
+    await openCreatePage();
+
+    await user.click(screen.getByRole('button', { name: 'Add resources' }));
+    await user.click(
+      await screen.findByRole('menuitem', { name: 'Add CloudFront or Amplify resources' }),
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Select resources to protect' });
+    await user.click(
+      await within(dialog).findByRole('checkbox', { name: `Select ${distributionCandidate.name}` }),
+    );
+    expect(within(dialog).getByText('Amazon CloudFront distribution')).toBeInTheDocument();
+    expect(within(dialog).getByText(/is protected by old\./)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Add' }));
+    expect(screen.getByRole('radio', { name: /^CloudFront \(Global\)/ })).toBeChecked();
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'shop');
+    await user.click(screen.getByRole('button', SUBMIT));
+
+    await screen.findByText('Protection pack (web ACL) shop was created.');
+    expect(getRequestBodies(fetchMock, 'POST', CREATE_ROUTE)).toMatchObject([
+      {
+        scope: 'CLOUDFRONT',
+        resources: [
+          { arn: distributionCandidate.arn, webAclArn: distributionCandidate.webAcl?.arn },
+        ],
+      },
+    ]);
+  });
+
   it('should keep the scope and the chosen groups when no resource is added', async () => {
     const user = userEvent.setup();
     mockApi({
@@ -153,7 +191,9 @@ describe('CreateWebAclPage', () => {
     await user.click(await screen.findByRole('checkbox', { name: 'Select Core rule set' }));
 
     await user.click(screen.getByRole('button', { name: 'Add resources' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Add Amplify resources' }));
+    await user.click(
+      await screen.findByRole('menuitem', { name: 'Add CloudFront or Amplify resources' }),
+    );
     const dialog = await screen.findByRole('dialog', { name: 'Select resources to protect' });
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 
@@ -232,6 +272,92 @@ describe('CreateWebAclPage', () => {
 
     expect(await screen.findByText(/Enter 1-128 characters/)).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', CREATE_ROUTE)).toEqual([]);
+  });
+
+  it('should remove a resource that was selected before a refused create', async () => {
+    const user = userEvent.setup();
+    let stored: ResourceCandidate['webAcl'] = null;
+    mockApi({
+      ...createRoutes,
+      '/api/waf/resources?scope=REGIONAL': () => ({
+        body: { resources: [{ ...restApiCandidate, webAcl: stored }] },
+      }),
+      [`POST ${CREATE_ROUTE}`]: {
+        status: 409,
+        body: errorBody('ChangedSinceOpened', 'It has another web ACL.'),
+      },
+    });
+    await openCreatePage();
+    await user.click(screen.getByRole('button', { name: 'Add resources' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Add regional resources' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Select resources to protect' });
+    await user.click(await within(dialog).findByRole('checkbox', { name: 'Select orders - dev' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Add' }));
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'shop');
+    await user.click(await screen.findByRole('checkbox', { name: 'Select orders - dev' }));
+    stored = protectedCandidate.webAcl;
+    await user.click(screen.getByRole('button', SUBMIT));
+    await screen.findByText(/takes the place of the other/);
+
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+
+    expect(await screen.findByText('No resources to display')).toBeInTheDocument();
+    expect(screen.queryByText(/takes the place of the other/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['', false],
+    [', also after another look at the list', true],
+  ])('should replace a web ACL only after it was on the page%s', async (_case, looksAgain) => {
+    const user = userEvent.setup();
+    const { webAcl } = protectedCandidate;
+    let stored: ResourceCandidate['webAcl'] = null;
+    const fetchMock = mockApi({
+      ...createRoutes,
+      '/api/waf/resources?scope=REGIONAL': () => ({
+        body: { resources: [{ ...restApiCandidate, webAcl: stored }] },
+      }),
+      [`POST ${CREATE_ROUTE}`]: ({ body }) => {
+        const [resource] = (body as { resources: { webAclArn: string | null }[] }).resources;
+        return resource?.webAclArn === stored?.arn
+          ? { status: 201, body: { webAcl: webAclRow } }
+          : { status: 409, body: errorBody('ChangedSinceOpened', 'It has another web ACL.') };
+      },
+    });
+    const openDialog = async () => {
+      await user.click(screen.getByRole('button', { name: 'Add resources' }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Add regional resources' }));
+      return screen.findByRole('dialog', { name: 'Select resources to protect' });
+    };
+    await openCreatePage();
+    const dialog = await openDialog();
+    await user.click(await within(dialog).findByRole('checkbox', { name: 'Select orders - dev' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Add' }));
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'shop');
+    expect(screen.queryByText(/takes the place of the other/)).not.toBeInTheDocument();
+    stored = webAcl;
+    if (looksAgain) {
+      const again = await openDialog();
+      expect(await within(again).findByText('No resources')).toBeInTheDocument();
+      await user.click(within(again).getByRole('button', { name: 'Cancel' }));
+    }
+
+    await user.click(screen.getByRole('button', SUBMIT));
+    expect(await screen.findByText('It has another web ACL.')).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        /^orders - dev is protected by old\. .+ takes the place of the other/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: webAcl?.name })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', SUBMIT));
+
+    expect(await screen.findByText('Protection pack (web ACL) shop was created.')).toBeVisible();
+    const sent = getRequestBodies(fetchMock, 'POST', CREATE_ROUTE) as { resources: unknown }[];
+    expect(sent.map(({ resources }) => resources)).toEqual([
+      [{ arn: restApiCandidate.arn, webAclArn: null }],
+      [{ arn: restApiCandidate.arn, webAclArn: webAcl?.arn }],
+    ]);
   });
 
   it('should show why WAF refused it and keep the input', async () => {

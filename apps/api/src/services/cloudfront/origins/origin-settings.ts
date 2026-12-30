@@ -1,4 +1,5 @@
 import type { CustomOriginConfig, Origin, OriginGroup } from '@aws-sdk/client-cloudfront';
+import { assertCustomHeaders } from '../header-values.js';
 import { forChangedFields, toItemList } from '../merge-changes.js';
 
 /** "vpc" is one that another client made: Playground shows it and doesn't change its kind. */
@@ -154,15 +155,18 @@ function applyKind(next: Origin, stored: Origin, settings: OriginSettings): void
 export function applyOrigin(stored: Origin, settings: OriginSettings): Origin {
   const next: Origin = { ...stored };
   const setKind = () => applyKind(next, stored, settings);
-  forChangedFields(toOrigin(stored), settings, {
+  const before = toOrigin(stored);
+  forChangedFields(before, settings, {
     domainName: () => (next.DomainName = settings.domainName),
     path: () => (next.OriginPath = settings.path),
     originAccessControlId: () =>
       (next.OriginAccessControlId = settings.originAccessControlId ?? ''),
-    customHeaders: () =>
-      (next.CustomHeaders = toItemList(
+    customHeaders: () => {
+      assertCustomHeaders(settings.customHeaders, before.customHeaders);
+      next.CustomHeaders = toItemList(
         settings.customHeaders.map(({ name, value }) => ({ HeaderName: name, HeaderValue: value })),
-      )),
+      );
+    },
     shieldRegion: () =>
       (next.OriginShield = settings.shieldRegion
         ? { Enabled: true, OriginShieldRegion: settings.shieldRegion }

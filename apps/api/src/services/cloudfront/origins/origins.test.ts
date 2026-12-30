@@ -151,6 +151,38 @@ describe('settings of an origin', () => {
     expect(savedConfigs(cloudFront)[0]?.Origins?.Items?.[0]).toEqual({ ...odd, OriginPath: '/v2' });
   });
 
+  it('should refuse a header value that fails every request, but keep a stored one', async () => {
+    // Arrange
+    const broken = { HeaderName: 'X-Team', HeaderValue: 'Gr\u00fcn' };
+    const odd = { ...api, CustomHeaders: { Quantity: 1, Items: [broken] } };
+    mockDistribution(cloudFront, { ...config, Origins: { Quantity: 1, Items: [odd] } });
+    const loaded = toOrigin(odd);
+    const save = (value: string) =>
+      send('PUT', `${PATH}/origins`, {
+        ...loaded,
+        customHeaders: [...loaded.customHeaders, { name: 'X-Shop', value }],
+        loaded,
+      });
+
+    // Act
+    const refused = [await save('two\nlines'), await save('caf\u00e9')];
+    const saved = await save('blue');
+
+    // Assert
+    expect(refused.map(({ status }) => status)).toEqual([400, 400]);
+    expect(refused[0]?.body.error.message).toMatch(/^The value of X-Shop can have only ASCII/);
+    expect(saved.status).toBe(204);
+    expect(savedConfigs(cloudFront).map((saved) => saved?.Origins?.Items?.[0])).toEqual([
+      {
+        ...odd,
+        CustomHeaders: {
+          Quantity: 2,
+          Items: [broken, { HeaderName: 'X-Shop', HeaderValue: 'blue' }],
+        },
+      },
+    ]);
+  });
+
   it('should answer 404 for an origin that is gone', async () => {
     // Arrange
     const loaded = { ...toOrigin(api), id: 'gone' };

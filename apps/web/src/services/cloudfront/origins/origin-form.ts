@@ -1,5 +1,8 @@
 import { errorsOfChanges, reapplyFields } from '../../../utils/edited-form';
 import type { CustomHeader, Origin } from '../cloudfront-types';
+import { headerNameErrors } from '../header-names';
+import { HEADER_VALUE_ERROR, isHeaderValue } from '../header-values';
+import { typedText } from '../typed-text';
 
 const BUCKET_DOMAIN_PATTERN = /^.+\.s3(?:\.[a-z0-9-]+)?\.amazonaws\.com$/;
 const WEBSITE_DOMAIN_PATTERN = /^.+\.s3-website[.-][a-z0-9-]+\.amazonaws\.com$/;
@@ -9,7 +12,6 @@ const API_DOMAIN_PATTERN = /^[a-z0-9]+\.execute-api\.[a-z0-9-]+\.amazonaws\.com$
 const LOCAL_ADDRESS_PATTERN = /^(?:127\.0\.0\.1|(?:.+\.)?localhost):\d+$/;
 const DOMAIN_PATTERN = /^[A-Za-z0-9_](?:[A-Za-z0-9._-]*[A-Za-z0-9])?(?::\d{1,5})?$/;
 const PATH_PATTERN = /^\/\S*[^\s/]$/;
-const HEADER_NAME_PATTERN = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/;
 const MAX_NAME_LENGTH = 128;
 const DEFAULT_REGION = 'us-east-1';
 
@@ -66,7 +68,7 @@ export type OriginErrors = Partial<
   >
 > & {
   /** By the index of the row. */
-  customHeaders?: Record<number, { name?: string }>;
+  customHeaders?: Record<number, { name?: string; value?: string }>;
 };
 
 /** Errors of these fields are in the closed section "Additional settings". */
@@ -236,13 +238,17 @@ function accessSettings(
 export function fromOriginValues(values: OriginValues, stored: Origin | undefined): Origin {
   const kind = originKindOf(values.domainName, stored);
   const isCustom = kind === 'custom';
+  const storedNames = stored?.customHeaders.map(({ name }) => name) ?? [];
   return {
     id: values.name.trim(),
     kind,
-    domainName: values.domainName.trim(),
-    path: values.path.trim(),
+    domainName: typedText(values.domainName, stored?.domainName),
+    path: typedText(values.path, stored?.path),
     ...accessSettings(values, stored),
-    customHeaders: values.customHeaders.map(({ name, value }) => ({ name: name.trim(), value })),
+    customHeaders: values.customHeaders.map(({ name, value }) => ({
+      name: typedText(name, ...storedNames),
+      value,
+    })),
     shieldRegion: values.hasShield ? values.shieldRegion : null,
     connectionAttempts: Number(values.connectionAttempts),
     connectionTimeout: Number(values.connectionTimeout),
@@ -273,17 +279,20 @@ function portError(value: string): string | undefined {
   return isValid ? undefined : 'Enter 80, 443 or a port from 1024 to 65535.';
 }
 
-function headerErrors(headers: readonly CustomHeader[]) {
-  const names = headers.map((header) => header.name.trim().toLowerCase());
+function headerErrors(headers: readonly CustomHeader[], stored: readonly CustomHeader[] = []) {
+  const nameErrors = headerNameErrors(
+    headers.map(({ name }) => name),
+    stored.map(({ name }) => name),
+  );
+  const storedValues = stored.map(({ value }) => value);
   return Object.fromEntries(
-    names.flatMap((name, index) => {
-      if (!name) return [[index, { name: 'Enter a header name.' }]];
-      if (!HEADER_NAME_PATTERN.test(name)) {
-        return [[index, { name: 'A header name has only letters, digits and hyphens.' }]];
-      }
-      return names.indexOf(name) < index
-        ? [[index, { name: 'This header is in the list already.' }]]
-        : [];
+    headers.flatMap(({ value }, index) => {
+      const hasValueError = !isHeaderValue(value) && !storedValues.includes(value);
+      const errors = {
+        ...(nameErrors[index] && { name: nameErrors[index] }),
+        ...(hasValueError && { value: HEADER_VALUE_ERROR }),
+      };
+      return Object.keys(errors).length > 0 ? [[index, errors]] : [];
     }),
   );
 }
@@ -310,7 +319,7 @@ export function validateOrigin(
   const controlType = controlTypeOf(values.domainName, stored);
   const path = values.path.trim();
   const name = values.name.trim();
-  const headers = headerErrors(values.customHeaders);
+  const headers = headerErrors(values.customHeaders, opened?.customHeaders);
   const numberFields = ADDITIONAL_FIELDS.filter((field) => {
     if (field === 'keepAliveTimeout') return isCustom;
     return field !== 'responseCompletionTimeout' || values.hasCompletionTimeout;

@@ -6,7 +6,11 @@ import {
   paginateListDistributions,
   UpdateDistributionCommand,
 } from '@aws-sdk/client-cloudfront';
+import { readEach } from '../../shared/read-each.js';
+import type { TagMap } from '../../shared/save-tags.js';
+import { isMissing } from '../cloudfront-errors.js';
 import { saveWithETag, type VersionedState } from '../save-with-etag.js';
+import { readTags } from './distribution-tags.js';
 
 export async function listDistributionSummaries(
   client: CloudFrontClient,
@@ -16,6 +20,26 @@ export async function listDistributionSummaries(
     summaries.push(...(page.DistributionList?.Items ?? []));
   }
   return summaries;
+}
+
+export interface TaggedDistribution {
+  summary: DistributionSummary;
+  tags: TagMap;
+}
+
+export async function listTaggedDistributions(
+  client: CloudFrontClient,
+): Promise<TaggedDistribution[]> {
+  const rows = await readEach(await listDistributionSummaries(client), async (summary) => {
+    try {
+      return [{ summary, tags: await readTags(client, summary.ARN ?? '') }];
+    } catch (error) {
+      // Deleted since the list was read
+      if (isMissing(error)) return [];
+      throw error;
+    }
+  });
+  return rows.flat();
 }
 
 export async function readConfig(

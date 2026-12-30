@@ -11,23 +11,26 @@ import Input from '@cloudscape-design/components/input';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
+import { useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { isChangedSinceOpened } from '../../../api/client';
 import { EmptyState } from '../../../components/EmptyState';
 import { ErrorOpenedSection } from '../../../components/ErrorOpenedSection';
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { useFormFlash } from '../../../shell/use-form-flash';
+import { ProtectedAlreadyAlert } from '../resources/ProtectedAlreadyAlert';
 import { ResourceChoiceTable } from '../resources/ResourceChoiceTable';
 import { ResourcePickerDialog } from '../resources/ResourcePickerDialog';
 import { hasActionErrors } from '../rules/action-draft';
 import { CustomActionFields } from '../rules/CustomActionFields';
 import { ManagedGroupsTable } from '../rules/ManagedGroupsTable';
 import { wafApi } from '../waf-api';
-import { ADD_RESOURCES_LABELS, MAX_CAPACITY, SCOPE_LABELS } from '../waf-labels';
+import { ADD_RESOURCES_LABELS, MAX_CAPACITY, SCOPE_LABELS, TYPES_OF_SCOPE } from '../waf-labels';
 import { wafPaths } from '../waf-paths';
-import { useWafSave } from '../waf-queries';
+import { useResourceCandidates, useWafSave, wafKeys } from '../waf-queries';
 import type { ResourceCandidate, Scope } from '../waf-types';
 import {
   type CreateDraft,
@@ -63,7 +66,8 @@ function ResourcesSection({ draft, change }: SectionProps) {
   }
 
   function removeSelected(): void {
-    change({ resources: resources.filter((resource) => !selected.includes(resource)) });
+    const removedArns = selected.map(({ arn }) => arn);
+    change({ resources: resources.filter(({ arn }) => !removedArns.includes(arn)) });
     setSelected([]);
   }
 
@@ -131,13 +135,13 @@ function ResourcesSection({ draft, change }: SectionProps) {
               {
                 value: 'REGIONAL',
                 label: SCOPE_LABELS.REGIONAL,
-                description: 'Application Load Balancers, REST APIs and Amazon Cognito user pools',
+                description: TYPES_OF_SCOPE.REGIONAL,
                 disabled: hasResources,
               },
               {
                 value: 'CLOUDFRONT',
                 label: SCOPE_LABELS.CLOUDFRONT,
-                description: 'Amplify apps',
+                description: TYPES_OF_SCOPE.CLOUDFRONT,
                 disabled: hasResources,
               },
             ]}
@@ -298,12 +302,30 @@ export function CreateWebAclPage() {
   const navigate = useNavigate();
   const { reportFailure, reportSuccess } = useFormFlash('create-web-acl');
   const creation = useWafSave(wafApi.createWebAcl);
+  const queryClient = useQueryClient();
   const [draft, setDraft] = useState(EMPTY_CREATE_DRAFT);
+  // Keeps the list in use, so that it is read again after a refusal
+  useResourceCandidates(draft.scope, draft.resources.length > 0);
   const [showErrors, setShowErrors] = useState(false);
   const errors = findCreateErrors(draft);
   const shownErrors = showErrors ? errors : undefined;
   const change = (changes: Partial<CreateDraft>) =>
     setDraft((current) => ({ ...current, ...changes }));
+
+  /**
+   * A create is refused when a resource has another web ACL than it had when the user chose it.
+   * Only then the page takes over the new one, and says that the next try replaces it.
+   */
+  function takeOverWebAcls(): void {
+    setDraft((current) => {
+      const candidates =
+        queryClient.getQueryData<ResourceCandidate[]>(wafKeys.candidates(current.scope)) ?? [];
+      const resources = current.resources.map(
+        (chosen) => candidates.find(({ arn }) => arn === chosen.arn) ?? chosen,
+      );
+      return { ...current, resources };
+    });
+  }
 
   function submit(event: FormEvent): void {
     event.preventDefault();
@@ -314,7 +336,10 @@ export function CreateWebAclPage() {
         reportSuccess(`Protection pack (web ACL) ${webAcl.name} was created.`);
         navigate(wafPaths.webAcl(webAcl));
       },
-      onError: (error) => reportFailure(error, 'Failed to create protection pack (web ACL)'),
+      onError: (error) => {
+        reportFailure(error, 'Failed to create protection pack (web ACL)');
+        if (isChangedSinceOpened(error)) takeOverWebAcls();
+      },
     });
   }
 
@@ -335,6 +360,7 @@ export function CreateWebAclPage() {
           <ProtectionsSection draft={draft} change={change} />
           <NameSection draft={draft} change={change} errors={shownErrors} />
           <CustomizeSection draft={draft} change={change} errors={shownErrors} />
+          <ProtectedAlreadyAlert resources={draft.resources} />
         </SpaceBetween>
       </Form>
     </form>

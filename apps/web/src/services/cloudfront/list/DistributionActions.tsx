@@ -1,13 +1,18 @@
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { dialogFailure } from '../../../components/dialog-failure';
 import { FormModal } from '../../../components/FormModal';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { cloudFrontApi } from '../cloudfront-api';
-import { useDeleteDistribution, useDistributionChange } from '../cloudfront-queries';
+import {
+  cloudFrontKeys,
+  useDeleteDistribution,
+  useDistributionChange,
+} from '../cloudfront-queries';
 import type { Distribution } from '../cloudfront-types';
 
 type Target = Pick<Distribution, 'id' | 'isEnabled' | 'status'>;
@@ -61,14 +66,23 @@ function DisableModal({ id, onDismiss }: DialogProps) {
 
 function DeleteModal({ id, onDismiss, onDeleted }: DialogProps & { onDeleted?: () => void }) {
   const { notify } = useNotifications();
+  const queryClient = useQueryClient();
   const deletion = useDeleteDistribution();
+
+  function dismiss(): void {
+    onDismiss();
+    if (deletion.isError) {
+      void queryClient.invalidateQueries({ queryKey: cloudFrontKeys.distribution(id) });
+    }
+  }
+
   return (
     <FormModal
       header="Delete distribution?"
       saveLabel="Delete"
       saving={deletion.isPending}
       error={dialogFailure(deletion.error, 'Failed to delete distribution')}
-      onDismiss={onDismiss}
+      onDismiss={dismiss}
       onSave={() =>
         deletion.mutate(id, {
           onSuccess: () => {

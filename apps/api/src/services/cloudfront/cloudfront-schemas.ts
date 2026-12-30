@@ -68,6 +68,32 @@ export const originGroupFields = {
   statusCodes: z.array(z.int()).min(1, 'Choose a status code'),
 };
 
+const MAX_FUNCTION_NAME_LENGTH = 64;
+const MAX_FUNCTION_CODE_BYTES = 10_240;
+
+export const functionDetailFields = {
+  description: z.string().max(MAX_DESCRIPTION_LENGTH),
+  runtime: z.enum(['cloudfront-js-1.0', 'cloudfront-js-2.0']),
+};
+
+export const newFunctionSchema = z.object({
+  name: z
+    .string()
+    .max(MAX_FUNCTION_NAME_LENGTH)
+    .regex(/^[A-Za-z0-9_-]+$/, 'Use only letters, numbers, hyphens and underscores'),
+  ...functionDetailFields,
+  tags: z.lazy(() => tagsSchema),
+});
+
+export const functionCodeSchema = z
+  .string()
+  .min(1, 'Enter the code of the function')
+  // The emulator answers with no message of its own when it is longer
+  .refine(
+    (code) => Buffer.byteLength(code) <= MAX_FUNCTION_CODE_BYTES,
+    'The code can have up to 10 KB',
+  );
+
 const names = z.array(z.string().min(1));
 const seconds = z.int().min(0);
 
@@ -87,6 +113,14 @@ export const pathPatternSchema = z
   .max(MAX_PATH_LENGTH)
   .regex(PATH_PATTERN, 'Enter a path pattern such as /images/*.jpg, without blanks');
 
+const edgeFunctionSchema = z
+  .object({
+    kind: z.enum(['cloudfront-function', 'lambda']),
+    arn: z.string().min(1),
+    includesBody: z.boolean(),
+  })
+  .nullable();
+
 export const behaviorFields = {
   pathPattern: pathPatternSchema.nullable(),
   targetOriginId: z.string().min(1),
@@ -99,6 +133,12 @@ export const behaviorFields = {
   responseHeadersPolicyId: z.string().min(1).nullable(),
   legacyCache: legacyCacheSchema.nullable(),
   isSmoothStreaming: z.boolean(),
+  trustedKeyGroupIds: names,
+  trustedSigners: names,
+  viewerRequestFunction: edgeFunctionSchema,
+  viewerResponseFunction: edgeFunctionSchema,
+  originRequestFunction: edgeFunctionSchema,
+  originResponseFunction: edgeFunctionSchema,
 };
 
 export const errorResponseFields = {

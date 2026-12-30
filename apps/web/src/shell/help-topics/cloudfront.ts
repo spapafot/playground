@@ -220,5 +220,188 @@ export const help: ServiceHelp = {
 
       A control that an origin uses can't be deleted.
     `,
+    'Managed policies': `
+      Policies that AWS made for common cases. Every distribution can use them, and nobody can
+      change or delete them.
+    `,
+    'Custom policies': `
+      Your own policies. A change works at once for every distribution that uses the policy. A
+      policy that a distribution uses can't be deleted.
+    `,
+    'TTL settings': `
+      How long an object stays in the cache, in seconds. The Cache-Control header of the origin
+      decides, within the minimum and the maximum. The default is for an object without such a
+      header.
+
+      A minimum, maximum and default of 0 turn the cache off.
+    `,
+    'Cache key settings': `
+      What makes two requests different for the cache, besides the path. Include only what changes
+      the answer of the origin: every other value brings one more copy into the cache.
+
+      The origin gets everything that is in the cache key.
+
+      AWS also takes an asterisk in the name of a cookie for any text. The emulator compares the
+      whole name.
+    `,
+    'Compression support': `
+      Whether the cache keeps compressed copies for viewers that accept them. The behavior has to
+      compress objects automatically too, and the maximum TTL has to be greater than 0.
+    `,
+    'Origin request settings': `
+      What the origin gets besides the values of the cache key. These values don't change what is
+      kept in the cache.
+
+      CloudFront can add headers of its own, such as CloudFront-Viewer-Country. The emulator sends
+      the ones about the country, the address and the protocol of the viewer. The country is US,
+      unless the viewer sends another one in this header.
+    `,
+    'Cross-origin resource sharing (CORS)': `
+      Lets pages of other sites read the answers. The headers go only to requests that have an
+      Origin header.
+
+      On AWS, an origin can have an asterisk, such as https://*.example.com. The emulator compares
+      the whole origin, so such an entry lets nobody in.
+    `,
+    'Security headers': `
+      Headers that tell the browser of the viewer to be careful, for example to use only HTTPS or
+      not to show the page in a frame.
+
+      With origin override, the value of the policy replaces the one that the origin sends. Without
+      it, the header is added only when the origin sends none.
+    `,
+    'Custom headers': `
+      Your own headers for every answer. With origin override, the value replaces the one that the
+      origin sends.
+    `,
+    'Remove headers': `
+      Headers of the origin that viewers don't get, such as X-Powered-By. When the policy also
+      adds a header with the same name, viewers get that one.
+    `,
+    'Server-Timing header': `
+      Tells how CloudFront handled the request, for example whether the answer came from the cache.
+      The sampling rate is the percentage of the answers that get the header.
+    `,
+    'Web Application Firewall (WAF)': `
+      AWS WAF checks each request before CloudFront looks into its cache. What it blocks gets the
+      answer 403 and never reaches the origin. The rules are in a protection pack, which is also
+      called a web ACL.
+
+      A new WAF configuration has three rule groups that AWS manages: the Amazon IP reputation list,
+      the core rule set and the known bad inputs. You find it in AWS WAF under the name
+      CreatedByCloudFront and can change its rules there. The core rule set also blocks requests
+      without a user agent. The IP reputation list blocks nothing in the emulator, which has no such
+      list.
+    `,
+    'Security - Web Application Firewall (WAF)': `
+      Which protections the rules of the protection pack (web ACL) give the distribution. Monitor mode
+      means that the rules only count the requests that they match.
+
+      Core protections are the rule groups that a new WAF configuration has. Rules inside of rule
+      groups of your own are not looked at here: open the web ACL in AWS WAF to see them all.
+
+      A web ACL that you take off the distribution stays in AWS WAF.
+    `,
+    'Restrict viewer access': `
+      Answers only viewers whose URL or cookies are signed with the private key of one of your key
+      groups. Everybody else gets the answer 403.
+
+      Your application makes the signature, with the private key and the ID of its public key. An
+      SDK has a function for it. The emulator checks the signatures of RSA keys. It refuses every
+      signature of an ECDSA key.
+    `,
+    'Public keys': `
+      CloudFront checks signed URLs and signed cookies with a public key. The private key stays with
+      you: your application signs with it.
+
+      A key has an effect once it is in a key group that a behavior trusts. Its name and its value
+      can't be changed. To replace a key, add a new one to the group and then remove the old one.
+    `,
+    'CloudFront geographic restrictions': `
+      Lets only viewers of some countries in, or keeps those of some countries out. The others get the
+      answer 403. The restriction covers the whole distribution.
+
+      The emulator counts every request from this computer as one from the United States. To try
+      another country, send the header CloudFront-Viewer-Country with its code, for example GR. On
+      AWS, viewers cannot choose their country that way.
+    `,
+    'Access log destinations': `
+      Writes a record of every request that the distribution answers. CloudWatch Logs delivers the
+      records to a bucket, as compressed files. The emulator writes a file for each request, a few
+      seconds later.
+
+      A distribution can have several destinations, each with its own fields and format. Destinations
+      in CloudWatch Logs or Data Firehose that were made elsewhere are listed too. You can delete
+      them here, but not edit them.
+    `,
+    'Partitioning of access logs': `
+      The folders below the bucket and its prefix. CloudWatch Logs puts AWSLogs, the account and
+      cloudfront before them. On AWS, it leaves these out when the bucket has a prefix.
+
+      The emulator replaces {distribution_id}, {accountid}, {region}, {yyyy}, {MM}, {dd} and {HH}. The
+      documentation of AWS names {DistributionId} and {distributionid} for the ID, and the emulator
+      leaves these two as they are.
+    `,
+    'Amazon S3 (Legacy) access logs': `
+      The older way to write access logs, as a setting of the distribution itself. The files always
+      have the same fields. The distribution writes them with the ACL of the bucket, so the bucket
+      needs ACLs enabled. New buckets have them disabled.
+    `,
+    'Function associations': `
+      Functions that change a request or an answer on its way. A CloudFront function runs at the
+      viewer events. It has to be published. A Lambda@Edge function can run at all four events, and
+      you enter the ARN of one of its versions, not of the function itself.
+
+      The role of a Lambda@Edge function has to trust edgelambda.amazonaws.com. With "Include body",
+      the function also gets the body of the request.
+
+      The emulator runs both kinds at the viewer events. It keeps the functions of the origin events
+      without running them.
+    `,
+    Functions: `
+      Small JavaScript functions that CloudFront runs for a request or for an answer, for example to
+      redirect to another address or to add a header.
+
+      Each has a development stage, which you edit and test, and a live stage, which distributions
+      run. Unpublished means that there is no live stage yet, and Deployed that a distribution uses
+      the function.
+    `,
+    'Function runtime': `
+      On AWS, version 1.0 knows only an older JavaScript, without const, let and async. The emulator
+      runs newer code there too, so test such a function on AWS before you rely on it. A function with
+      a KeyValueStore needs version 2.0.
+    `,
+    'Function code': `
+      The code needs a function with the name handler. It gets the event and returns the request, or
+      a response. You can edit the development stage only. Publish it to change the live stage.
+
+      Saving doesn't check the code. Run a test to see its errors. The code can have up to 10 KB.
+    `,
+    'Associated KeyValueStore': `
+      A store of keys and values that the function can read. The emulator doesn't let Playground read
+      or change the values, so this page only names the store. It stays with the function when you
+      save, and publishing copies it to the live stage.
+    `,
+    'Test configuration': `
+      Runs the function once with an event that you describe, without a distribution. The names of
+      headers are in lower case in the event, as CloudFront passes them on.
+
+      "Edit event JSON" shows the whole event. There you can add parts that have no field, such as
+      the attributes of a cookie.
+    `,
+    'Compute utilization': `
+      The time that the function took, as a percentage of the most that CloudFront allows. Up to 50
+      is well within the limit. From 71 on, CloudFront can stop the function on AWS.
+
+      The emulator measures the time on your computer, so the number differs from that on AWS.
+    `,
+    'Function output': `
+      What the function returned: the request that goes on to the cache and the origin, or a response
+      for the viewer.
+    `,
+    'Publish a function': `
+      Copies the code, the runtime and the KeyValueStore of the development stage to the live stage.
+      Distributions that use the function run the new code at once.
+    `,
   },
 };

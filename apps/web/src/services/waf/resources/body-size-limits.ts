@@ -11,6 +11,7 @@ const DEFAULT_LIMITS: Partial<Record<ProtectableType, string>> = {
   APPLICATION_LOAD_BALANCER: '8 KB',
   API_GATEWAY: '16 KB',
   COGNITO_USER_POOL: '16 KB',
+  CLOUDFRONT: '16 KB',
 };
 
 const LIMIT_LABELS: Readonly<Record<BodySizeLimit, string>> = {

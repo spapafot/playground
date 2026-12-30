@@ -115,6 +115,13 @@ export const protectedCandidate: ResourceCandidate = {
   webAcl: { arn: 'arn:aws:wafv2:us-east-1:000000000000:regional/webacl/old/1', name: 'old' },
 };
 
+export const distributionCandidate: ResourceCandidate = {
+  arn: 'arn:aws:cloudfront::000000000000:distribution/E0000000000001',
+  name: 'site (E0000000000001)',
+  type: 'CLOUDFRONT',
+  webAcl: { arn: 'arn:aws:wafv2:us-east-1:000000000000:global/webacl/old/1', name: 'old' },
+};
+
 export const ruleGroupKey: WafKey = {
   scope: 'REGIONAL',
   name: 'shared-rules',

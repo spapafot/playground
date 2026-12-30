@@ -1,91 +1,25 @@
 // Browser smoke test for CloudFront: a distribution for a private bucket through the create
 // wizard, the settings, a second origin with an origin group, behaviors and their order, an error
-// page, an invalidation, tags, an origin access control, and disable and delete. Asks the address
+// page, an invalidation, tags, an origin access control, and disable and delete. Policies,
+// functions, security, keys and logs have a script of their own. Asks the address
 // of the distribution after each change. Needs the API, the web dev server and the emulator.
 // Usage: node scripts/smoke/cloudfront.mjs [screenshot directory]
-import http from 'node:http';
-import { setTimeout as sleep } from 'node:timers/promises';
-
+import {
+  deleteDistributions,
+  putObject,
+  readApi,
+  readDistribution,
+  waitForAnswer,
+  waitUntilDeployed,
+} from './lib/cloudfront-edge.mjs';
 import { expectTitle } from './lib/expect-title.mjs';
 import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
 
-const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
 const prefix = `pg-cf-smoke-${uniqueSuffix()}`;
 const bucketName = prefix;
 const secondBucketName = `${prefix}-2`;
 const controlName = `${prefix}-control`;
-const ANSWER_TIMEOUT_MS = 60_000;
-const ANSWER_POLL_MS = 500;
 const DISTRIBUTION_PATH = /\/cloudfront\/distributions\/(E[0-9A-Z]+)$/;
-
-async function readApi(apiPath) {
-  return (await api('GET', apiPath)).json();
-}
-
-async function readDistribution(id) {
-  return (await readApi(`/cloudfront/distributions/${id}`)).distribution;
-}
-
-async function putObject(bucket, key, text) {
-  const response = await fetch(
-    `${API_URL}/s3/buckets/${bucket}/object?key=${encodeURIComponent(key)}`,
-    { method: 'PUT', headers: { 'Content-Type': 'text/html' }, body: text },
-  );
-  if (!response.ok) throw new Error(`Upload of ${key} answered ${response.status}`);
-}
-
-/** Asks the distribution as a client on this machine, which sends no Origin header. */
-function ask(address, path) {
-  return new Promise((resolve, reject) => {
-    http
-      .get(`http://${address}${path}`, (response) => {
-        let body = '';
-        response.setEncoding('utf8');
-        response.on('data', (chunk) => (body += chunk));
-        response.on('end', () =>
-          resolve({ status: response.statusCode, body, cache: response.headers['x-cache'] ?? '' }),
-        );
-      })
-      .on('error', reject);
-  });
-}
-
-/** A change reaches the edge a moment after the emulator has accepted it. */
-async function waitForAnswer(address, path, isExpected, what) {
-  const deadline = Date.now() + ANSWER_TIMEOUT_MS;
-  let last = 'nothing';
-  while (Date.now() < deadline) {
-    try {
-      const answer = await ask(address, path);
-      if (isExpected(answer)) return;
-      last = `${answer.status} ${answer.cache} ${answer.body.slice(0, 80)}`;
-    } catch (error) {
-      last = error.message;
-    }
-    await sleep(ANSWER_POLL_MS);
-  }
-  throw new Error(`${path} didn't answer with ${what}. Last answer: ${last}`);
-}
-
-async function waitUntilDeployed(id) {
-  const deadline = Date.now() + ANSWER_TIMEOUT_MS;
-  while ((await readDistribution(id)).status !== 'Deployed') {
-    if (Date.now() > deadline) throw new Error(`Distribution ${id} is still being deployed`);
-    await sleep(ANSWER_POLL_MS);
-  }
-}
-
-/** Finds what the run made by its name, so that it also finds what a failed step left. */
-async function deleteDistributions() {
-  const { distributions } = await readApi('/cloudfront/distributions');
-  for (const { id, isEnabled } of distributions.filter(({ name }) => name?.startsWith(prefix))) {
-    if (isEnabled) {
-      await api('PUT', `/cloudfront/distributions/${id}/state`, { isEnabled: false });
-      await waitUntilDeployed(id);
-    }
-    await api('DELETE', `/cloudfront/distributions/${id}`);
-  }
-}
 
 async function deleteAccessControls() {
   const { originAccessControls } = await readApi('/cloudfront/origin-access-controls');
@@ -102,7 +36,8 @@ async function deleteBuckets() {
 }
 
 async function cleanUp() {
-  for (const step of [deleteDistributions, deleteAccessControls, deleteBuckets]) {
+  const steps = [() => deleteDistributions(prefix), deleteAccessControls, deleteBuckets];
+  for (const step of steps) {
     await step().catch((error) => console.warn(`Clean-up: ${error.message}`));
   }
 }
@@ -158,6 +93,9 @@ await runSmoke({
       .first()
       .click();
     await screenshot('specify-origin');
+    await button('Next').click();
+    await expectText('Web Application Firewall (WAF)');
+    await screenshot('enable-security');
     await button('Next').click();
     await expectText(/^Because you granted CloudFront access/);
     await screenshot('review');

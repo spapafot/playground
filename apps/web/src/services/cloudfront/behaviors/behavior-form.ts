@@ -1,6 +1,38 @@
 import { errorsOfChanges, type FieldTexts, reapplyFields } from '../../../utils/edited-form';
 import { VIEWER_PROTOCOL_LABELS } from '../cloudfront-format';
-import type { Behavior, LegacyCacheSettings, PolicyOptions } from '../cloudfront-types';
+import type {
+  Behavior,
+  FunctionField,
+  LegacyCacheSettings,
+  PolicyOptions,
+} from '../cloudfront-types';
+import {
+  COOKIES_PART,
+  HEADERS_PART,
+  namesError,
+  QUERY_STRINGS_PART,
+} from '../policies/name-choice';
+import { withoutEmpty } from '../policies/policy-form';
+import { linesOf, typedNames, typedText } from '../typed-text';
+import {
+  describeFunctions,
+  type FunctionChoice,
+  fromFunctionChoices,
+  functionErrors,
+  NO_FUNCTIONS,
+  toFunctionChoices,
+  VIEWER_FUNCTION_FIELDS,
+} from './function-choice';
+import { TTL_FIELDS, ttlErrors } from './ttl-errors';
+import {
+  describeViewerAccess,
+  EVERYBODY,
+  fromViewerAccess,
+  keyGroupsError,
+  toViewerAccess,
+  VIEWER_ACCESS_FIELDS,
+  type ViewerAccessValues,
+} from './viewer-access';
 
 const MAX_PATTERN_LENGTH = 255;
 const PATH_PATTERN = /^[A-Za-z0-9_\-.*$/~"'@:+&?]+$/;
@@ -25,7 +57,7 @@ export const OBJECT_CACHING_LABELS = { origin: 'Use origin cache headers', custo
 /** What the console means with "Use origin cache headers". */
 const ORIGIN_TTLS = { minTtl: 0, defaultTtl: 86_400, maxTtl: 31_536_000 };
 
-export interface BehaviorValues {
+export interface BehaviorValues extends Record<FunctionField, FunctionChoice>, ViewerAccessValues {
   pathPattern: string;
   targetOriginId: string;
   isCompressed: boolean;
@@ -60,7 +92,9 @@ export type BehaviorErrors = Partial<
     | 'cookieNames'
     | 'minTtl'
     | 'maxTtl'
-    | 'defaultTtl',
+    | 'defaultTtl'
+    | 'trustedKeyGroupIds'
+    | FunctionField,
     string
   >
 >;
@@ -88,14 +122,9 @@ export const NEW_BEHAVIOR_VALUES: BehaviorValues = {
   maxTtl: String(ORIGIN_TTLS.maxTtl),
   defaultTtl: String(ORIGIN_TTLS.defaultTtl),
   isSmoothStreaming: false,
+  ...EVERYBODY,
+  ...NO_FUNCTIONS,
 };
-
-function linesOf(text: string): string[] {
-  return text
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean);
-}
 
 function toLegacyValues(legacy: LegacyCacheSettings) {
   const { minTtl, defaultTtl, maxTtl } = legacy;
@@ -134,17 +163,25 @@ export function toBehaviorValues(behavior: Behavior | undefined): BehaviorValues
     responseHeadersPolicyId: behavior.responseHeadersPolicyId,
     ...(behavior.legacyCache && toLegacyValues(behavior.legacyCache)),
     isSmoothStreaming: behavior.isSmoothStreaming,
+    ...toViewerAccess(behavior),
+    ...toFunctionChoices(behavior),
   };
 }
 
-function toLegacyCache(values: BehaviorValues): LegacyCacheSettings {
-  const someHeaders = values.headers === 'some' ? linesOf(values.headerNames) : [];
+function toLegacyCache(
+  values: BehaviorValues,
+  stored: LegacyCacheSettings | null | undefined,
+): LegacyCacheSettings {
+  const headerNames = typedNames(values.headerNames, stored?.headers);
+  const queryStringNames = typedNames(values.queryStringNames, stored?.queryStringNames);
+  const cookieNames = typedNames(values.cookieNames, stored?.cookieNames);
+  const someHeaders = values.headers === 'some' ? headerNames : [];
   return {
     headers: values.headers === 'all' ? [ALL_HEADERS] : someHeaders,
     queryStrings: values.queryStrings,
-    queryStringNames: values.queryStrings === 'some' ? linesOf(values.queryStringNames) : [],
+    queryStringNames: values.queryStrings === 'some' ? queryStringNames : [],
     cookies: values.cookies === 'some' ? 'whitelist' : values.cookies,
-    cookieNames: values.cookies === 'some' ? linesOf(values.cookieNames) : [],
+    cookieNames: values.cookies === 'some' ? cookieNames : [],
     ...(values.usesOriginTtls
       ? ORIGIN_TTLS
       : {
@@ -162,10 +199,14 @@ export function cachedMethodsOf({ cachesOptions, allowedMethods }: BehaviorValue
 }
 
 /** `isDefault` is the behavior without a path pattern. */
-export function fromBehaviorValues(values: BehaviorValues, isDefault: boolean): Behavior {
+export function fromBehaviorValues(
+  values: BehaviorValues,
+  isDefault: boolean,
+  stored?: Behavior,
+): Behavior {
   const { usesPolicies } = values;
   return {
-    pathPattern: isDefault ? null : values.pathPattern.trim(),
+    pathPattern: isDefault ? null : typedText(values.pathPattern, stored?.pathPattern),
     targetOriginId: values.targetOriginId,
     isCompressed: values.isCompressed,
     viewerProtocolPolicy: values.viewerProtocolPolicy,
@@ -174,8 +215,10 @@ export function fromBehaviorValues(values: BehaviorValues, isDefault: boolean): 
     cachePolicyId: usesPolicies ? values.cachePolicyId : null,
     originRequestPolicyId: usesPolicies ? values.originRequestPolicyId : null,
     responseHeadersPolicyId: values.responseHeadersPolicyId,
-    legacyCache: usesPolicies ? null : toLegacyCache(values),
+    legacyCache: usesPolicies ? null : toLegacyCache(values, stored?.legacyCache),
     isSmoothStreaming: values.isSmoothStreaming,
+    ...fromViewerAccess(values),
+    ...fromFunctionChoices(values),
   };
 }
 
@@ -203,7 +246,13 @@ function describeLegacyCache(values: BehaviorValues): FieldTexts {
  */
 export function describeBehavior(
   values: BehaviorValues,
-  policyName: (kind: keyof PolicyOptions, id: string | null) => string | null,
+  {
+    policyName,
+    keyGroupName,
+  }: {
+    policyName: (kind: keyof PolicyOptions, id: string | null) => string | null;
+    keyGroupName: (id: string) => string;
+  },
 ): FieldTexts {
   return {
     'Path pattern': values.pathPattern,
@@ -213,6 +262,7 @@ export function describeBehavior(
       VIEWER_PROTOCOL_LABELS[values.viewerProtocolPolicy] ?? values.viewerProtocolPolicy,
     'Allowed HTTP methods': values.allowedMethods.join(', '),
     'Cache HTTP methods': cachedMethodsOf(values).join(', '),
+    ...describeViewerAccess(values, keyGroupName),
     'Cache key and origin requests': CACHE_MODE_LABELS[values.usesPolicies ? 'policies' : 'legacy'],
     ...(values.usesPolicies
       ? {
@@ -225,6 +275,7 @@ export function describeBehavior(
     'Response headers policy':
       policyName('responseHeadersPolicies', values.responseHeadersPolicyId) ?? '',
     'Smooth streaming': values.isSmoothStreaming ? 'Yes' : 'No',
+    ...describeFunctions(values),
   };
 }
 
@@ -240,27 +291,14 @@ function patternError(pathPattern: string, takenPatterns: readonly string[]): st
 }
 
 function legacyErrors(values: BehaviorValues): BehaviorErrors {
-  const errors: BehaviorErrors = {};
-  if (values.headers === 'some' && linesOf(values.headerNames).length === 0) {
-    errors.headerNames = 'Enter at least one header.';
-  }
-  if (values.queryStrings === 'some' && linesOf(values.queryStringNames).length === 0) {
-    errors.queryStringNames = 'Enter at least one query string.';
-  }
-  if (values.cookies === 'some' && linesOf(values.cookieNames).length === 0) {
-    errors.cookieNames = 'Enter at least one cookie.';
-  }
-  if (values.usesOriginTtls) return errors;
-  for (const field of ['minTtl', 'maxTtl', 'defaultTtl'] as const) {
-    if (!/^\d+$/.test(values[field].trim())) errors[field] = 'Enter a whole number of seconds.';
-  }
-  const [min, max, usual] = [values.minTtl, values.maxTtl, values.defaultTtl].map(Number);
-  if (min === undefined || max === undefined || usual === undefined) return errors;
-  if (min > max) errors.maxTtl ??= "The maximum TTL can't be less than the minimum TTL.";
-  else if (usual < min || usual > max) {
-    errors.defaultTtl ??= 'Enter a value from the minimum to the maximum TTL.';
-  }
-  return errors;
+  const { headers, queryStrings, cookies } = values;
+  return withoutEmpty({
+    headerNames: headers === 'some' ? namesError(values.headerNames, HEADERS_PART) : undefined,
+    queryStringNames:
+      queryStrings === 'some' ? namesError(values.queryStringNames, QUERY_STRINGS_PART) : undefined,
+    cookieNames: cookies === 'some' ? namesError(values.cookieNames, COOKIES_PART) : undefined,
+    ...(!values.usesOriginTtls && ttlErrors(values)),
+  });
 }
 
 export function validateBehavior(
@@ -269,14 +307,17 @@ export function validateBehavior(
   { isDefault, takenPatterns }: { isDefault: boolean; takenPatterns: readonly string[] },
 ): BehaviorErrors {
   const pathPattern = isDefault ? undefined : patternError(values.pathPattern, takenPatterns);
+  const groupsError = keyGroupsError(values);
   const errors: BehaviorErrors = {
     ...(pathPattern && { pathPattern }),
     ...(!values.targetOriginId && { targetOriginId: 'Choose an origin or an origin group.' }),
     ...(values.usesPolicies
       ? !values.cachePolicyId && { cachePolicyId: 'Choose a cache policy.' }
       : legacyErrors(values)),
+    ...(groupsError && { trustedKeyGroupIds: groupsError }),
+    ...functionErrors(values),
   };
-  const ttlFields = ['minTtl', 'maxTtl', 'defaultTtl', 'usesOriginTtls', 'usesPolicies'] as const;
+  const ttlFields = [...TTL_FIELDS, 'usesOriginTtls', 'usesPolicies'] as const;
   return errorsOfChanges(errors, values, opened, {
     cachePolicyId: ['cachePolicyId', 'usesPolicies'],
     headerNames: ['headerNames', 'headers', 'usesPolicies'],
@@ -285,6 +326,8 @@ export function validateBehavior(
     minTtl: ttlFields,
     maxTtl: ttlFields,
     defaultTtl: ttlFields,
+    trustedKeyGroupIds: VIEWER_ACCESS_FIELDS,
+    viewerResponseFunction: VIEWER_FUNCTION_FIELDS,
   });
 }
 
@@ -296,6 +339,8 @@ export function reapplyBehavior(
 ): BehaviorValues {
   const values = reapplyFields(opened, current, reopened, [
     ['allowedMethods', 'cachesOptions'],
+    VIEWER_FUNCTION_FIELDS,
+    VIEWER_ACCESS_FIELDS,
     [
       'usesPolicies',
       'cachePolicyId',
