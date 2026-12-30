@@ -23,6 +23,15 @@ export function isGone(error: unknown): boolean {
   return error instanceof Error && error.name === 'ResourceNotFoundException';
 }
 
+const HTTP_BAD_REQUEST = 400;
+
+export function badRequest(message: string): Error {
+  return Object.assign(new Error(message), {
+    name: 'ValidationException',
+    $metadata: { httpStatusCode: HTTP_BAD_REQUEST },
+  });
+}
+
 const BUCKET_ARN_PREFIX = 'arn:aws:s3:::';
 
 export function bucketArn(bucket: string): string {

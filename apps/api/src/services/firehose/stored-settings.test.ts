@@ -305,6 +305,56 @@ describe('a stored value that the API would refuse as a new one', () => {
   });
 });
 
+describe('a prefix with a key of the Lambda function', () => {
+  const keyedStream = (...processors: Processor[]) =>
+    describedStream({
+      s3: {
+        Prefix: '!{partitionKeyFromLambda:day}/',
+        ErrorOutputPrefix: 'failed/!{firehose:error-output-type}/',
+        DynamicPartitioningConfiguration: { Enabled: true },
+        ProcessingConfiguration: { Enabled: processors.length > 0, Processors: processors },
+      },
+    });
+
+  it('should keep the function that is needed, also for a page from before', async () => {
+    mockStream(keyedStream(LAMBDA));
+
+    const { status, body, update } = await saveChange('transformation', (loaded) => ({
+      ...loaded,
+      lambda: null,
+    }));
+
+    expect(status).toBe(400);
+    expect(body.error.message).toContain('"day"');
+    expect(update).toBeUndefined();
+  });
+
+  it('should be refused when the function is gone in the meantime', async () => {
+    mockStream(partitionedStream());
+
+    const { status, body, update } = await saveChange('destination', (loaded) => ({
+      ...loaded,
+      prefix: '!{partitionKeyFromLambda:day}/',
+      errorPrefix: 'failed/!{firehose:error-output-type}/',
+    }));
+
+    expect(status).toBe(400);
+    expect(body.error.message).toContain('"day"');
+    expect(update).toBeUndefined();
+  });
+
+  it('should not block another change when it is stored without a function', async () => {
+    mockStream(keyedStream());
+
+    const { status } = await saveChange('destination', (loaded) => ({
+      ...loaded,
+      bufferSizeMb: 100,
+    }));
+
+    expect(status).toBe(204);
+  });
+});
+
 describe('an HTTP endpoint that takes its access key from a secret', () => {
   const SECRET_ARN = 'arn:aws:secretsmanager:us-east-1:000000000000:secret:collector-a1b2c3';
 

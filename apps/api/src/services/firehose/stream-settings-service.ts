@@ -33,7 +33,8 @@ import {
   toRequestConfiguration,
   toS3Delivery,
 } from './destination-input.js';
-import type { FirehoseContext } from './firehose-common.js';
+import { badRequest, type FirehoseContext } from './firehose-common.js';
+import { assertFunctionForKeys } from './function-keys.js';
 import {
   activeProcessors,
   changeProcessing,
@@ -69,15 +70,6 @@ type SharedUpdate = Pick<
 type DestinationUpdate =
   | { type: 'S3'; update: ExtendedS3DestinationUpdate }
   | { type: 'HttpEndpoint'; update: HttpEndpointDestinationUpdate };
-
-const HTTP_BAD_REQUEST = 400;
-
-function badRequest(message: string): Error {
-  return Object.assign(new Error(message), {
-    name: 'ValidationException',
-    $metadata: { httpStatusCode: HTTP_BAD_REQUEST },
-  });
-}
 
 /** What differs. A stored value that Firehose would refuse today doesn't block another change. */
 function changedMembers<Members extends object>(before: Members, after: Members): Partial<Members> {
@@ -153,6 +145,7 @@ async function saveSection<Section>(
   const update = toUpdate(stream, storedProcessors(description));
   if (Object.keys(update.update).length === 0) return;
   const next: DestinationSettings = { ...stream, ...apply(value) };
+  assertFunctionForKeys(next, stream);
   const roleArn = next.roleArn ?? '';
   const arns = { sourceStreamArn: sourceOf(stream, roleArn), streamArn: stream.arn };
   await withStreamPermissions(

@@ -665,12 +665,6 @@ describeLive('Amazon Data Firehose against the emulator', () => {
   );
 
   it(
-    'should deliver only the messages of log events once that is turned on',
-    async () => {
-      const streamName = await createStream('logs');
-      const { transformation, arn } = await readStream(streamName);
-      await send('PUT', `/streams/${streamName}/transformation`, {
-  it(
     'should take every record again once the decompression is off',
     async () => {
       const streamName = await createStreamElsewhere('plain', {
@@ -696,6 +690,12 @@ describeLive('Amazon Data Firehose against the emulator', () => {
     TIMEOUT_MS,
   );
 
+  it(
+    'should deliver only the messages of log events once that is turned on',
+    async () => {
+      const streamName = await createStream('logs');
+      const { transformation, arn } = await readStream(streamName);
+      await send('PUT', `/streams/${streamName}/transformation`, {
         value: { ...transformation, decompressesLogs: true, extractsMessages: true },
         loaded: transformation,
       });

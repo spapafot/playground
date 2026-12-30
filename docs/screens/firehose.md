@@ -135,10 +135,10 @@ Firehose has one switch for all processors (the function, the decompression, the
 - The delimiter of the deaggregation is sent as base64. Another text is kept, but then the records are not separated.
 - A function can be stored by its name instead of its ARN.
 - The emulator encrypts and delivers without the KMS permissions that AWS asks of the role.
-- When the function does not exist, or when the role may not write to the bucket, the records are lost: no object, not even in the backup, no metric and no log. The function field warns about a function that does not exist.
+- When the function does not exist, or when the role may not write to the bucket, the records are lost: no object, not even in the backup, no metric and no log. The same happens when the version or the alias in the ARN does not exist. The function field warns about both.
 - Firehose runs the function also when the role may not invoke it.
 - Of two parameters with the same key, an HTTP endpoint gets only the last. The form takes each key once.
-- A prefix can take a key from a Lambda function while there is none, and then every record fails. The form refuses such a prefix, and the function can't be turned off while the prefix needs one of its keys.
+- A prefix can take a key from a Lambda function while there is none, and then every record fails. The form refuses such a prefix, and the function can't be turned off while the prefix needs one of its keys. The API checks both once more against the stored settings, because the prefix and the function are on two pages.
 - Decompression works only with the records of a subscription filter of CloudWatch Logs. Other records are refused with `InvalidSourceException`. An HTTP endpoint gets the records still compressed.
 - The time zone counts for the date in the names of the objects too. A compression adds its file extension, for example `.gz`.
 - A stream that reads from Kinesis refuses `PutRecord` and server-side encryption.

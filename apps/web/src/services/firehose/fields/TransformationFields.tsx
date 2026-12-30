@@ -62,8 +62,7 @@ function LambdaFields({
       </SpaceBetween>
       {missingFunction && (
         <Alert type="warning">
-          There is no Lambda function {missingFunction} in the emulator. Without it, the stream
-          loses every record and does not report an error.
+          {missingFunction} Without it, the stream loses every record and does not report an error.
         </Alert>
       )}
       <NumberField

@@ -278,6 +278,24 @@ describe('the creation of a stream', () => {
     });
   });
 
+  it('should refuse a prefix with a key of a function when there is no function', async () => {
+    const { status, body } = await send('POST', '/streams', {
+      ...NEW_STREAM,
+      destination: {
+        ...NEW_STREAM.destination,
+        prefix: '!{partitionKeyFromLambda:day}/',
+        errorPrefix: 'failed/!{firehose:error-output-type}/',
+        bufferSizeMb: 64,
+        isPartitioned: true,
+        partitioningRetrySeconds: 300,
+      },
+    });
+
+    expect(status).toBe(400);
+    expect(body.error.message).toContain('"day"');
+    expect(createdInput()).toBeUndefined();
+  });
+
   it('should refuse an HTTP address and a backup interval below a minute', async () => {
     const httpDestination = {
       ...NEW_STREAM.destination,

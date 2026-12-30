@@ -97,6 +97,25 @@ describe('the destination in Amazon S3', () => {
     expect(findS3DestinationErrors(values, { hasFunction }).prefix).toBe(message);
   });
 
+  it('should take a key of the query with spaces, which Firehose leaves out', () => {
+    const values = s3Values({
+      ...PARTITIONED,
+      hasInlineParsing: true,
+      partitionKeys: [{ name: 'team', expression: '.team' }],
+      prefix: '!{partitionKeyFromQuery: team }/',
+    });
+
+    expect(errorsOf(values).prefix).toBeUndefined();
+  });
+
+  it('should refuse a key of the function with spaces, which Firehose never finds', () => {
+    const values = s3Values({ ...PARTITIONED, prefix: '!{partitionKeyFromLambda: day}/' });
+
+    expect(findS3DestinationErrors(values, { hasFunction: true }).prefix).toBe(
+      'Enter the key "day" without spaces, for example !{partitionKeyFromLambda:day}/.',
+    );
+  });
+
   it('should ask for the prefix and for the error prefix of a partitioned delivery at once', () => {
     const values = s3Values({ ...PARTITIONED, prefix: '', errorPrefix: '' });
 

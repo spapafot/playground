@@ -165,6 +165,35 @@ describe('the edit pages of a Firehose stream', () => {
     );
   });
 
+  it.each([
+    ['live', false],
+    ['3', false],
+    ['$LATEST', false],
+    ['nope', true],
+    ['7', true],
+  ])('should look for the version or alias %s of the function', async (qualifier, isMissing) => {
+    const functions = [{ functionName: 'clean', functionArn: FUNCTION_ARN }];
+    const fetchMock = mockStream(STREAM, {
+      'GET /api/lambda/functions': { body: { functions } },
+      'GET /api/lambda/functions/clean/versions': { body: { versions: [{ version: '3' }] } },
+      'GET /api/lambda/functions/clean/aliases': { body: { aliases: [{ name: 'live' }] } },
+    });
+    const user = open('edit-transformation');
+
+    await user.click(await screen.findByRole('checkbox', { name: /data transformation/i }));
+    const field = screen.getByRole('combobox', { name: 'AWS Lambda function' });
+    fireEvent.change(field, { target: { value: `${FUNCTION_ARN}:nope` } });
+    const text = /The Lambda function clean has no version or alias/;
+    expect(await screen.findByText(text)).toHaveTextContent('nope');
+    fireEvent.change(field, { target: { value: `${FUNCTION_ARN}:${qualifier}` } });
+
+    if (isMissing) expect(screen.getByText(text)).toHaveTextContent(qualifier);
+    else expect(screen.queryByText(text)).not.toBeInTheDocument();
+    // Once for the function, not for each letter of the name
+    const reads = fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/versions'));
+    expect(reads).toHaveLength(1);
+  });
+
   it('should send the destination with the change and everything else as it was', async () => {
     const url = `${STREAM_URL}/destination`;
     const fetchMock = mockStream(STREAM, { [`PUT ${url}`]: { status: 204 } });

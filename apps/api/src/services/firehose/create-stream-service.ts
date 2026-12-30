@@ -20,6 +20,7 @@ import {
   toS3Delivery,
 } from './destination-input.js';
 import type { FirehoseContext } from './firehose-common.js';
+import { assertFunctionForKeys } from './function-keys.js';
 import {
   changeProcessing,
   toRecordFormatProcessors,
@@ -164,6 +165,7 @@ export async function createFirehoseStream(
   context: FirehoseContext,
   input: CreateFirehoseStreamInput,
 ): Promise<{ name: string }> {
+  assertFunctionForKeys(input);
   const { name, roleArn, sourceStreamArn } = input;
   const settings: DestinationSettings = {
     destination: input.destination,

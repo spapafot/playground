@@ -49,12 +49,18 @@ export function buildPartitionQuery(keys: readonly PartitionKey[]): string {
   return `{${parts.join(',')}}`;
 }
 
-/** The names of the keys that a prefix takes from the query, not those of a Lambda function. */
+/**
+ * The names of the keys that a prefix takes from the query, not those of a Lambda function. Firehose
+ * leaves out the spaces around them.
+ */
 export function queryKeysIn(prefix: string): string[] {
-  return [...prefix.matchAll(QUERY_KEY_PATTERN)].map(([, name = '']) => name);
+  return [...prefix.matchAll(QUERY_KEY_PATTERN)].map(([, name = '']) => name.trim());
 }
 
-/** The names of the keys that a prefix takes from the Lambda function. */
+/**
+ * The names of the keys that a prefix takes from the Lambda function, with the spaces around them:
+ * Firehose does not find such a key, whatever the function returns.
+ */
 export function functionKeysIn(prefix: string): string[] {
   return [...prefix.matchAll(FUNCTION_KEY_PATTERN)].map(([, name = '']) => name);
 }

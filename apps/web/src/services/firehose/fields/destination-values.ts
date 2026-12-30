@@ -257,12 +257,17 @@ function findPrefixKeyError(
   hasFunction: boolean,
 ): string | undefined {
   const queryKeys = queryKeysIn(prefix);
-  const [functionKey] = functionKeysIn(prefix);
+  const functionKeys = functionKeysIn(prefix);
+  const [functionKey] = functionKeys;
   if (queryKeys.length === 0 && functionKey === undefined) {
     return 'Enter a prefix with a partition key, for example !{partitionKeyFromQuery:team}/ or !{partitionKeyFromLambda:team}/.';
   }
   if (functionKey !== undefined && !hasFunction) {
     return `The key "${functionKey}" comes from a Lambda function, but the data transformation is off.`;
+  }
+  const spacedKey = functionKeys.find((key) => key !== key.trim())?.trim();
+  if (spacedKey !== undefined) {
+    return `Enter the key "${spacedKey}" without spaces, for example !{partitionKeyFromLambda:${spacedKey}}/.`;
   }
   if (!hasInlineParsing) {
     return queryKeys.length > 0
