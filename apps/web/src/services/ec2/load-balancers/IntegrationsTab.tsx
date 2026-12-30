@@ -12,6 +12,7 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
 import { resourceHref } from '../../resource-pages';
 import { formatValue } from '../ec2-format';
+import { CloudFrontIntegration } from './CloudFrontIntegration';
 import type { LoadBalancerSummary, WebAclSummary } from './load-balancer-types';
 import { useLoadBalancerWebAcl } from './load-balancers-queries';
 import { AssociateWebAclModal, DisassociateWebAclModal } from './WebAclModals';
@@ -20,7 +21,7 @@ const DETAIL_COLUMNS = 3;
 
 type OpenDialog = { kind: 'associate' } | { kind: 'disassociate'; webAcl: WebAclSummary };
 
-/** The services in front of an Application Load Balancer; the emulator has AWS WAF only. */
+/** The services in front of an Application Load Balancer. */
 export function IntegrationsTab({ loadBalancer }: { loadBalancer: LoadBalancerSummary }) {
   const query = useLoadBalancerWebAcl(loadBalancer.name);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
@@ -29,7 +30,8 @@ export function IntegrationsTab({ loadBalancer }: { loadBalancer: LoadBalancerSu
   const closeDialog = () => setDialog(null);
 
   return (
-    <>
+    <SpaceBetween size="l">
+      <CloudFrontIntegration loadBalancer={loadBalancer} />
       <Container
         header={
           <Header
@@ -101,6 +103,6 @@ export function IntegrationsTab({ loadBalancer }: { loadBalancer: LoadBalancerSu
           onDismiss={closeDialog}
         />
       )}
-    </>
+    </SpaceBetween>
   );
 }

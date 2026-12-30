@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { sampleRow } from '../../cloudfront/cloudfront-test-data';
 import { ec2Paths } from '../ec2-paths';
 import {
   createClassicLoadBalancer,
@@ -53,6 +54,7 @@ function mockDetailApi(
     [loadBalancingUrls.elbv2('web', '/listeners')]: { body: { listeners: [] } },
     [loadBalancingUrls.elbv2('web', '/url')]: { body: { url: null } },
     [WEB_ACLS_URL]: { body: { webAcls: [WEB_ACL] } },
+    '/api/cloudfront/distributions': { body: { distributions: [] } },
     ...extraRoutes,
   });
 }
@@ -356,6 +358,34 @@ describe('Integrations tab', () => {
       'href',
       '/waf/web-acls/create',
     );
+  });
+
+  it('should list only the distributions with the load balancer as an origin', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const dnsName = createLoadBalancer().dnsName!;
+    mockDetailApi({
+      [webAclUrl]: { body: { webAcl: null } },
+      '/api/cloudfront/distributions': {
+        body: {
+          distributions: [
+            { ...sampleRow, id: 'E1WEB', originDomainNames: ['shop.test', dnsName] },
+            { ...sampleRow, id: 'E1OTHER', originDomainNames: [`${dnsName}1`] },
+          ],
+        },
+      },
+    });
+    renderApp(ec2Paths.loadBalancer('web'));
+
+    // Act
+    await user.click(await screen.findByRole('tab', { name: 'Integrations' }));
+
+    // Assert
+    expect(await screen.findByRole('link', { name: 'E1WEB' })).toHaveAttribute(
+      'href',
+      '/cloudfront/distributions/E1WEB',
+    );
+    expect(screen.queryByText('E1OTHER')).not.toBeInTheDocument();
   });
 
   it('should link the web ACL and keep it chosen when the list cannot be loaded', async () => {

@@ -718,8 +718,8 @@ export const help: ServiceHelp = {
       receive the requests of a listener. Its health check finds the targets that work.
     `,
     'Optimize with service integrations': `
-      Connects other AWS services with the load balancer, such as CloudFront, WAF for protection
-      against attacks, or Global Accelerator for a faster way through the network.
+      Connects other AWS services with the load balancer: CloudFront, which answers from its cache
+      in front of it, and AWS WAF for protection against attacks.
     `,
     'Auto Scaling groups': `
       A group keeps a number of instances running and replaces those that fail. Scaling policies

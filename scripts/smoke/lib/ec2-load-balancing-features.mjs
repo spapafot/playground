@@ -60,6 +60,11 @@ async function editNetworkSettings({ page, flash, screenshot }) {
 
 async function protectWithWebAcl({ page, flash, webAclName, screenshot }) {
   await page.getByRole('tab', { name: 'Integrations' }).click();
+  // The form made the distribution together with the load balancer
+  await page
+    .getByRole('table', { name: 'Amazon CloudFront' })
+    .getByRole('row', { name: /Enabled/ })
+    .waitFor();
   await page.getByText('No web ACL protects this load balancer.').waitFor();
   await page.getByRole('button', { name: 'Associate web ACL' }).click();
   const dialog = page.getByRole('dialog', { name: 'Associate web ACL' });

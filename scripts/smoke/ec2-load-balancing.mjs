@@ -308,6 +308,7 @@ async function createApplicationLoadBalancer(page) {
   await page.getByRole('checkbox', { name: /us-east-1b/ }).check();
   await page.getByRole('button', { name: /^Remove default/ }).waitFor();
   await chooseTargetGroup(page);
+  await page.getByRole('checkbox', { name: /^Amazon CloudFront/ }).check();
   await screenshot(page, 'create-application-load-balancer');
   await page.getByRole('button', { name: 'Create load balancer', exact: true }).click();
   await expectFlash(page, `Successfully created load balancer: ${albName}`);
@@ -573,7 +574,19 @@ async function deleteImportedCertificate() {
   }
 }
 
+/** The one that the form of the load balancer made. */
+async function deleteDistribution() {
+  const response = await api('GET', '/cloudfront/distributions');
+  const { distributions = [] } = await response.json();
+  for (const { id } of distributions.filter(({ name }) => name === albName)) {
+    await api('PUT', `/cloudfront/distributions/${id}/state`, { isEnabled: false });
+    const deleted = await api('DELETE', `/cloudfront/distributions/${id}`);
+    if (!deleted.ok) throw new Error(await deleted.text());
+  }
+}
+
 async function cleanUp() {
+  await deleteDistribution().catch((error) => log(`Distribution kept: ${error.message}`));
   await api('DELETE', `/ec2/trust-stores/${trustStoreName}`).catch(() => {});
   await api('DELETE', `/ec2/load-balancers/elbv2/${albName}`).catch(() => {});
   await api('DELETE', `/ec2/load-balancers/classic/${classicName}`).catch(() => {});
