@@ -296,11 +296,11 @@ export const responseHeadersPolicyKind: PolicyKind<
       new ListResponseHeadersPoliciesCommand({ Marker }),
     );
     return {
-      items: (list?.Items ?? []).map(({ Type, ResponseHeadersPolicy: policy }) => ({
+      Items: (list?.Items ?? []).map(({ Type, ResponseHeadersPolicy: policy }) => ({
         type: Type,
         policy: toAnswer(policy),
       })),
-      nextMarker: list?.NextMarker,
+      NextMarker: list?.NextMarker,
     };
   },
   read: async (client, Id) => {

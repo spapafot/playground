@@ -123,11 +123,11 @@ export const cachePolicyKind: PolicyKind<CachePolicyConfig, CachePolicySettings>
   listPage: async (client, Marker) => {
     const { CachePolicyList: list } = await client.send(new ListCachePoliciesCommand({ Marker }));
     return {
-      items: (list?.Items ?? []).map(({ Type, CachePolicy: policy }) => ({
+      Items: (list?.Items ?? []).map(({ Type, CachePolicy: policy }) => ({
         type: Type,
         policy: toAnswer(policy),
       })),
-      nextMarker: list?.NextMarker,
+      NextMarker: list?.NextMarker,
     };
   },
   read: async (client, Id) => {

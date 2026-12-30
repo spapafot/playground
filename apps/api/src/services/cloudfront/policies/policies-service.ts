@@ -2,6 +2,7 @@ import type { CloudFrontClient } from '@aws-sdk/client-cloudfront';
 import { type BehaviorUse, findBehaviorUses } from '../behaviors/behavior-uses.js';
 import { listDistributionSummaries } from '../distributions/distribution-store.js';
 import { mergeChanges } from '../merge-changes.js';
+import { readAllItems } from '../read-all-items.js';
 import { deleteWithETag, saveWithETag } from '../save-with-etag.js';
 import { cachePolicyKind } from './cache-policy.js';
 import { originRequestPolicyKind } from './origin-request-policy.js';
@@ -60,18 +61,9 @@ export function createPolicyService<Config extends PolicyConfig, Settings extend
     };
   }
 
-  /** The SDK has no paginators for policies. */
   async function listStored(): Promise<StoredPolicy<Config>[]> {
-    const policies: StoredPolicy<Config>[] = [];
-    let marker: string | undefined;
-    do {
-      const page = await kind.listPage(getClient(), marker);
-      policies.push(
-        ...page.items.map(({ type, policy }) => toStored(policy, type === MANAGED_TYPE)),
-      );
-      marker = page.nextMarker || undefined;
-    } while (marker);
-    return policies;
+    const policies = await readAllItems((marker) => kind.listPage(getClient(), marker));
+    return policies.map(({ type, policy }) => toStored(policy, type === MANAGED_TYPE));
   }
 
   async function listPolicyOptions(): Promise<PolicyOption[]> {

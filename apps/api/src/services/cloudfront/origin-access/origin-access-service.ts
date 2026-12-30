@@ -13,6 +13,7 @@ import {
 } from '@aws-sdk/client-cloudfront';
 import { listDistributionSummaries } from '../distributions/distribution-store.js';
 import { mergeChanges } from '../merge-changes.js';
+import { readAllItems } from '../read-all-items.js';
 import { deleteWithETag, saveWithETag } from '../save-with-etag.js';
 
 export interface OriginAccessControlSettings {
@@ -69,18 +70,13 @@ export function createOriginAccessService(getClient: () => CloudFrontClient) {
   }
 
   async function listOriginAccessControls(): Promise<OriginAccessControlDto[]> {
-    const controls: OriginAccessControlDto[] = [];
-    let marker: string | undefined;
-    do {
+    const controls = await readAllItems(async (Marker) => {
       const { OriginAccessControlList: page } = await getClient().send(
-        new ListOriginAccessControlsCommand({ Marker: marker }),
+        new ListOriginAccessControlsCommand({ Marker }),
       );
-      controls.push(
-        ...(page?.Items ?? []).map((item) => ({ id: item.Id ?? '', ...toSettings(item) })),
-      );
-      marker = page?.NextMarker || undefined;
-    } while (marker);
-    return controls;
+      return page;
+    });
+    return controls.map((item) => ({ id: item.Id ?? '', ...toSettings(item) }));
   }
 
   async function getOriginAccessControl(id: string): Promise<OriginAccessControlDetailDto> {

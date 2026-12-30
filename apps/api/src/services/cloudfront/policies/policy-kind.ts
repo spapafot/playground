@@ -1,4 +1,5 @@
 import type { CloudFrontClient } from '@aws-sdk/client-cloudfront';
+import type { ItemPage } from '../read-all-items.js';
 
 /** Which headers, cookies or query strings a policy takes. */
 export interface NameChoice {
@@ -44,10 +45,7 @@ export interface PolicyKind<Config extends PolicyConfig, Settings extends Policy
   listPage: (
     client: CloudFrontClient,
     marker: string | undefined,
-  ) => Promise<{
-    items: { type: string | undefined; policy: PolicyAnswer<Config> }[];
-    nextMarker: string | undefined;
-  }>;
+  ) => Promise<ItemPage<{ type: string | undefined; policy: PolicyAnswer<Config> }>>;
   read: (
     client: CloudFrontClient,
     id: string,

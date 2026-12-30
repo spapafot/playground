@@ -100,11 +100,11 @@ export const originRequestPolicyKind: PolicyKind<
       new ListOriginRequestPoliciesCommand({ Marker }),
     );
     return {
-      items: (list?.Items ?? []).map(({ Type, OriginRequestPolicy: policy }) => ({
+      Items: (list?.Items ?? []).map(({ Type, OriginRequestPolicy: policy }) => ({
         type: Type,
         policy: toAnswer(policy),
       })),
-      nextMarker: list?.NextMarker,
+      NextMarker: list?.NextMarker,
     };
   },
   read: async (client, Id) => {
