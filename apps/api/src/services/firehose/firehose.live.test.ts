@@ -1,13 +1,27 @@
 import {
   CloudWatchLogsClient,
+  CreateLogGroupCommand,
+  CreateLogStreamCommand,
   DeleteLogGroupCommand,
   FilterLogEventsCommand,
+  PutLogEventsCommand,
+  PutSubscriptionFilterCommand,
 } from '@aws-sdk/client-cloudwatch-logs';
+import {
+  CreateDeliveryStreamCommand,
+  DescribeDeliveryStreamCommand,
+  type ExtendedS3DestinationConfiguration,
+  FirehoseClient,
+  type Processor,
+  type ProcessorParameterName,
+  type ProcessorType,
+} from '@aws-sdk/client-firehose';
 import {
   CreateRoleCommand,
   DeleteRoleCommand,
   DeleteRolePolicyCommand,
   IAMClient,
+  ListRolePoliciesCommand,
   PutRolePolicyCommand,
 } from '@aws-sdk/client-iam';
 import {
@@ -81,6 +95,7 @@ const clients = new ClientFactory(config, new EmulatorConnection(config));
 const getKinesis = clients.provider('live-fh-kinesis', (base) => new KinesisClient(base));
 const getLambda = clients.provider('live-fh-lambda', (base) => new LambdaClient(base));
 const getLogs = clients.provider('live-fh-logs', (base) => new CloudWatchLogsClient(base));
+const getFirehose = clients.provider('live-fh-firehose', (base) => new FirehoseClient(base));
 const getIam = clients.provider('live-fh-iam', (base) => new IAMClient(base));
 
 const name = uniqueName('pg-fh-live');
@@ -206,38 +221,101 @@ async function createStream(
     hasErrorLogging: true,
     ...changes,
   });
-  await vi.waitFor(async () => expect((await readStream(streamName)).status).toBe('ACTIVE'), WAIT);
+  await waitUntilActive(streamName);
   return streamName;
 }
 
-async function createFunction(): Promise<void> {
-  const trust = {
-    Version: '2012-10-17',
-    Statement: [
-      { Effect: 'Allow', Principal: { Service: 'lambda.amazonaws.com' }, Action: 'sts:AssumeRole' },
-    ],
-  };
+async function waitUntilActive(streamName: string): Promise<void> {
+  await vi.waitFor(async () => expect((await readStream(streamName)).status).toBe('ACTIVE'), WAIT);
+}
+
+const processor = (
+  type: ProcessorType,
+  parameters: Partial<Record<ProcessorParameterName, string>>,
+): Processor => ({
+  Type: type,
+  Parameters: Object.entries(parameters).map(([parameter, value]) => ({
+    ParameterName: parameter as ProcessorParameterName,
+    ParameterValue: value,
+  })),
+});
+
+/** As another tool does it, with settings that Playground itself wouldn't send. */
+async function createStreamElsewhere(
+  suffix: string,
+  changes: Partial<ExtendedS3DestinationConfiguration>,
+): Promise<string> {
+  const streamName = `${name}-${suffix}`;
+  createdStreams.push(streamName);
+  await getFirehose().send(
+    new CreateDeliveryStreamCommand({
+      DeliveryStreamName: streamName,
+      ExtendedS3DestinationConfiguration: {
+        RoleARN: roleArn,
+        BucketARN: `arn:aws:s3:::${bucket}`,
+        ...changes,
+      },
+    }),
+  );
+  await waitUntilActive(streamName);
+  return streamName;
+}
+
+async function describeDestination(streamName: string) {
+  const { DeliveryStreamDescription: stream } = await getFirehose().send(
+    new DescribeDeliveryStreamCommand({ DeliveryStreamName: streamName }),
+  );
+  return stream?.Destinations?.[0]?.ExtendedS3DestinationDescription;
+}
+
+/** A role that `service` can assume, with one policy that allows `action` everywhere. */
+async function createRole(
+  policy: { RoleName: string; PolicyName: string },
+  service: string,
+  action: string,
+): Promise<string> {
   const { Role: role } = await getIam().send(
     new CreateRoleCommand({
-      RoleName: functionRoleName,
-      AssumeRolePolicyDocument: JSON.stringify(trust),
+      RoleName: policy.RoleName,
+      AssumeRolePolicyDocument: JSON.stringify({
+        Version: '2012-10-17',
+        Statement: [{ Effect: 'Allow', Principal: { Service: service }, Action: 'sts:AssumeRole' }],
+      }),
     }),
   );
   await getIam().send(
     new PutRolePolicyCommand({
-      ...LOGS_POLICY,
+      ...policy,
       PolicyDocument: JSON.stringify({
         Version: '2012-10-17',
-        Statement: [{ Effect: 'Allow', Action: 'logs:*', Resource: '*' }],
+        Statement: [{ Effect: 'Allow', Action: action, Resource: '*' }],
       }),
     }),
   );
+  return role?.Arn ?? '';
+}
+
+async function deleteRole(policy: { RoleName: string; PolicyName: string }): Promise<void> {
+  // IAM refuses this while the role has another policy
+  await getIam().send(new DeleteRolePolicyCommand(policy));
+  await getIam().send(new DeleteRoleCommand({ RoleName: policy.RoleName }));
+}
+
+async function listPolicies(role: string): Promise<string[]> {
+  const { PolicyNames: names = [] } = await getIam().send(
+    new ListRolePoliciesCommand({ RoleName: role }),
+  );
+  return names;
+}
+
+async function createFunction(): Promise<void> {
+  const functionRoleArn = await createRole(LOGS_POLICY, 'lambda.amazonaws.com', 'logs:*');
   const { FunctionArn: arn = '' } = await getLambda().send(
     new CreateFunctionCommand({
       FunctionName: name,
       Runtime: 'nodejs22.x',
       Handler: 'index.handler',
-      Role: role?.Arn,
+      Role: functionRoleArn,
       Code: { ZipFile: zipSync({ 'index.js': strToU8(FUNCTION_SOURCE) }) },
     }),
   );
@@ -296,8 +374,7 @@ describeLive('Amazon Data Firehose against the emulator', () => {
     }, WAIT);
     await call('DELETE', `/service-roles/${roleName}`);
     await getLambda().send(new DeleteFunctionCommand({ FunctionName: name }));
-    await getIam().send(new DeleteRolePolicyCommand(LOGS_POLICY));
-    await getIam().send(new DeleteRoleCommand({ RoleName: functionRoleName }));
+    await deleteRole(LOGS_POLICY);
     await getLogs()
       .send(new DeleteLogGroupCommand({ logGroupName: functionLogGroup }))
       .catch(() => undefined);
@@ -387,9 +464,12 @@ describeLive('Amazon Data Firehose against the emulator', () => {
   it(
     'should sort records by the keys of a jq expression',
     async () => {
-      const partitionQuery = '{team:.team}';
+      // As the form writes them: jq takes these two only in quotation marks
+      const partitionQuery = '{team:.team,"1st":.first,"day-of":.day}';
+      const prefix =
+        'parts/!{partitionKeyFromQuery:team}/!{partitionKeyFromQuery:1st}-!{partitionKeyFromQuery:day-of}/';
       const streamName = await createStream('parts', {
-        destination: s3Destination('parts/!{partitionKeyFromQuery:team}/', {
+        destination: s3Destination(prefix, {
           errorPrefix: 'parts-errors/!{firehose:error-output-type}/',
           bufferSizeMb: 64,
           bufferIntervalSeconds: 60,
@@ -399,7 +479,10 @@ describeLive('Amazon Data Firehose against the emulator', () => {
           partitionQuery,
         }),
       });
-      await put(streamName, '{"team":"web"}{"team":"data"}');
+      await put(
+        streamName,
+        '{"team":"web","first":1,"day":"mon"}{"team":"data","first":2,"day":"tue"}',
+      );
 
       expect((await readStream(streamName)).destination).toMatchObject({
         isPartitioned: true,
@@ -407,8 +490,8 @@ describeLive('Amazon Data Firehose against the emulator', () => {
         deaggregation: { type: 'JSON' },
         partitionQuery,
       });
-      expect((await firstObject('parts/web/')).text).toContain('"web"');
-      expect((await firstObject('parts/data/')).text).toContain('"data"');
+      expect((await firstObject('parts/web/1-mon/')).text).toContain('"web"');
+      expect((await firstObject('parts/data/2-tue/')).text).toContain('"data"');
     },
     TIMEOUT_MS,
   );
@@ -518,15 +601,121 @@ describeLive('Amazon Data Firehose against the emulator', () => {
   );
 
   it(
-    'should change the role for the delivery and the backup',
+    'should keep what another tool set while other settings change',
+    async () => {
+      const lambda = processor('Lambda', {
+        LambdaArn: functionArn,
+        NumberOfRetries: '1',
+        RoleArn: roleArn,
+        BufferSizeInMBs: '5',
+        BufferIntervalInSeconds: '60',
+      });
+      const delimiters = [
+        processor('RecordDeAggregation', { SubRecordType: 'DELIMITED', Delimiter: '|' }),
+        processor('AppendDelimiterToRecord', { Delimiter: '|END|' }),
+      ] as const;
+      const queryOf = (query: string) =>
+        processor('MetadataExtraction', {
+          MetadataExtractionQuery: query,
+          JsonParsingEngine: 'JQ-1.6',
+        });
+      const logging = { LogGroupName: '/own/group', LogStreamName: 'own-stream' };
+      const streamName = await createStreamElsewhere('elsewhere', {
+        Prefix: 'elsewhere/!{partitionKeyFromQuery:team}/',
+        ErrorOutputPrefix: 'elsewhere-errors/!{firehose:error-output-type}/',
+        BufferingHints: { SizeInMBs: 64, IntervalInSeconds: 60 },
+        DynamicPartitioningConfiguration: { Enabled: true },
+        CloudWatchLoggingOptions: { Enabled: true, ...logging },
+        ProcessingConfiguration: {
+          Enabled: true,
+          Processors: [delimiters[0], lambda, queryOf('{team:.team}'), delimiters[1]],
+        },
+      });
+
+      const { destination, transformation } = await readStream(streamName);
+      await send('PUT', `/streams/${streamName}/destination`, {
+        value: { ...destination, bufferSizeMb: 100, partitionQuery: '{team:.group}' },
+        loaded: destination,
+      });
+      await send('PUT', `/streams/${streamName}/transformation`, {
+        value: { ...transformation, decompressesLogs: true },
+        loaded: transformation,
+      });
+      await send('PUT', `/streams/${streamName}/error-logging`, { value: false, loaded: true });
+      await send('PUT', `/streams/${streamName}/error-logging`, { value: true, loaded: false });
+
+      const stored = await describeDestination(streamName);
+      expect(stored?.ProcessingConfiguration?.Processors).toEqual([
+        processor('Decompression', { CompressionFormat: 'GZIP' }),
+        delimiters[0],
+        lambda,
+        queryOf('{team:.group}'),
+        delimiters[1],
+      ]);
+      expect(stored?.CloudWatchLoggingOptions).toEqual({ Enabled: true, ...logging });
+      expect(stored?.BufferingHints?.SizeInMBs).toBe(100);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    'should deliver only the messages of log events once that is turned on',
+    async () => {
+      const streamName = await createStream('logs');
+      const { transformation, arn } = await readStream(streamName);
+      await send('PUT', `/streams/${streamName}/transformation`, {
+        value: { ...transformation, decompressesLogs: true, extractsMessages: true },
+        loaded: transformation,
+      });
+      const logGroupName = `/${name}/source`;
+      const policy = { RoleName: `${name}-logs`, PolicyName: 'firehose' };
+      const logsRoleArn = await createRole(policy, 'logs.amazonaws.com', 'firehose:*');
+      await getLogs().send(new CreateLogGroupCommand({ logGroupName }));
+      try {
+        await getLogs().send(new CreateLogStreamCommand({ logGroupName, logStreamName: 'app' }));
+        await getLogs().send(
+          new PutSubscriptionFilterCommand({
+            logGroupName,
+            filterName: 'to-firehose',
+            filterPattern: '',
+            destinationArn: arn,
+            roleArn: logsRoleArn,
+          }),
+        );
+        await getLogs().send(
+          new PutLogEventsCommand({
+            logGroupName,
+            logStreamName: 'app',
+            logEvents: [{ timestamp: Date.now(), message: 'order received' }],
+          }),
+        );
+
+        expect((await firstObject('logs/')).text.trim()).toBe('order received');
+      } finally {
+        await getLogs().send(new DeleteLogGroupCommand({ logGroupName }));
+        await deleteRole(policy);
+      }
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    'should change the role for the delivery, the backup and the function',
     async () => {
       const secondRole = `${name}-role2`;
       const streamName = await createStream('role', {
+        transformation: {
+          lambda: { functionArn, bufferSizeMb: 1, bufferIntervalSeconds: 0 },
+          decompressesLogs: false,
+          extractsMessages: false,
+        },
         backup: {
           mode: 'Enabled',
           settings: backupTo('role-source/'),
         },
       });
+      const policyName = `PlaygroundFirehose-${streamName}`;
+      expect(await listPolicies(roleName)).toContain(policyName);
       const { role } = await send<{ role: { arn: string } }>('POST', '/service-roles', {
         roleName: secondRole,
       });
@@ -537,8 +726,20 @@ describeLive('Amazon Data Firehose against the emulator', () => {
         });
         await put(streamName, 'by the second role');
 
-        expect((await readStream(streamName)).roleArn).toBe(role.arn);
-        expect((await firstObject('role/')).text).toBe('by the second role');
+        expect(await readStream(streamName)).toMatchObject({
+          roleArn: role.arn,
+          backupRoleArn: role.arn,
+          functionRoleArn: role.arn,
+        });
+        expect((await firstObject('role/')).text).toBe('BY THE SECOND ROLE');
+        const copy = await firstObject('role-source/', { wait: BACKUP_WAIT });
+        expect(copy.text.trim()).toBe('by the second role');
+        // The permission for this stream went along with it
+        expect(await listPolicies(roleName)).not.toContain(policyName);
+        expect(await listPolicies(secondRole)).toEqual([policyName]);
+
+        await send('DELETE', `/streams/${streamName}`);
+        expect(await listPolicies(secondRole)).toEqual([]);
       } finally {
         await call('DELETE', `/service-roles/${secondRole}`);
       }
@@ -547,41 +748,16 @@ describeLive('Amazon Data Firehose against the emulator', () => {
   );
 
   it('should not touch the permissions of a role that Playground did not make', async () => {
-    const ownRole = `${name}-own`;
-    const { Role: role } = await getIam().send(
-      new CreateRoleCommand({
-        RoleName: ownRole,
-        AssumeRolePolicyDocument: JSON.stringify({
-          Version: '2012-10-17',
-          Statement: [
-            {
-              Effect: 'Allow',
-              Principal: { Service: 'firehose.amazonaws.com' },
-              Action: 'sts:AssumeRole',
-            },
-          ],
-        }),
-      }),
-    );
+    const policy = { RoleName: `${name}-own`, PolicyName: 'own' };
+    const ownRoleArn = await createRole(policy, 'firehose.amazonaws.com', 's3:*');
     try {
-      await getIam().send(
-        new PutRolePolicyCommand({
-          RoleName: ownRole,
-          PolicyName: 'own',
-          PolicyDocument: JSON.stringify({
-            Version: '2012-10-17',
-            Statement: [{ Effect: 'Allow', Action: 's3:*', Resource: '*' }],
-          }),
-        }),
-      );
-      const streamName = await createStream('own', { roleArn: role?.Arn });
+      const streamName = await createStream('own', { roleArn: ownRoleArn });
       await put(streamName, 'own role');
 
       expect((await firstObject('own/')).text).toBe('own role');
+      expect(await listPolicies(policy.RoleName)).toEqual(['own']);
     } finally {
-      await getIam().send(new DeleteRolePolicyCommand({ RoleName: ownRole, PolicyName: 'own' }));
-      // IAM refuses this while the role has another policy
-      await getIam().send(new DeleteRoleCommand({ RoleName: ownRole }));
+      await deleteRole(policy);
     }
   });
 

@@ -8,7 +8,7 @@ The saved console pages are of 2026-12-29. They hold account values, so they are
 
 Built without a capture (from console conventions):
 
-- The dialogs "Configure enhanced fan-out" and "Deregister consumer", and the consumers table with rows.
+- The dialogs "Configure enhanced fan-out", "Deregister consumer" and "Delete policy", and the consumers table with rows.
 - The page for a data stream sharing policy, and the tab with a policy.
 - The page "Edit record distribution strategy".
 - The fields of the starting positions "At sequence number", "After sequence number" and "At timestamp", and the message when there is nothing more to read.
