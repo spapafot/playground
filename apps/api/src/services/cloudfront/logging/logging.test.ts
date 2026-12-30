@@ -302,6 +302,22 @@ describe('the log destinations of a distribution', () => {
       expect(inputsOf(DeleteDeliveryDestinationCommand)).toEqual([{ name: OWN_DESTINATION }]);
     });
 
+    it('should leave a destination whose name only begins like one of Playground', async () => {
+      mockDeliveries([stored]);
+      const name = `${OWN_SOURCE}-backup`;
+      logs.on(DescribeDeliveryDestinationsCommand).resolves({
+        deliveryDestinations: [{ name, arn: ARN }],
+      });
+      logs.on(DescribeDeliveryDestinationsCommand, { nextToken: 'more' }).resolves({});
+
+      const { body } = await send('GET', DELIVERIES);
+      expect(body.logDeliveries).toMatchObject([{ foreignDestinationName: name }]);
+      expect((await send('DELETE', DISTRIBUTION)).status).toBe(204);
+
+      expect(inputsOf(DeleteDeliveryCommand)).toEqual([]);
+      expect(inputsOf(DeleteDeliveryDestinationCommand)).toEqual([]);
+    });
+
     it('should go also from a source that was made elsewhere, which stays', async () => {
       const deliverySourceName = 'by-hand';
       mockDeliveries(

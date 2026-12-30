@@ -59,6 +59,7 @@ const LOG_TYPE = 'ACCESS_LOGS';
 /** As the console names the sources and destinations that it makes. */
 const NAME_PREFIX = 'CreatedByCloudFront';
 const RANDOM_LENGTH = 8;
+const RANDOM_PATTERN = new RegExp(`^[0-9a-f]{${RANDOM_LENGTH}}$`);
 const BY_HAND = 'Delete it by hand with the API of CloudWatch Logs.';
 
 function sourceNameOf(distributionId: string): string {
@@ -67,7 +68,9 @@ function sourceNameOf(distributionId: string): string {
 
 /** Playground makes a destination of its own for each delivery, so its name tells for both. */
 function isMadeHere(distributionId: string, destination: DeliveryDestination | undefined): boolean {
-  return destination?.name?.startsWith(`${sourceNameOf(distributionId)}-`) ?? false;
+  const { name = '' } = destination ?? {};
+  const prefix = `${sourceNameOf(distributionId)}-`;
+  return name.startsWith(prefix) && RANDOM_PATTERN.test(name.slice(prefix.length));
 }
 
 /** The answer to the delete of a source or a destination that another delivery uses. */
