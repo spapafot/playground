@@ -92,6 +92,37 @@ describe('list of distributions', () => {
       ],
     });
   });
+
+  it('should leave out a distribution that was deleted before its tags were read', async () => {
+    // Arrange
+    const summaries = ['E1', 'E2'].map((id) => ({
+      Id: id,
+      ARN: `arn:${id}`,
+      Status: 'Deployed',
+      Enabled: true,
+    })) as DistributionSummary[];
+    cloudFront
+      .on(ListDistributionsCommand)
+      .resolves({
+        DistributionList: {
+          Marker: '',
+          MaxItems: 2,
+          IsTruncated: false,
+          Quantity: 2,
+          Items: summaries,
+        },
+      })
+      .on(ListTagsForResourceCommand)
+      .resolves({ Tags: { Items: [] } })
+      .on(ListTagsForResourceCommand, { Resource: 'arn:E1' })
+      .rejects(cloudFrontError('NoSuchResource', 404));
+
+    // Act
+    const { body } = await send('GET', '/distributions');
+
+    // Assert
+    expect(body.distributions.map(({ id }: { id: string }) => id)).toEqual(['E2']);
+  });
 });
 
 describe('one distribution', () => {
@@ -306,6 +337,19 @@ describe('state of a distribution', () => {
     });
   });
 
+  it('should delete again when it was changed in the moment between', async () => {
+    // Arrange
+    mockDistribution(cloudFront, fullConfig());
+    cloudFront.on(DeleteDistributionCommand).rejectsOnce(staleETagError()).resolves({});
+
+    // Act
+    const { status } = await send('DELETE', PATH);
+
+    // Assert
+    expect(status).toBe(204);
+    expect(cloudFront.commandCalls(DeleteDistributionCommand)).toHaveLength(2);
+  });
+
   it('should answer 404 for a missing distribution', async () => {
     // Arrange
     cloudFront
@@ -417,6 +461,11 @@ describe('create distribution', () => {
   it('should remove the distribution and the access control when the bucket policy fails', async () => {
     // Arrange
     s3.on(PutBucketPolicyCommand).rejects(cloudFrontError('AccessDenied', 403, 'Access Denied'));
+    // As the emulator answers until the new distribution is deployed
+    cloudFront
+      .on(DeleteDistributionCommand)
+      .rejectsOnce(cloudFrontError('DistributionNotDisabled', 409))
+      .resolves({});
 
     // Act
     const { status, body } = await send('POST', '/distributions', input);
@@ -425,11 +474,27 @@ describe('create distribution', () => {
     expect(status).toBe(403);
     expect(body.error.message).toBe('Access Denied');
     expect(savedConfigs(cloudFront)[0]?.Enabled).toBe(false);
-    expect(cloudFront.commandCalls(DeleteDistributionCommand)).toHaveLength(1);
+    expect(cloudFront.commandCalls(DeleteDistributionCommand)).toHaveLength(2);
     expect(cloudFront.commandCalls(DeleteOriginAccessControlCommand)[0]?.args[0].input).toEqual({
       Id: 'E1NEW',
       IfMatch: 'access-tag',
     });
+  });
+
+  it('should make nothing when the policy of the bucket cannot be read', async () => {
+    // Arrange
+    s3.on(GetBucketPolicyCommand).rejects(
+      cloudFrontError('NoSuchBucket', 404, 'The specified bucket does not exist'),
+    );
+
+    // Act
+    const { status, body } = await send('POST', '/distributions', input);
+
+    // Assert
+    expect(status).toBe(404);
+    expect(body.error.message).toBe('The specified bucket does not exist');
+    expect(cloudFront.commandCalls(CreateOriginAccessControlCommand)).toHaveLength(0);
+    expect(cloudFront.commandCalls(CreateDistributionWithTagsCommand)).toHaveLength(0);
   });
 
   it('should name what stays when it cannot be removed', async () => {

@@ -4,6 +4,7 @@ import {
   CloudFrontClient,
   CreateInvalidationCommand,
   CreateOriginAccessControlCommand,
+  DeleteOriginAccessControlCommand,
   GetOriginAccessControlCommand,
   ListCachePoliciesCommand,
   ListDistributionsCommand,
@@ -216,6 +217,29 @@ describe('origin access controls', () => {
       IfMatch: 'second',
       OriginAccessControlConfig: { Description: 'Mine', SigningBehavior: 'never' },
     });
+  });
+
+  it('should delete again when it was changed in the moment between', async () => {
+    // Arrange
+    cloudFront
+      .on(GetOriginAccessControlCommand)
+      .resolvesOnce({ ETag: 'old' })
+      .resolves({ ETag: 'new' })
+      .on(DeleteOriginAccessControlCommand)
+      .rejectsOnce(staleETagError())
+      .resolves({});
+
+    // Act
+    const { status } = await send('DELETE', '/origin-access-controls/A1');
+
+    // Assert
+    expect(status).toBe(204);
+    expect(
+      cloudFront.commandCalls(DeleteOriginAccessControlCommand).map((call) => call.args[0].input),
+    ).toEqual([
+      { Id: 'A1', IfMatch: 'old' },
+      { Id: 'A1', IfMatch: 'new' },
+    ]);
   });
 
   it('should answer 409 for a taken name', async () => {

@@ -179,6 +179,7 @@ Left out: the logging rows, "Cache tag header", "Continuous deployment" and the 
 - An origin that can't be reached fails over only when 502 or 504 is among the criteria, because the emulator counts it as one of these. A behavior with an origin group can allow every method, which AWS refuses.
 - The website of a bucket and a load balancer without a certificate answer only HTTP, an API only HTTPS. The other protocol gets 502 or 504.
 - An error page and the error that it replaces are cached for the error caching minimum TTL, by the same key as an answer. With `CachingDisabled` the query string is no part of that key.
+- A distribution that was just disabled can't be deleted before it is deployed again: "The distribution you are trying to delete has not been disabled." (409). A create that fails after the distribution was made waits for that before it takes the distribution back.
 - An update must name every member of an origin and of a behavior. Only a create fills in the missing ones. It answers `PreconditionFailed` (412) for an old ETag.
 - The emulator takes the same path pattern twice, the same origin name twice, an origin domain with a protocol, an origin path without a slash and the alternate domain name of another distribution. Playground refuses all of them but the last.
 - A certificate that ACM hasn't issued is refused when the distribution has an alternate domain name, and so is a name that the certificate doesn't cover.

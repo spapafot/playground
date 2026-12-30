@@ -20,15 +20,26 @@ export function invalidInputError(message: string): Error {
   return clientError('InvalidInput', message, HTTP_BAD_REQUEST);
 }
 
+interface SdkError {
+  name?: string;
+  $metadata?: { httpStatusCode?: number };
+}
+
 /** Somebody else saved between the read and the write, so the ETag of the read is an old one. */
 export function isStaleETag(error: unknown): boolean {
-  const { name, $metadata } = (error ?? {}) as {
-    name?: string;
-    $metadata?: { httpStatusCode?: number };
-  };
+  const { name, $metadata } = (error ?? {}) as SdkError;
   return (
     name === 'PreconditionFailed' ||
     name === 'InvalidIfMatchVersion' ||
     $metadata?.httpStatusCode === HTTP_PRECONDITION_FAILED
   );
+}
+
+export function isMissing(error: unknown): boolean {
+  return ((error ?? {}) as SdkError).$metadata?.httpStatusCode === HTTP_NOT_FOUND;
+}
+
+/** A distribution that was just disabled counts as enabled until the change is deployed. */
+export function isNotDisabledYet(error: unknown): boolean {
+  return ((error ?? {}) as SdkError).name === 'DistributionNotDisabled';
 }

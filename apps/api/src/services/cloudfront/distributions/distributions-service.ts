@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import {
   type CloudFrontClient,
   CreateDistributionWithTagsCommand,
@@ -10,10 +11,16 @@ import { readEach } from '../../shared/read-each.js';
 import { withReportedRollback } from '../../shared/reported-rollback.js';
 import type { TagMap, TagsChange } from '../../shared/save-tags.js';
 import { type BehaviorSettings, newDefaultBehavior } from '../behaviors/behavior-settings.js';
+import { isMissing, isNotDisabledYet } from '../cloudfront-errors.js';
 import { mergeChanges } from '../merge-changes.js';
 import type { OriginAccessService } from '../origin-access/origin-access-service.js';
-import { bucketNameFromDomain, grantBucketRead } from '../origins/bucket-access-service.js';
+import {
+  bucketNameFromDomain,
+  grantBucketRead,
+  readBucketPolicy,
+} from '../origins/bucket-access-service.js';
 import { newOrigin, type OriginSettings } from '../origins/origin-settings.js';
+import { deleteWithETag } from '../save-with-etag.js';
 import {
   type DistributionDetailDto,
   type DistributionDto,
@@ -43,6 +50,10 @@ export interface CreateDistributionInput {
 const MAX_NAME_PART = 40;
 const RANDOM_LENGTH = 8;
 
+/** The emulator deploys a new distribution within a second. */
+const DISABLE_TIMEOUT_MS = 10_000;
+const DISABLE_POLL_INTERVAL_MS = 200;
+
 export function createDistributionsService(
   getClient: () => CloudFrontClient,
   getS3: () => S3Client,
@@ -50,9 +61,16 @@ export function createDistributionsService(
 ) {
   async function listDistributions(): Promise<DistributionDto[]> {
     const client = getClient();
-    return readEach(await listDistributionSummaries(client), async (summary) =>
-      toDistribution(summary, await readTags(client, summary.ARN ?? '')),
-    );
+    const rows = await readEach(await listDistributionSummaries(client), async (summary) => {
+      try {
+        return [toDistribution(summary, await readTags(client, summary.ARN ?? ''))];
+      } catch (error) {
+        // Deleted since the list was read
+        if (isMissing(error)) return [];
+        throw error;
+      }
+    });
+    return rows.flat();
   }
 
   async function countDistributions(): Promise<number> {
@@ -79,14 +97,34 @@ export function createDistributionsService(
   }
 
   async function deleteDistribution(distributionId: string): Promise<void> {
-    const { eTag } = await readConfig(getClient(), distributionId);
-    await getClient().send(new DeleteDistributionCommand({ Id: distributionId, IfMatch: eTag }));
+    await deleteWithETag(
+      `Distribution ${distributionId}`,
+      async () => (await readConfig(getClient(), distributionId)).eTag,
+      (eTag) =>
+        getClient().send(new DeleteDistributionCommand({ Id: distributionId, IfMatch: eTag })),
+    );
+  }
+
+  async function disableAndDelete(distributionId: string): Promise<void> {
+    await setEnabled(distributionId, false);
+    const deadline = Date.now() + DISABLE_TIMEOUT_MS;
+    for (;;) {
+      try {
+        await deleteDistribution(distributionId);
+        return;
+      } catch (error) {
+        if (!isNotDisabledYet(error) || Date.now() > deadline) throw error;
+      }
+      await delay(DISABLE_POLL_INTERVAL_MS);
+    }
   }
 
   /** The parts that belong together: all of them stay or none. */
   async function createDistribution(input: CreateDistributionInput): Promise<{ id: string }> {
     const { origin, behavior, grantsOriginAccess } = input;
     const bucketName = origin.kind === 's3' ? bucketNameFromDomain(origin.domainName) : null;
+    // Before anything is made: the usual failure is a bucket that doesn't exist
+    if (grantsOriginAccess && bucketName) await readBucketPolicy(getS3(), bucketName);
     return withReportedRollback('Delete it by hand.', async (onFailure) => {
       let originAccessControlId = origin.originAccessControlId;
       if (grantsOriginAccess) {
@@ -121,10 +159,10 @@ export function createDistributionsService(
         }),
       );
       const id = created?.Id ?? '';
-      onFailure(async () => {
-        await setEnabled(id, false);
-        await deleteDistribution(id);
-      }, `The distribution ${id} was created and is still there.`);
+      onFailure(
+        () => disableAndDelete(id),
+        `The distribution ${id} was created and is still there.`,
+      );
       if (grantsOriginAccess && bucketName) {
         await grantBucketRead(getS3(), bucketName, { id, arn: created?.ARN ?? '' });
       }

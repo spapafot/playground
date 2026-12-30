@@ -17,6 +17,19 @@ interface VersionedResource<State> {
   write: (state: State, eTag: string | undefined) => Promise<unknown>;
 }
 
+/** Runs `attempt` again when the ETag that it read was an old one at the moment of its write. */
+async function retryWhileStale(subject: string, attempt: () => Promise<void>): Promise<void> {
+  for (let count = 1; count <= MAX_ATTEMPTS; count += 1) {
+    try {
+      await attempt();
+      return;
+    } catch (error) {
+      if (!isStaleETag(error)) throw error;
+    }
+  }
+  throw changedSinceOpenedError(subject);
+}
+
 /**
  * CloudFront replaces its resources as a whole. So each save reads the resource again, puts only
  * the user's change on top of it and writes the result with the ETag of that read. `change` gets
@@ -27,16 +40,20 @@ export async function saveWithETag<State>(
   { subject, read, write }: VersionedResource<State>,
   change: (state: State) => State,
 ): Promise<void> {
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+  await retryWhileStale(subject, async () => {
     const { state, eTag } = await read();
     const changed = change(state);
-    if (isDeepStrictEqual(changed, state)) return;
-    try {
-      await write(changed, eTag);
-      return;
-    } catch (error) {
-      if (!isStaleETag(error)) throw error;
-    }
-  }
-  throw changedSinceOpenedError(subject);
+    if (!isDeepStrictEqual(changed, state)) await write(changed, eTag);
+  });
+}
+
+/** Deletes with the ETag of a fresh read, also when somebody else saved in between. */
+export async function deleteWithETag(
+  subject: string,
+  readETag: () => Promise<string | undefined>,
+  remove: (eTag: string | undefined) => Promise<unknown>,
+): Promise<void> {
+  await retryWhileStale(subject, async () => {
+    await remove(await readETag());
+  });
 }

@@ -36,7 +36,11 @@ export function bucketReadStatement(
   };
 }
 
-async function readBucketPolicy(client: S3Client, bucketName: string) {
+/** Undefined when the bucket has none. Fails for a bucket that doesn't exist. */
+export async function readBucketPolicy(
+  client: S3Client,
+  bucketName: string,
+): Promise<string | undefined> {
   try {
     return (await client.send(new GetBucketPolicyCommand({ Bucket: bucketName }))).Policy;
   } catch (error) {

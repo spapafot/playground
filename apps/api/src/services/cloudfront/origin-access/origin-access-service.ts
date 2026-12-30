@@ -13,7 +13,7 @@ import {
 } from '@aws-sdk/client-cloudfront';
 import { listDistributionSummaries } from '../distributions/distribution-store.js';
 import { mergeChanges } from '../merge-changes.js';
-import { saveWithETag } from '../save-with-etag.js';
+import { deleteWithETag, saveWithETag } from '../save-with-etag.js';
 
 export interface OriginAccessControlSettings {
   name: string;
@@ -133,8 +133,11 @@ export function createOriginAccessService(getClient: () => CloudFrontClient) {
   }
 
   async function deleteOriginAccessControl(id: string): Promise<void> {
-    const { eTag } = await readControl(id);
-    await getClient().send(new DeleteOriginAccessControlCommand({ Id: id, IfMatch: eTag }));
+    await deleteWithETag(
+      `The origin access control ${id}`,
+      async () => (await readControl(id)).eTag,
+      (eTag) => getClient().send(new DeleteOriginAccessControlCommand({ Id: id, IfMatch: eTag })),
+    );
   }
 
   return {

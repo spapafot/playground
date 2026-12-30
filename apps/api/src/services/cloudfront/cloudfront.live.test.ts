@@ -3,6 +3,7 @@ import {
   CreateBucketCommand,
   DeleteBucketCommand,
   DeleteObjectCommand,
+  PutBucketPolicyCommand,
   PutObjectCommand,
 } from '@aws-sdk/client-s3';
 import { afterAll, beforeAll, expect, it } from 'vitest';
@@ -18,6 +19,7 @@ import type { PolicyOptions } from './policies/policies-service.js';
 const TEST_TIMEOUT_MS = 60_000;
 const DEPLOY_TIMEOUT_MS = 20_000;
 const POLL_INTERVAL_MS = 300;
+const ALMOST_FULL_POLICY_LENGTH = 20_300;
 const PREFIX = 'pg-cf-live';
 const bucketName = uniqueName(PREFIX);
 const DOMAIN = `${bucketName}.s3.us-east-1.amazonaws.com`;
@@ -116,7 +118,7 @@ const origin: OriginSettings = {
   httpVersion: null,
 };
 
-async function createDistribution(grantsOriginAccess: boolean): Promise<string> {
+async function createInput(domainName: string, grantsOriginAccess: boolean) {
   const policies: PolicyOptions = await expectOk('GET', '/policy-options');
   const cachePolicyId = policies.cachePolicies.find(
     (policy) => policy.name === 'Managed-CachingOptimized',
@@ -134,14 +136,19 @@ async function createDistribution(grantsOriginAccess: boolean): Promise<string> 
     legacyCache: null,
     isSmoothStreaming: false,
   };
-  const { distribution } = await expectOk('POST', '/distributions', {
+  return {
     name: `${PREFIX}-shop`,
     description: PREFIX,
     tags: {},
-    origin,
+    origin: { ...origin, domainName },
     behavior,
     grantsOriginAccess,
-  });
+  };
+}
+
+async function createDistribution(grantsOriginAccess: boolean): Promise<string> {
+  const input = await createInput(DOMAIN, grantsOriginAccess);
+  const { distribution } = await expectOk('POST', '/distributions', input);
   distributionIds.push(distribution.id);
   const created = await getDistribution(distribution.id);
   const accessControlId = created.origins[0]?.originAccessControlId;
@@ -171,7 +178,73 @@ afterAll(async () => {
   await s3().send(new DeleteBucketCommand({ Bucket: bucketName }));
 }, TEST_TIMEOUT_MS);
 
+/** What a failed create left behind for the bucket. */
+async function leftovers(bucket: string) {
+  const { distributions } = await expectOk('GET', '/distributions');
+  const { originAccessControls } = await expectOk('GET', '/origin-access-controls');
+  return {
+    distributions: distributions.filter(({ originDomainNames }: { originDomainNames: string[] }) =>
+      originDomainNames.some((domainName) => domainName.startsWith(`${bucket}.`)),
+    ),
+    accessControls: originAccessControls.filter(({ name }: { name: string }) =>
+      name.startsWith(`oac-${bucket}`),
+    ),
+  };
+}
+
+/** A policy with no room for one more statement: S3 takes up to 20 KB. */
+function fullPolicy(bucket: string): string {
+  const Resource: string[] = [];
+  const toText = () =>
+    JSON.stringify({
+      Version: '2012-10-17',
+      Statement: [
+        {
+          Effect: 'Allow',
+          Principal: { AWS: 'arn:aws:iam::000000000000:root' },
+          Action: 's3:GetObject',
+          Resource,
+        },
+      ],
+    });
+  while (toText().length < ALMOST_FULL_POLICY_LENGTH) {
+    Resource.push(`arn:aws:s3:::${bucket}/${Resource.length}/${'x'.repeat(50)}`);
+  }
+  return toText();
+}
+
 describeLive('CloudFront (live)', () => {
+  it(
+    'should leave nothing behind when the new distribution cannot be let into its bucket',
+    async () => {
+      // Arrange
+      const missingBucket = uniqueName(`${PREFIX}-none`);
+      const fullBucket = uniqueName(`${PREFIX}-full`);
+      await s3().send(new CreateBucketCommand({ Bucket: fullBucket }));
+      try {
+        await s3().send(
+          new PutBucketPolicyCommand({ Bucket: fullBucket, Policy: fullPolicy(fullBucket) }),
+        );
+        for (const [bucket, status, code] of [
+          [missingBucket, 404, 'NoSuchBucket'],
+          [fullBucket, 400, 'MalformedPolicy'],
+        ] as const) {
+          // Act
+          const domainName = `${bucket}.s3.us-east-1.amazonaws.com`;
+          const answer = await send('POST', '/distributions', await createInput(domainName, true));
+
+          // Assert
+          expect(answer).toMatchObject({ status, body: { error: { code } } });
+          expect(answer.body.error.message).not.toContain('is still there');
+          expect(await leftovers(bucket)).toEqual({ distributions: [], accessControls: [] });
+        }
+      } finally {
+        await s3().send(new DeleteBucketCommand({ Bucket: fullBucket }));
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+
   it(
     'should serve a private bucket, cache it and ask it again after an invalidation',
     async () => {
