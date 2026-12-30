@@ -1,0 +1,4 @@
+/* As wide as the console's fields for a number, with the unit next to them */
+.firehose-number-field {
+  width: 180px;
+}

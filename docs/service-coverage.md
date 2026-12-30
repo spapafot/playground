@@ -12,8 +12,8 @@ What Playground has built of each service's AWS console, and what is missing. Ch
 | [DynamoDB](service-coverage/dynamodb.md)                  | 43    | 2       | 0       | 0             | 6            |
 | [SNS](service-coverage/sns.md)                            | 38    | 2       | 0       | 0             | 0            |
 | [EventBridge](service-coverage/eventbridge.md)            | 48    | 2       | 0       | 2             | 4            |
-| [Kinesis](service-coverage/kinesis.md)                    | 0     | 0       | 0       | 0             | 0            |
-| [Amazon Data Firehose](service-coverage/firehose.md)      | 0     | 0       | 0       | 0             | 0            |
+| [Kinesis](service-coverage/kinesis.md)                    | 31    | 0       | 0       | 0             | 10           |
+| [Amazon Data Firehose](service-coverage/firehose.md)      | 30    | 0       | 0       | 1             | 5            |
 | [IAM](service-coverage/iam.md)                            | 51    | 3       | 0       | 4             | 3            |
 | [CloudWatch](service-coverage/cloudwatch.md)              | 71    | 3       | 0       | 2             | 12           |
 | [Lambda](service-coverage/lambda.md)                      | 60    | 1       | 0       | 1             | 5            |
