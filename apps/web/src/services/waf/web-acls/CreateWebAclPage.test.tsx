@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { wafPaths } from '../waf-paths';
 import {
+  distributionCandidate,
   protectedCandidate,
   restApiCandidate,
   webAclKey,
@@ -143,6 +144,42 @@ describe('CreateWebAclPage', () => {
     expect(await rowOf('Core rule set')).not.toHaveTextContent(/emulator|localhost/);
   });
 
+  it('should create a global web ACL that protects a distribution', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...createRoutes,
+      '/api/waf/resources?scope=CLOUDFRONT': { body: { resources: [distributionCandidate] } },
+      '/api/waf/managed-rule-groups?scope=CLOUDFRONT': { body: { managedRuleGroups: [] } },
+      [`POST ${CREATE_ROUTE}`]: { status: 201, body: { webAcl: webAclRow } },
+    });
+    await openCreatePage();
+
+    await user.click(screen.getByRole('button', { name: 'Add resources' }));
+    await user.click(
+      await screen.findByRole('menuitem', { name: 'Add CloudFront or Amplify resources' }),
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Select resources to protect' });
+    await user.click(
+      await within(dialog).findByRole('checkbox', { name: `Select ${distributionCandidate.name}` }),
+    );
+    expect(within(dialog).getByText('Amazon CloudFront distribution')).toBeInTheDocument();
+    expect(within(dialog).getByText(/is protected by old\./)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Add' }));
+    expect(screen.getByRole('radio', { name: /^CloudFront \(Global\)/ })).toBeChecked();
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'shop');
+    await user.click(screen.getByRole('button', SUBMIT));
+
+    await screen.findByText('Protection pack (web ACL) shop was created.');
+    expect(getRequestBodies(fetchMock, 'POST', CREATE_ROUTE)).toMatchObject([
+      {
+        scope: 'CLOUDFRONT',
+        resources: [
+          { arn: distributionCandidate.arn, webAclArn: distributionCandidate.webAcl?.arn },
+        ],
+      },
+    ]);
+  });
+
   it('should keep the scope and the chosen groups when no resource is added', async () => {
     const user = userEvent.setup();
     mockApi({
@@ -153,7 +190,9 @@ describe('CreateWebAclPage', () => {
     await user.click(await screen.findByRole('checkbox', { name: 'Select Core rule set' }));
 
     await user.click(screen.getByRole('button', { name: 'Add resources' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Add Amplify resources' }));
+    await user.click(
+      await screen.findByRole('menuitem', { name: 'Add CloudFront or Amplify resources' }),
+    );
     const dialog = await screen.findByRole('dialog', { name: 'Select resources to protect' });
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 

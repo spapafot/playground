@@ -20,6 +20,12 @@ const DistributionPage = lazy(async () => ({
 const EditSettingsPage = lazy(async () => ({
   default: (await import('./settings/EditSettingsPage')).EditSettingsPage,
 }));
+const EditProtectionsPage = lazy(async () => ({
+  default: (await import('./security/EditProtectionsPage')).EditProtectionsPage,
+}));
+const EditGeoRestrictionPage = lazy(async () => ({
+  default: (await import('./security/EditGeoRestrictionPage')).EditGeoRestrictionPage,
+}));
 const CreateOriginPage = lazy(async () => ({
   default: (await import('./origins/OriginFormPage')).CreateOriginPage,
 }));
@@ -190,6 +196,8 @@ export const cloudFrontService: ServiceDefinition = {
       breadcrumbs: distributionBreadcrumbs,
     },
     formRoute('edit', 'Edit settings', EditSettingsPage),
+    formRoute('security/edit', 'Edit security protections', EditProtectionsPage),
+    formRoute('restrictions/edit', 'Edit geographic restrictions', EditGeoRestrictionPage),
     formRoute('origins/create', 'Create origin', CreateOriginPage),
     formRoute('origins/edit', 'Edit origin', EditOriginPage),
     formRoute('origin-groups/create', 'Create origin group', CreateOriginGroupPage),

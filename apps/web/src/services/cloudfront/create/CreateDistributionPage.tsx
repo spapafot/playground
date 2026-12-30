@@ -6,6 +6,8 @@ import { useWizardSteps, WIZARD_I18N_STRINGS } from '../../../components/use-wiz
 import { useFormFlash } from '../../../shell/use-form-flash';
 import { cloudFrontPaths } from '../cloudfront-paths';
 import { useCreateDistribution } from '../cloudfront-queries';
+import { validateWebAcl } from '../security/web-acl-form';
+import { WebAclFields } from '../security/WebAclFields';
 import {
   type CreateValues,
   initialValues,
@@ -18,7 +20,7 @@ import { GetStartedStep } from './GetStartedStep';
 import { ReviewStep } from './ReviewStep';
 import { SpecifyOriginStep } from './SpecifyOriginStep';
 
-const LAST_STEP = 2;
+const LAST_STEP = 3;
 
 export function CreateDistributionPage() {
   const navigate = useNavigate();
@@ -68,6 +70,21 @@ export function CreateDistributionPage() {
                 steps.showsErrors(1) ? validateOriginStep(values) : { origin: {}, behavior: {} }
               }
               onChange={setValues}
+            />
+          ),
+        },
+        {
+          title: 'Enable security',
+          content: (
+            <WebAclFields
+              values={values.webAcl}
+              errors={steps.showsErrors(2) ? validateWebAcl(values.webAcl) : {}}
+              onChange={(changes) =>
+                setValues((current) => ({
+                  ...current,
+                  webAcl: { ...current.webAcl, ...changes },
+                }))
+              }
             />
           ),
         },

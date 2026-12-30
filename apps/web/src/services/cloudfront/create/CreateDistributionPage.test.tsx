@@ -30,8 +30,15 @@ async function openOriginStep(): Promise<UserEvent> {
   return user;
 }
 
-async function finish(user: UserEvent): Promise<void> {
+/** From the step with the origin. */
+async function openReview(user: UserEvent): Promise<void> {
   await user.click(screen.getByRole('button', { name: 'Next' }));
+  await screen.findByRole('radio', { name: /^Do not enable security protections/ });
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+}
+
+async function finish(user: UserEvent): Promise<void> {
+  await openReview(user);
   await user.click(await screen.findByRole('button', { name: 'Create distribution' }));
 }
 
@@ -42,7 +49,7 @@ describe('CreateDistributionPage', () => {
 
     await user.click(screen.getByRole('combobox', { name: /^S3 origin/ }));
     await user.click(await screen.findByRole('option', { name: /shop-site/ }));
-    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await openReview(user);
     expect(await screen.findByText(/Because you granted CloudFront access/)).toBeInTheDocument();
     expect(await screen.findByText('CachingOptimized')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Create distribution' }));
@@ -67,6 +74,7 @@ describe('CreateDistributionPage', () => {
         cachePolicyId: CACHING_OPTIMIZED,
         allowedMethods: ['GET', 'HEAD'],
       },
+      webAcl: { kind: 'none' },
     });
   });
 
@@ -136,13 +144,13 @@ describe('CreateDistributionPage', () => {
     await user.click(screen.getByRole('radio', { name: 'Customize cache settings' }));
     await user.click(screen.getByRole('radio', { name: 'GET, HEAD, OPTIONS' }));
     await user.click(screen.getByRole('checkbox', { name: /OPTIONS/ }));
-    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await openReview(user);
     for (const text of ['8443', '20', 'TLSv1.1', 'IPv6-only', 'HTTP/1.1']) {
       expect(await screen.findByText(text)).toBeInTheDocument();
     }
     expect(screen.getAllByText('GET, HEAD, OPTIONS')).toHaveLength(2);
 
-    await user.click(screen.getByRole('button', { name: 'Previous' }));
+    await user.click(screen.getByRole('button', { name: 'Edit origin' }));
     expect(screen.getByRole('textbox', { name: /^HTTPS port/ })).toHaveValue('8443');
     await enter(/^Connection attempts/, '2');
     await finish(user);
@@ -246,6 +254,36 @@ describe('CreateDistributionPage', () => {
     await finish(user);
     await waitFor(() => expect(getRequestBodies(fetchMock, 'POST', LIST)).toHaveLength(1));
     expect(getRequestBodies(fetchMock, 'POST', LIST)[0]).toMatchObject({ tags: { team: '' } });
+  });
+
+  it('should create a WAF configuration, or use one of the user', async () => {
+    const arn = 'arn:aws:wafv2:us-east-1:000000000000:global/webacl/front/1';
+    const fetchMock = mockCloudFront({
+      ...created,
+      '/api/cloudfront/web-acls': {
+        body: { webAcls: [{ arn, name: 'front', description: 'For the shop' }] },
+      },
+    });
+    const user = await openOriginStep();
+    await user.type(screen.getByRole('combobox', { name: /^S3 origin/ }), BUCKET_DOMAIN);
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+
+    await user.click(screen.getByRole('radio', { name: /^Enable security protections/ }));
+    await user.click(screen.getByRole('checkbox', { name: /^Use monitor mode/ }));
+    await user.click(screen.getByRole('radio', { name: /^Use existing WAF configuration/ }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByText('Choose a protection pack (web ACL).')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Protection pack \(web ACL\)/ }));
+    await user.click(await screen.findByRole('option', { name: /front/ }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByText('front')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Create distribution' }));
+
+    await waitFor(() => expect(getRequestBodies(fetchMock, 'POST', LIST)).toHaveLength(1));
+    // Without the monitor mode of the other choice
+    expect(getRequestBodies(fetchMock, 'POST', LIST)[0]).toMatchObject({
+      webAcl: { kind: 'existing', arn },
+    });
   });
 
   it('should keep the input when the create fails', async () => {

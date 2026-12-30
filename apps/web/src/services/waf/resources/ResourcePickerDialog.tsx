@@ -9,14 +9,10 @@ import { DialogError } from '../../../components/DialogError';
 import { EmptyState } from '../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import type { FailureMessage } from '../../../shell/notifications';
+import { TYPES_OF_SCOPE } from '../waf-labels';
 import { useResourceCandidates } from '../waf-queries';
 import type { ResourceCandidate, Scope } from '../waf-types';
 import { ResourceChoiceTable } from './ResourceChoiceTable';
-
-const TYPES_OF_SCOPE: Readonly<Record<Scope, string>> = {
-  REGIONAL: 'Application Load Balancers, REST API stages and Amazon Cognito user pools',
-  CLOUDFRONT: 'Amplify apps',
-};
 
 /** What happens to resources that another web ACL protects now. Null without such a resource. */
 function movedResourcesText(resources: readonly ResourceCandidate[]): string | null {

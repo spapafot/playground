@@ -25,7 +25,7 @@ import { hasActionErrors } from '../rules/action-draft';
 import { CustomActionFields } from '../rules/CustomActionFields';
 import { ManagedGroupsTable } from '../rules/ManagedGroupsTable';
 import { wafApi } from '../waf-api';
-import { ADD_RESOURCES_LABELS, MAX_CAPACITY, SCOPE_LABELS } from '../waf-labels';
+import { ADD_RESOURCES_LABELS, MAX_CAPACITY, SCOPE_LABELS, TYPES_OF_SCOPE } from '../waf-labels';
 import { wafPaths } from '../waf-paths';
 import { useWafSave } from '../waf-queries';
 import type { ResourceCandidate, Scope } from '../waf-types';
@@ -131,13 +131,13 @@ function ResourcesSection({ draft, change }: SectionProps) {
               {
                 value: 'REGIONAL',
                 label: SCOPE_LABELS.REGIONAL,
-                description: 'Application Load Balancers, REST APIs and Amazon Cognito user pools',
+                description: TYPES_OF_SCOPE.REGIONAL,
                 disabled: hasResources,
               },
               {
                 value: 'CLOUDFRONT',
                 label: SCOPE_LABELS.CLOUDFRONT,
-                description: 'Amplify apps',
+                description: TYPES_OF_SCOPE.CLOUDFRONT,
                 disabled: hasResources,
               },
             ]}

@@ -129,6 +129,9 @@ export interface DistributionDetail {
   /** In order of precedence, the default behavior last. */
   behaviors: Behavior[];
   errorResponses: ErrorResponse[];
+  /** The ARN of a web ACL, or null for none. */
+  webAclArn: string | null;
+  geoRestriction: GeoRestriction;
   tags: Tags;
 }
 
@@ -140,6 +143,38 @@ export interface CreateDistributionInput {
   behavior: Behavior;
   /** Makes an origin access control, and lets the distribution read the bucket if it is one. */
   grantsOriginAccess: boolean;
+  webAcl: WebAclChoice;
+}
+
+export interface GeoRestriction {
+  type: 'none' | 'whitelist' | 'blacklist';
+  /** ISO codes such as "GR". */
+  countries: string[];
+}
+
+export type WebAclChoice =
+  | { kind: 'none' }
+  | { kind: 'existing'; arn: string }
+  /** A new web ACL with the rule groups that the console recommends. */
+  | { kind: 'recommended'; isMonitoring: boolean };
+
+export interface WebAclOption {
+  arn: string;
+  name: string;
+  description: string | null;
+}
+
+/** "counting" is the monitor mode: the rules match, but block nothing. */
+export type ProtectionState = 'off' | 'counting' | 'on';
+
+export type ProtectionId = 'core' | 'ddos' | 'rateLimiting' | 'sql';
+
+export interface Protections {
+  /** Null without a web ACL. */
+  webAcl: { arn: string; name: string } | null;
+  /** Null when AWS WAF doesn't have the web ACL, or when there is none. */
+  states: Record<ProtectionId, ProtectionState> | null;
+  ruleCount: number;
 }
 
 /** The settings to save, and those that the form was opened with. */

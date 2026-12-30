@@ -1,5 +1,6 @@
 import { AmplifyClient } from '@aws-sdk/client-amplify';
 import { APIGatewayClient } from '@aws-sdk/client-api-gateway';
+import { CloudFrontClient } from '@aws-sdk/client-cloudfront';
 import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-provider';
 import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
@@ -29,6 +30,10 @@ export const wafModule: ServiceModule = {
         (baseConfig) => new CognitoIdentityProviderClient(baseConfig),
       ),
       amplify: clients.provider('waf-amplify', (baseConfig) => new AmplifyClient(baseConfig)),
+      cloudFront: clients.provider(
+        'waf-cloudfront',
+        (baseConfig) => new CloudFrontClient(baseConfig),
+      ),
       cloudwatch: clients.provider(
         'waf-cloudwatch',
         (baseConfig) => new CloudWatchClient(baseConfig),

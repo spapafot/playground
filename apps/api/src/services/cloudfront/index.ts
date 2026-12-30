@@ -4,6 +4,7 @@ import { CloudFrontClient } from '@aws-sdk/client-cloudfront';
 import { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balancing';
 import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
 import { LambdaClient } from '@aws-sdk/client-lambda';
+import { WAFV2Client } from '@aws-sdk/client-wafv2';
 import type { ServiceModule } from '../service-module.js';
 import { createCloudFrontRoutes } from './routes.js';
 
@@ -15,6 +16,7 @@ export const cloudFrontModule: ServiceModule = {
     createCloudFrontRoutes({
       cloudFront: clients.provider('cloudfront', (base) => new CloudFrontClient(base)),
       s3: clients.s3,
+      waf: clients.provider('cloudfront-waf', (base) => new WAFV2Client(base)),
       loadBalancing: clients.provider(
         'cloudfront-elbv2',
         (base) => new ElasticLoadBalancingV2Client(base),

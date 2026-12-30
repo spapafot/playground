@@ -153,6 +153,7 @@ export async function createInput(domainName: string, grantsOriginAccess: boolea
     origin: { ...bucketOrigin, domainName },
     behavior,
     grantsOriginAccess,
+    webAcl: { kind: 'none' },
   };
 }
 
@@ -184,11 +185,16 @@ export class LiveSite {
       ...input,
       behavior: { ...input.behavior, ...behavior },
     });
-    this.distributionIds.push(distribution.id);
-    const created = await getDistribution(distribution.id);
-    const accessControlId = created.origins[0]?.originAccessControlId;
-    if (accessControlId) this.accessControlIds.push(accessControlId);
+    await this.track(distribution.id);
     return distribution.id;
+  }
+
+  /** Deletes a distribution that a test made itself, with the access control of its origin. */
+  async track(distributionId: string): Promise<void> {
+    this.distributionIds.push(distributionId);
+    const { origins } = await getDistribution(distributionId);
+    const accessControlId = origins[0]?.originAccessControlId;
+    if (accessControlId) this.accessControlIds.push(accessControlId);
   }
 
   async deleteDistributions(): Promise<void> {

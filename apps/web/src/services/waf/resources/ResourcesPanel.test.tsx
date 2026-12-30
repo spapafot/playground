@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { wafPaths } from '../waf-paths';
 import {
+  distributionCandidate,
   protectedCandidate,
   protectedLoadBalancer,
   restApiCandidate,
@@ -64,6 +65,28 @@ describe('the resources of a web ACL', () => {
 
     expect(await screen.findByText('shop no longer protects shop-lb.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'DELETE', DISASSOCIATE_ROUTE)).toHaveLength(1);
+  });
+
+  it('should offer the body size limit of distributions, from 16 KB on', async () => {
+    const user = userEvent.setup();
+    const { arn, name, type } = distributionCandidate;
+    mockApi({
+      ...routes,
+      [`GET ${RESOURCES_ROUTE}`]: { body: { resources: [{ arn, name, type }] } },
+    });
+    openPanel();
+
+    expect(await screen.findByRole('radio', { name: /^site/ })).toBeEnabled();
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Edit body size limit for Amazon CloudFront distribution',
+      }),
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Edit body size limit' });
+    await user.click(within(dialog).getByRole('button', { name: /Default \(16 KB\)/ }));
+
+    expect(await screen.findByRole('option', { name: '16 KB' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: '8 KB' })).not.toBeInTheDocument();
   });
 
   it('should say why a deleted resource stays', async () => {

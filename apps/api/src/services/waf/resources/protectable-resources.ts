@@ -10,16 +10,21 @@ import {
   type LoadBalancer,
 } from '@aws-sdk/client-elastic-load-balancing-v2';
 import type { ResourceType, Scope } from '@aws-sdk/client-wafv2';
+import { listTaggedDistributions } from '../../cloudfront/distributions/distribution-store.js';
+import { NAME_TAG } from '../../cloudfront/distributions/distribution-tags.js';
 import { readEach } from '../../shared/read-each.js';
 import type { WafContext } from '../waf-context.js';
 
-/** The types whose requests the emulator checks, distributions aside: those name their web ACL. */
-export const RESOURCE_TYPES = {
+/** The types that WAF itself lists for a web ACL. The emulator checks the requests of all of them. */
+export const LISTED_TYPES = {
   REGIONAL: ['APPLICATION_LOAD_BALANCER', 'API_GATEWAY', 'COGNITO_USER_POOL'],
   CLOUDFRONT: ['AMPLIFY'],
 } as const satisfies Record<Scope, readonly ResourceType[]>;
 
-export type ProtectableType = (typeof RESOURCE_TYPES)[Scope][number];
+/** WAF has no resource type for a distribution, only the name of its body size limit. */
+export const DISTRIBUTION_TYPE = 'CLOUDFRONT';
+
+export type ProtectableType = (typeof LISTED_TYPES)[Scope][number] | typeof DISTRIBUTION_TYPE;
 
 export interface ProtectableResource {
   arn: string;
@@ -108,6 +113,16 @@ async function listAmplifyApps({ amplify }: WafContext): Promise<ProtectableReso
   return apps.map((app) => ({ arn: app.appArn ?? '', name: app.name ?? '', type: 'AMPLIFY' }));
 }
 
+async function listDistributions({ cloudFront }: WafContext): Promise<ProtectableResource[]> {
+  const distributions = await listTaggedDistributions(cloudFront());
+  return distributions.map(({ summary: { ARN: arn = '', Id: id = '' }, tags }) => ({
+    arn,
+    // Several distributions can have the same name
+    name: tags[NAME_TAG] ? `${tags[NAME_TAG]} (${id})` : id,
+    type: DISTRIBUTION_TYPE,
+  }));
+}
+
 /** Everything that a web ACL of the scope can protect. */
 export async function listProtectableResources(
   context: WafContext,
@@ -115,7 +130,7 @@ export async function listProtectableResources(
 ): Promise<ProtectableResource[]> {
   const listers =
     scope === 'CLOUDFRONT'
-      ? [listAmplifyApps]
+      ? [listDistributions, listAmplifyApps]
       : [listLoadBalancers, listRestApiStages, listUserPools];
   return (await Promise.all(listers.map((list) => list(context)))).flat();
 }

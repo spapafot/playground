@@ -26,6 +26,7 @@ import { ErrorPagesTab } from '../error-pages/ErrorPagesTab';
 import { InvalidationsTab } from '../invalidations/InvalidationsTab';
 import { DistributionActions } from '../list/DistributionActions';
 import { OriginsTab } from '../origins/OriginsTab';
+import { SecurityTab } from '../security/SecurityTab';
 import { GeneralTab } from '../settings/GeneralTab';
 import { LoadedDistribution } from './LoadedDistribution';
 import { TagsTab } from './TagsTab';
@@ -33,6 +34,7 @@ import { TagsTab } from './TagsTab';
 const TAB_PARAM = 'tab';
 const TAB_TITLES: Readonly<Record<DistributionTab, string>> = {
   general: 'General',
+  security: 'Security',
   origins: 'Origins',
   behaviors: 'Behaviors',
   errors: 'Error pages',
@@ -46,6 +48,8 @@ function tabContent(tab: DistributionTab, props: BehaviorsTabProps) {
   switch (tab) {
     case 'general':
       return <GeneralTab distribution={distribution} />;
+    case 'security':
+      return <SecurityTab distribution={distribution} />;
     case 'origins':
       return <OriginsTab distribution={distribution} />;
     case 'behaviors':

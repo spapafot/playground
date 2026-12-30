@@ -5,11 +5,14 @@ import type { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-ba
 import type { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
 import type { LambdaClient } from '@aws-sdk/client-lambda';
 import type { S3Client } from '@aws-sdk/client-s3';
+import type { WAFV2Client } from '@aws-sdk/client-wafv2';
 
 /** The clients of CloudFront and of the services whose resources can be an origin. */
 export interface CloudFrontContext {
   cloudFront: () => CloudFrontClient;
   s3: () => S3Client;
+  /** For the web ACLs that check the requests of a distribution. */
+  waf: () => WAFV2Client;
   loadBalancing: () => ElasticLoadBalancingV2Client;
   classicLoadBalancing: () => ElasticLoadBalancingClient;
   restApis: () => APIGatewayClient;

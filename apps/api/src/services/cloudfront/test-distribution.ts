@@ -16,6 +16,7 @@ import { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balanci
 import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
 import { LambdaClient } from '@aws-sdk/client-lambda';
 import { S3Client } from '@aws-sdk/client-s3';
+import { WAFV2Client } from '@aws-sdk/client-wafv2';
 import type { AwsStub } from 'aws-sdk-client-mock';
 import { toApiError } from '../../emulator/errors.js';
 import type { TagMap } from '../shared/save-tags.js';
@@ -239,6 +240,7 @@ export function createTestRoutes() {
   const { routes } = createCloudFrontRoutes({
     cloudFront: () => new CloudFrontClient({}),
     s3: () => s3,
+    waf: () => new WAFV2Client({}),
     loadBalancing: () => new ElasticLoadBalancingV2Client({}),
     classicLoadBalancing: () => new ElasticLoadBalancingClient({}),
     restApis: () => new APIGatewayClient({}),

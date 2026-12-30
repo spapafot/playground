@@ -5,16 +5,25 @@ import {
   ListResourcesForWebACLCommand,
   type Scope,
 } from '@aws-sdk/client-wafv2';
+import {
+  listDistributionArnsOf,
+  nameFromWebAclArn,
+  readWebAclArn,
+  saveWebAclArn,
+} from '../../cloudfront/security/web-acl-store.js';
 import { changedSinceOpenedError } from '../../shared/loaded-state.js';
 import { readEach } from '../../shared/read-each.js';
 import { type OnFailure, withReportedRollback } from '../../shared/reported-rollback.js';
 import type { WafContext } from '../waf-context.js';
 import {
+  DISTRIBUTION_TYPE,
+  LISTED_TYPES,
   listProtectableResources,
   type ProtectableResource,
   type ProtectableType,
-  RESOURCE_TYPES,
 } from './protectable-resources.js';
+
+const DISTRIBUTION_ARN = /^arn:[^:]+:cloudfront::\d+:distribution\/(?<id>[^/]+)$/;
 
 /** The web ACL that a resource has now. */
 export interface ResourceWebAclDto {
@@ -40,21 +49,39 @@ export interface ResourceChoice {
   webAclArn: string | null;
 }
 
+/** Null for the ARN of another resource. */
+function distributionIdFromArn(arn: string): string | null {
+  return DISTRIBUTION_ARN.exec(arn)?.groups?.['id'] ?? null;
+}
+
 async function getWebAclOf(
-  { waf }: WafContext,
+  context: WafContext,
   resourceArn: string,
 ): Promise<ResourceWebAclDto | null> {
-  const { WebACL: webAcl } = await waf().send(
-    new GetWebACLForResourceCommand({ ResourceArn: resourceArn }),
-  );
+  const distributionId = distributionIdFromArn(resourceArn);
+  if (distributionId) {
+    const arn = await readWebAclArn(context.cloudFront(), distributionId);
+    return arn ? { arn, name: nameFromWebAclArn(arn) } : null;
+  }
+  const { WebACL: webAcl } = await context
+    .waf()
+    .send(new GetWebACLForResourceCommand({ ResourceArn: resourceArn }));
   return webAcl?.ARN ? { arn: webAcl.ARN, name: webAcl.Name ?? '' } : null;
 }
 
+/** `before` is the web ACL that the resource has now. */
 async function setWebAcl(
-  { waf }: WafContext,
+  context: WafContext,
   resourceArn: string,
   webAclArn: string | null,
+  before: string | null,
 ): Promise<void> {
+  const { waf, cloudFront } = context;
+  const distributionId = distributionIdFromArn(resourceArn);
+  if (distributionId) {
+    await saveWebAclArn(cloudFront, distributionId, webAclArn, before);
+    return;
+  }
   if (webAclArn === null) {
     await waf().send(new DisassociateWebACLCommand({ ResourceArn: resourceArn }));
     return;
@@ -62,20 +89,27 @@ async function setWebAcl(
   await waf().send(new AssociateWebACLCommand({ ResourceArn: resourceArn, WebACLArn: webAclArn }));
 }
 
-async function listAssociatedArns(
-  { waf }: WafContext,
+interface AssociatedResource {
+  arn: string;
+  type: ProtectableType;
+}
+
+async function listAssociated(
+  context: WafContext,
   webAclArn: string,
   scope: Scope,
-): Promise<{ arn: string; type: ProtectableType }[]> {
-  const lists = await Promise.all(
-    RESOURCE_TYPES[scope].map(async (type: ProtectableType) => {
-      const { ResourceArns: arns = [] } = await waf().send(
-        new ListResourcesForWebACLCommand({ WebACLArn: webAclArn, ResourceType: type }),
-      );
-      return arns.map((arn) => ({ arn, type }));
-    }),
+): Promise<AssociatedResource[]> {
+  const lists = LISTED_TYPES[scope].map(async (type): Promise<AssociatedResource[]> => {
+    const { ResourceArns: arns = [] } = await context
+      .waf()
+      .send(new ListResourcesForWebACLCommand({ WebACLArn: webAclArn, ResourceType: type }));
+    return arns.map((arn) => ({ arn, type }));
+  });
+  if (scope === 'REGIONAL') return (await Promise.all(lists)).flat();
+  const distributions = listDistributionArnsOf(context.cloudFront(), webAclArn).then((arns) =>
+    arns.map((arn): AssociatedResource => ({ arn, type: DISTRIBUTION_TYPE })),
   );
-  return lists.flat();
+  return (await Promise.all([distributions, ...lists])).flat();
 }
 
 /**
@@ -95,11 +129,11 @@ export async function associateResources(
     throw changedSinceOpenedError(`The web ACL of ${choice.arn}`);
   });
   for (const [index, { arn }] of choices.entries()) {
-    const before = current[index]?.arn;
+    const before = current[index]?.arn ?? null;
     if (before === webAclArn) continue;
-    await setWebAcl(context, arn, webAclArn);
+    await setWebAcl(context, arn, webAclArn, before);
     onFailure(
-      () => setWebAcl(context, arn, before ?? null),
+      () => setWebAcl(context, arn, before, webAclArn),
       `The new web ACL could not be taken off ${arn} again.`,
     );
   }
@@ -118,7 +152,7 @@ export function createResourcesService(context: WafContext) {
     /** The emulator also lists load balancers, user pools and apps that were deleted. */
     async listProtected(webAclArn: string, scope: Scope): Promise<ProtectedResourceDto[]> {
       const [associated, existing] = await Promise.all([
-        listAssociatedArns(context, webAclArn, scope),
+        listAssociated(context, webAclArn, scope),
         listProtectableResources(context, scope),
       ]);
       const names = new Map(existing.map(({ arn, name }) => [arn, name]));
@@ -137,7 +171,7 @@ export function createResourcesService(context: WafContext) {
       if (webAcl && webAcl.arn !== webAclArn) {
         throw changedSinceOpenedError(`The web ACL of ${resourceArn}`);
       }
-      await setWebAcl(context, resourceArn, null);
+      await setWebAcl(context, resourceArn, null, webAcl?.arn ?? null);
     },
   };
 }

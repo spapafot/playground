@@ -282,6 +282,33 @@ export const help: ServiceHelp = {
       Tells how CloudFront handled the request, for example whether the answer came from the cache.
       The sampling rate is the percentage of the answers that get the header.
     `,
+    'Web Application Firewall (WAF)': `
+      AWS WAF checks each request before CloudFront looks into its cache. What it blocks gets the
+      answer 403 and never reaches the origin. The rules are in a protection pack, which is also
+      called a web ACL.
+
+      A new WAF configuration has three rule groups that AWS manages: the Amazon IP reputation list,
+      the core rule set and the known bad inputs. You find it in AWS WAF under the name
+      CreatedByCloudFront and can change its rules there. The core rule set also blocks requests
+      without a user agent.
+    `,
+    'Security - Web Application Firewall (WAF)': `
+      Which protections the rules of the protection pack (web ACL) give the distribution. Monitor mode
+      means that the rules only count the requests that they match.
+
+      Core protections are the rule groups that a new WAF configuration has. Rules inside of rule
+      groups of your own are not looked at here: open the web ACL in AWS WAF to see them all.
+
+      A web ACL that you take off the distribution stays in AWS WAF.
+    `,
+    'CloudFront geographic restrictions': `
+      Lets only viewers of some countries in, or keeps those of some countries out. The others get the
+      answer 403. The restriction covers the whole distribution.
+
+      The emulator counts every request from this computer as one from the United States. To try
+      another country, send the header CloudFront-Viewer-Country with its code, for example GR. On
+      AWS, viewers cannot choose their country that way.
+    `,
     'Function associations': `
       Functions that change a request or an answer on its way. A CloudFront function runs at the
       viewer events. It has to be published. A Lambda@Edge function can run at all four events, and

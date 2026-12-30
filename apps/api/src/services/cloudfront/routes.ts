@@ -27,6 +27,8 @@ import {
 } from './origins/origin-options-service.js';
 import { createOriginsService } from './origins/origins-service.js';
 import { createPolicyRoutes } from './policies/policy-routes.js';
+import { createProtectionsService } from './security/protections-service.js';
+import { createSecurityRoutes, webAclChoiceSchema } from './security/security-routes.js';
 
 const CREATED = 201;
 const NO_CONTENT = 204;
@@ -38,6 +40,7 @@ const createDistributionSchema = z.object({
   origin: z.object(originFields),
   behavior: z.object(behaviorFields),
   grantsOriginAccess: z.boolean(),
+  webAcl: webAclChoiceSchema,
 });
 const newBehaviorSchema = z.object({ ...behaviorFields, pathPattern: pathPatternSchema });
 const behaviorEditSchema = editBody(behaviorFields, loadedSchema(behaviorFields)).refine(
@@ -49,7 +52,8 @@ const errorCodeSchema = z.object({ errorCode: z.coerce.number().int() });
 export function createCloudFrontRoutes(context: CloudFrontContext) {
   const { cloudFront, s3 } = context;
   const originAccess = createOriginAccessService(cloudFront);
-  const distributions = createDistributionsService(cloudFront, s3, originAccess);
+  const protections = createProtectionsService(cloudFront, context.waf);
+  const distributions = createDistributionsService(cloudFront, s3, originAccess, protections);
   const origins = createOriginsService(cloudFront);
   const bucketAccess = createBucketAccessService(cloudFront, s3);
   const behaviors = createBehaviorsService(cloudFront);
@@ -244,6 +248,8 @@ export function createCloudFrontRoutes(context: CloudFrontContext) {
     .route('/distributions', originRoutes)
     .route('/distributions', behaviorRoutes)
     .route('/distributions', invalidationRoutes)
+    .route('/distributions', createSecurityRoutes(cloudFront, protections))
+    .get('/web-acls', async (c) => c.json({ webAcls: await protections.listWebAcls() }))
     .route('/origin-access-controls', originAccessRoutes)
     .route('/', createPolicyRoutes(cloudFront))
     .route('/functions', createFunctionRoutes(cloudFront))

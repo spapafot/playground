@@ -7,7 +7,7 @@ export const help: ServiceHelp = {
       A protection pack, or web ACL, holds the rules for the web requests to your resources. AWS WAF
       checks a request against the rules in their order. The first rule that allows or blocks it
       decides, and the default action applies to a request that no rule stopped. A regional web ACL
-      protects load balancers, REST APIs and user pools. One for CloudFront protects
+      protects load balancers, REST APIs and user pools. One for CloudFront protects distributions and
       Amplify apps.
     `,
     'Select resources to protect': `

@@ -7,11 +7,10 @@ import {
   GetDistributionCommand,
 } from '@aws-sdk/client-cloudfront';
 import type { S3Client } from '@aws-sdk/client-s3';
-import { readEach } from '../../shared/read-each.js';
 import { withReportedRollback } from '../../shared/reported-rollback.js';
 import type { TagMap, TagsChange } from '../../shared/save-tags.js';
 import { type BehaviorSettings, newDefaultBehavior } from '../behaviors/behavior-settings.js';
-import { isMissing, isNotDisabledYet } from '../cloudfront-errors.js';
+import { isNotDisabledYet } from '../cloudfront-errors.js';
 import { mergeChanges } from '../merge-changes.js';
 import type { OriginAccessService } from '../origin-access/origin-access-service.js';
 import {
@@ -21,6 +20,7 @@ import {
 } from '../origins/bucket-access-service.js';
 import { newOrigin, type OriginSettings } from '../origins/origin-settings.js';
 import { deleteWithETag } from '../save-with-etag.js';
+import type { ProtectionsService, WebAclChoice } from '../security/protections-service.js';
 import {
   type DistributionDetailDto,
   type DistributionDto,
@@ -28,7 +28,12 @@ import {
   toDistributionDetail,
 } from './distribution-mappers.js';
 import { applySettings, type DistributionSettings, toSettings } from './distribution-settings.js';
-import { listDistributionSummaries, readConfig, saveDistribution } from './distribution-store.js';
+import {
+  listDistributionSummaries,
+  listTaggedDistributions,
+  readConfig,
+  saveDistribution,
+} from './distribution-store.js';
 import { changeTags, NAME_TAG, readTags, toTagItems } from './distribution-tags.js';
 
 export type SettingsEdit = DistributionSettings & { loaded?: DistributionSettings };
@@ -44,6 +49,7 @@ export interface CreateDistributionInput {
    * the origin is one.
    */
   grantsOriginAccess: boolean;
+  webAcl: WebAclChoice;
 }
 
 /** Names of origin access controls have up to 64 characters, and bucket names up to 63. */
@@ -58,19 +64,11 @@ export function createDistributionsService(
   getClient: () => CloudFrontClient,
   getS3: () => S3Client,
   originAccess: OriginAccessService,
+  protections: ProtectionsService,
 ) {
   async function listDistributions(): Promise<DistributionDto[]> {
-    const client = getClient();
-    const rows = await readEach(await listDistributionSummaries(client), async (summary) => {
-      try {
-        return [toDistribution(summary, await readTags(client, summary.ARN ?? ''))];
-      } catch (error) {
-        // Deleted since the list was read
-        if (isMissing(error)) return [];
-        throw error;
-      }
-    });
-    return rows.flat();
+    const distributions = await listTaggedDistributions(getClient());
+    return distributions.map(({ summary, tags }) => toDistribution(summary, tags));
   }
 
   async function countDistributions(): Promise<number> {
@@ -143,6 +141,7 @@ export function createDistributionsService(
         );
         originAccessControlId = id;
       }
+      const webAclArn = await protections.resolveWebAcl(input.webAcl, onFailure);
       const { Distribution: created } = await getClient().send(
         new CreateDistributionWithTagsCommand({
           DistributionConfigWithTags: {
@@ -153,6 +152,7 @@ export function createDistributionsService(
               IsIPV6Enabled: true,
               Origins: { Quantity: 1, Items: [newOrigin({ ...origin, originAccessControlId })] },
               DefaultCacheBehavior: newDefaultBehavior(behavior),
+              WebACLId: webAclArn ?? '',
             },
             Tags: toTagItems({ ...input.tags, ...(input.name && { [NAME_TAG]: input.name }) }),
           },

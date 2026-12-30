@@ -9,7 +9,7 @@ const ORIGIN_ACCESS = `${CLOUDFRONT_BASE_PATH}/origin-access`;
 
 /** The page of a distribution opens one of these with `?tab=`. */
 export type DistributionTab =
-  'general' | 'origins' | 'behaviors' | 'errors' | 'invalidations' | 'tags';
+  'general' | 'security' | 'origins' | 'behaviors' | 'errors' | 'invalidations' | 'tags';
 
 /** The page of a function opens one of these with `?tab=`. */
 export type FunctionTab = 'build' | 'test' | 'publish';
@@ -27,6 +27,8 @@ export const cloudFrontPaths = {
   createDistribution: `${DISTRIBUTIONS}/create`,
   distribution: (id: string, tab?: DistributionTab) => withQuery(distributionPath(id), 'tab', tab),
   editSettings: (id: string) => distributionPath(id, '/edit'),
+  editProtections: (id: string) => distributionPath(id, '/security/edit'),
+  editGeoRestriction: (id: string) => distributionPath(id, '/restrictions/edit'),
   createOrigin: (id: string) => distributionPath(id, '/origins/create'),
   // Names of origins and path patterns can have slashes, so they are no part of the path
   editOrigin: (id: string, originId: string) =>

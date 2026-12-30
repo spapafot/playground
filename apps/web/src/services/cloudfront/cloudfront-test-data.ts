@@ -135,6 +135,8 @@ export const sampleDistribution: DistributionDetail = {
     { errorCode: 404, minTtl: 10, pagePath: '/not-found.html', responseCode: '404' },
     { errorCode: 503, minTtl: 5, pagePath: null, responseCode: null },
   ],
+  webAclArn: null,
+  geoRestriction: { type: 'none', countries: [] },
   tags: { Name: 'shop', team: 'web' },
 };
 

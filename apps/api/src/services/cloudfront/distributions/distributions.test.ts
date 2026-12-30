@@ -411,6 +411,7 @@ describe('create distribution', () => {
     origin: bucketOrigin,
     behavior,
     grantsOriginAccess: true,
+    webAcl: { kind: 'none' },
   };
 
   beforeEach(() => {
