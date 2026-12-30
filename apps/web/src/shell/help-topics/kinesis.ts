@@ -18,8 +18,8 @@ export const help: ServiceHelp = {
       In provisioned mode you set the number of shards yourself. Each one takes up to 1 MiB and 1,000
       records per second, and gives up to 2 MiB per second. A write above that is refused, and the
       producer has to try again. In on-demand mode AWS adjusts the shards to the traffic. The emulator
-      does not: an on-demand stream that you create there has 4 shards and keeps them. You can switch
-      between the modes later.
+      does not: a new on-demand stream has 4 shards there and keeps them. You can switch between the
+      modes later. A stream that you switch to on-demand keeps the shards that it has.
     `,
     'Provisioned shards': `
       One change can at most double the number of open shards, or halve it. For a larger step, save

@@ -57,7 +57,7 @@ Tabs: `consumers`, `monitoring`, `configuration`, `data-viewer`, `sharing`.
 ## Create data stream
 
 - **Data stream configuration:** "Data stream name", placeholder "Enter name", "Acceptable characters are uppercase and lowercase letters, numbers, underscores, hyphens and periods."
-- **Data stream capacity** with "Info": tiles "On-demand" and "Provisioned" with the console's texts, less the sentence about warm throughput. With "On-demand" a note says that a new stream has 4 shards in the emulator and does not scale.
+- **Data stream capacity** with "Info": tiles "On-demand" and "Provisioned" with the console's texts, less the sentence about warm throughput. With "On-demand" a note says that the emulator does not scale the stream and that a new one has 4 shards.
 - **Provisioned shards:** number with "Shard estimator" and "Minimum: 1, Maximum available: `<n>`, Account quota limit: `<n>`." from the quota of the emulator, without the link for a higher quota and the texts about prices. "Total data stream capacity" with "Write capacity" ("1 MiB/second and 1,000 records/second" per shard) and "Read capacity" ("2 MiB/second" per shard), both under "Maximum".
 - **Shard estimator** (dialog): "Maximum number of records written per second", "Average record size (in KiB)" (1 to 1024), "Total record size", "Total number of consumers", "Number of provisioned shards required for your data stream (estimated)", "Use this shard count". The estimate is the largest of the written size / 1 MiB, the records / 1000 and the read size / 2 MiB.
 - **Record distribution strategy** (on-demand only) with "Info": tiles "User set" and "Auto".
@@ -91,16 +91,16 @@ Tabs: `consumers`, `monitoring`, `configuration`, `data-viewer`, `sharing`.
 
 Each page has its title, one container, "Cancel" and "Save changes". After a save the Configuration tab opens with a message. A value that was changed elsewhere meanwhile is not overwritten: the page shows the new one and asks to save again.
 
-| Title                                            | Fields                                                                                                                                                                               |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Edit capacity mode of `<name>`                   | The two tiles; "You can update provisioned shards after updating capacity mode."                                                                                                     |
-| Edit provisioned shards for `<name>`             | Provisioned shards with "Shard estimator"; "Maximum available" is double the number of now; total capacity. The console writes "Totol data stream capacity" here, Playground "Total" |
-| Edit record distribution strategy for `<name>`   | The two tiles                                                                                                                                                                        |
-| Edit maximum record size for `<name>`            | KiB from 1024 to 10240, with the warning                                                                                                                                             |
-| Edit encryption for `<name>`                     | "Enable server-side encryption", then "Use AWS managed CMK" or "Use customer-managed CMK" with a key of the account (convention)                                                     |
-| Edit data retention period for `<name>`          | 1, 7, 30, 90, 180, 365 days, "Custom retention period (in days or hours)"                                                                                                            |
-| Edit enhanced (shard-level) metrics for `<name>` | "Choose one or more metrics". A metric that the emulator does not write says so in the list                                                                                          |
-| Manage tags for `<name>`                         | Tags                                                                                                                                                                                 |
+| Title                                            | Fields                                                                                                                                                                                  |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Edit capacity mode of `<name>`                   | The two tiles; "You can update provisioned shards after updating capacity mode." With "On-demand" a note says that the emulator does not scale the stream and how many shards it keeps. |
+| Edit provisioned shards for `<name>`             | Provisioned shards with "Shard estimator"; "Maximum available" is double the number of now; total capacity. The console writes "Totol data stream capacity" here, Playground "Total"    |
+| Edit record distribution strategy for `<name>`   | The two tiles                                                                                                                                                                           |
+| Edit maximum record size for `<name>`            | KiB from 1024 to 10240, with the warning                                                                                                                                                |
+| Edit encryption for `<name>`                     | "Enable server-side encryption", then "Use AWS managed CMK" or "Use customer-managed CMK" with a key of the account (convention)                                                        |
+| Edit data retention period for `<name>`          | 1, 7, 30, 90, 180, 365 days, "Custom retention period (in days or hours)"                                                                                                               |
+| Edit enhanced (shard-level) metrics for `<name>` | "Choose one or more metrics". A metric that the emulator does not write says so in the list                                                                                             |
+| Manage tags for `<name>`                         | Tags                                                                                                                                                                                    |
 
 "Cancel" is a link, as on the other forms of Playground. The console has a button.
 
@@ -115,7 +115,7 @@ Each page has its title, one container, "Cancel" and "Save changes". After a sav
 ## Emulator behaviour
 
 - A stream changes its state in less than a second.
-- An on-demand stream has 4 shards and never scales.
+- A new on-demand stream has 4 shards. A provisioned stream that is switched to on-demand keeps the shards that it has. Neither scales, not even when writes are throttled, and `UpdateShardCount` is refused in this mode.
 - A shard refuses what is over its capacity of 1 MiB or 1,000 records per second with `ProvisionedThroughputExceededException`, and so it does with more than five reads per second.
 - A shard keeps its last 10,000 records, or 16 MiB. Records older than the retention period are left out when a shard is read.
 - The quota is 1000 shards. `UpdateShardCount` goes up to double and down to half of the open shards.

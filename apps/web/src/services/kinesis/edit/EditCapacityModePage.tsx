@@ -5,7 +5,7 @@ import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { InfoLink } from '../../../components/InfoLink';
-import { CapacityModeField, CapacityTotals } from '../fields/CapacityFields';
+import { CapacityModeField, CapacityTotals, OnDemandNote } from '../fields/CapacityFields';
 import { CAPACITY_MODE_LABELS } from '../kinesis-format';
 import type { CapacityMode } from '../kinesis-types';
 import { EditStreamPage } from './EditStreamPage';
@@ -36,6 +36,7 @@ export function EditCapacityModePage() {
             >
               <SpaceBetween size="l">
                 <CapacityModeField value={values.mode} onChange={(mode) => change({ mode })} />
+                {values.mode === 'ON_DEMAND' && <OnDemandNote shards={stream.openShardCount} />}
                 {values.mode === 'PROVISIONED' && (
                   <SpaceBetween size="l">
                     <FormField

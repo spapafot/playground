@@ -49,11 +49,19 @@ export function CapacityModeField({ value, onChange }: CapacityModeFieldProps) {
   );
 }
 
+interface OnDemandNoteProps {
+  /** The open shards of a stream that exists. */
+  shards?: number;
+}
+
 /** The tile above says that the capacity scales, which only AWS does. */
-export function OnDemandNote() {
+export function OnDemandNote({ shards }: OnDemandNoteProps) {
   return (
     <Alert type="info">
-      In the emulator, a new on-demand stream has 4 shards and does not scale.
+      The emulator does not scale an on-demand stream.{' '}
+      {shards === undefined
+        ? 'A new one has 4 shards.'
+        : `This one keeps its ${shards} ${shards === 1 ? 'shard' : 'shards'}.`}
     </Alert>
   );
 }

@@ -40,6 +40,9 @@ describe('the edit pages of a data stream', () => {
     const user = open('edit-capacity-mode');
 
     await user.click(await screen.findByRole('radio', { name: /^On-demand/ }));
+    expect(screen.getByText(/does not scale an on-demand stream/)).toHaveTextContent(
+      'This one keeps its 2 shards.',
+    );
     await save(user);
 
     await expectSaved('The capacity mode of clicks was saved.');
