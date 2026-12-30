@@ -52,6 +52,41 @@ describe('the resources of a web ACL', () => {
     ]);
   });
 
+  it('should replace the web ACL that a resource got elsewhere, after saying so', async () => {
+    const user = userEvent.setup();
+    const webAcl = {
+      arn: 'arn:aws:wafv2:us-east-1:000000000000:regional/webacl/new/2',
+      name: 'new',
+    };
+    let hasChanged = false;
+    const fetchMock = mockApi({
+      ...routes,
+      '/api/waf/resources?scope=REGIONAL': () => ({
+        body: { resources: [{ ...restApiCandidate, webAcl: hasChanged ? webAcl : null }] },
+      }),
+      [`POST ${RESOURCES_ROUTE}`]: () => {
+        if (hasChanged) return { status: 204 };
+        hasChanged = true;
+        return { status: 409, body: errorBody('ChangedSinceOpened', 'It has another web ACL.') };
+      },
+    });
+    openPanel();
+
+    await user.click(await screen.findByRole('button', { name: 'Add regional resources' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Select resources to protect' });
+    await user.click(await within(dialog).findByRole('checkbox', { name: 'Select orders - dev' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Add' }));
+    expect(await within(dialog).findByText('It has another web ACL.')).toBeInTheDocument();
+    expect(within(dialog).getByText(/orders - dev is protected by new\./)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Add' }));
+
+    expect(await screen.findByText(/shop now protects/)).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', RESOURCES_ROUTE)).toEqual([
+      { resources: [{ arn: restApiCandidate.arn, webAclArn: null }] },
+      { resources: [{ arn: restApiCandidate.arn, webAclArn: webAcl.arn }] },
+    ]);
+  });
+
   it('should disassociate the chosen resource after a question', async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi({ ...routes, [`DELETE ${DISASSOCIATE_ROUTE}`]: { status: 204 } });

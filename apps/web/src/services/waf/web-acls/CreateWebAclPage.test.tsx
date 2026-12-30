@@ -273,6 +273,42 @@ describe('CreateWebAclPage', () => {
     expect(getRequestBodies(fetchMock, 'POST', CREATE_ROUTE)).toEqual([]);
   });
 
+  it('should create it at the second try when a resource got a web ACL meanwhile', async () => {
+    const user = userEvent.setup();
+    const { webAcl } = protectedCandidate;
+    let hasChanged = false;
+    const fetchMock = mockApi({
+      ...createRoutes,
+      '/api/waf/resources?scope=REGIONAL': () => ({
+        body: { resources: [{ ...restApiCandidate, webAcl: hasChanged ? webAcl : null }] },
+      }),
+      [`POST ${CREATE_ROUTE}`]: () => {
+        if (hasChanged) return { status: 201, body: { webAcl: webAclRow } };
+        hasChanged = true;
+        return { status: 409, body: errorBody('ChangedSinceOpened', 'It has another web ACL.') };
+      },
+    });
+    await openCreatePage();
+    await user.click(screen.getByRole('button', { name: 'Add resources' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Add regional resources' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Select resources to protect' });
+    await user.click(await within(dialog).findByRole('checkbox', { name: 'Select orders - dev' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Add' }));
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'shop');
+
+    await user.click(screen.getByRole('button', SUBMIT));
+    expect(await screen.findByText('It has another web ACL.')).toBeInTheDocument();
+    expect(await screen.findByRole('cell', { name: webAcl?.name })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', SUBMIT));
+
+    expect(await screen.findByText('Protection pack (web ACL) shop was created.')).toBeVisible();
+    const sent = getRequestBodies(fetchMock, 'POST', CREATE_ROUTE) as { resources: unknown }[];
+    expect(sent.map(({ resources }) => resources)).toEqual([
+      [{ arn: restApiCandidate.arn, webAclArn: null }],
+      [{ arn: restApiCandidate.arn, webAclArn: webAcl?.arn }],
+    ]);
+  });
+
   it('should show why WAF refused it and keep the input', async () => {
     const user = userEvent.setup();
     mockApi({

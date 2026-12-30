@@ -111,10 +111,14 @@ export function useProtectedResources(key: WafKey): UseQueryResult<ProtectedReso
   });
 }
 
-export function useResourceCandidates(scope: Scope): UseQueryResult<ResourceCandidate[], ApiError> {
+export function useResourceCandidates(
+  scope: Scope,
+  isEnabled = true,
+): UseQueryResult<ResourceCandidate[], ApiError> {
   return useQuery<ResourceCandidate[], ApiError>({
     queryKey: wafKeys.candidates(scope),
     queryFn: () => wafApi.listResourceCandidates(scope),
+    enabled: isEnabled,
   });
 }
 

@@ -41,8 +41,10 @@ export function ResourcePickerDialog({
   onDismiss,
 }: ResourcePickerDialogProps) {
   const candidates = useResourceCandidates(scope);
-  const [selected, setSelected] = useState<ResourceCandidate[]>([]);
+  const [selectedArns, setSelectedArns] = useState<readonly string[]>([]);
   const items = (candidates.data ?? []).filter(({ arn }) => !excludedArns.includes(arn));
+  // As the list has them now: their web ACL can change while the dialog is open
+  const selected = selectedArns.flatMap((arn) => items.find((item) => item.arn === arn) ?? []);
   const movedText = movedResourcesText(selected);
 
   return (
@@ -81,7 +83,7 @@ export function ResourcePickerDialog({
           variant="embedded"
           items={items}
           selected={selected}
-          onSelect={setSelected}
+          onSelect={(resources) => setSelectedArns(resources.map(({ arn }) => arn))}
           loading={candidates.isPending}
           actions={
             <Button

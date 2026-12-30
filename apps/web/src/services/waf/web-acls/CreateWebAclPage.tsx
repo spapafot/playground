@@ -27,7 +27,7 @@ import { ManagedGroupsTable } from '../rules/ManagedGroupsTable';
 import { wafApi } from '../waf-api';
 import { ADD_RESOURCES_LABELS, MAX_CAPACITY, SCOPE_LABELS, TYPES_OF_SCOPE } from '../waf-labels';
 import { wafPaths } from '../waf-paths';
-import { useWafSave } from '../waf-queries';
+import { useResourceCandidates, useWafSave } from '../waf-queries';
 import type { ResourceCandidate, Scope } from '../waf-types';
 import {
   type CreateDraft,
@@ -43,6 +43,12 @@ const RESOURCES_TITLE = 'Select resources to protect';
 interface SectionProps {
   draft: CreateDraft;
   change: (changes: Partial<CreateDraft>) => void;
+}
+
+/** The chosen resources as the list has them now: another web ACL can get them meanwhile. */
+function useChosenResources({ scope, resources }: CreateDraft): ResourceCandidate[] {
+  const { data: candidates = [] } = useResourceCandidates(scope, resources.length > 0);
+  return resources.map((chosen) => candidates.find(({ arn }) => arn === chosen.arn) ?? chosen);
 }
 
 function ResourcesSection({ draft, change }: SectionProps) {
@@ -63,7 +69,8 @@ function ResourcesSection({ draft, change }: SectionProps) {
   }
 
   function removeSelected(): void {
-    change({ resources: resources.filter((resource) => !selected.includes(resource)) });
+    const removedArns = selected.map(({ arn }) => arn);
+    change({ resources: resources.filter(({ arn }) => !removedArns.includes(arn)) });
     setSelected([]);
   }
 
@@ -298,7 +305,8 @@ export function CreateWebAclPage() {
   const navigate = useNavigate();
   const { reportFailure, reportSuccess } = useFormFlash('create-web-acl');
   const creation = useWafSave(wafApi.createWebAcl);
-  const [draft, setDraft] = useState(EMPTY_CREATE_DRAFT);
+  const [storedDraft, setDraft] = useState(EMPTY_CREATE_DRAFT);
+  const draft = { ...storedDraft, resources: useChosenResources(storedDraft) };
   const [showErrors, setShowErrors] = useState(false);
   const errors = findCreateErrors(draft);
   const shownErrors = showErrors ? errors : undefined;
