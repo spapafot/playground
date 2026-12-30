@@ -52,12 +52,14 @@ const CUSTOM_COLUMNS: TableProps.ColumnDefinition<PolicySummary>[] = [
     header: 'Last modified',
     cell: ({ lastModifiedAt }) => formatDateTime(lastModifiedAt),
     sortingField: 'lastModifiedAt',
+    minWidth: 160,
   },
   {
     id: 'distributions',
     header: 'Distributions',
     cell: ({ distributionCount }) => distributionCount,
     sortingField: 'distributionCount',
+    minWidth: 130,
   },
 ];
 
