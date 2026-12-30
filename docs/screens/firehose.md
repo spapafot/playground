@@ -67,7 +67,7 @@ The console's "How it works" with its picture is left out.
   - "Amazon CloudWatch error logging", "Not enabled" or "Enabled", with a note that the emulator writes no error logs.
   - "Service access": the role field that all services of Playground share, with a new role "KinesisFirehoseServiceRole-`<first 13 characters of the name>`-us-east-1-`<number>`" or an existing one. A new role gets the permissions for this stream.
   - "Tags".
-- "Cancel", "Create Firehose stream". An error in a closed part opens it.
+- "Cancel", "Create Firehose stream". An error in a closed part opens it, and it stays open while the user corrects the error.
 
 ### Fields of a delivery to Amazon S3
 

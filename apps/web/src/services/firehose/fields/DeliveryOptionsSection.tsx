@@ -1,11 +1,11 @@
 import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
-import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 
+import { ErrorOpenedSection } from '../../../components/ErrorOpenedSection';
 import { InfoLink } from '../../../components/InfoLink';
 import { KmsKeyField } from '../../../components/KmsKeyField';
 import { COMPRESSION_LABELS } from '../firehose-format';
@@ -45,17 +45,15 @@ export function DeliveryOptionsSection({
   children,
   onChange,
 }: DeliveryOptionsSectionProps) {
-  const [isOpen, setIsOpen] = useState(false);
-  const hasError = Boolean(
+  const hasErrors = Boolean(
     errors.bufferSizeMb ?? errors.bufferIntervalSeconds ?? errors.kmsKeyArn ?? hasOtherError,
   );
 
   return (
-    <ExpandableSection
+    <ErrorOpenedSection
       headerText={title}
       headerDescription="The fields below are pre-populated with the recommended default values for S3."
-      expanded={isOpen || hasError}
-      onChange={({ detail }) => setIsOpen(detail.expanded)}
+      hasErrors={hasErrors}
     >
       <SpaceBetween size="l">
         <div>
@@ -132,6 +130,6 @@ export function DeliveryOptionsSection({
           />
         )}
       </SpaceBetween>
-    </ExpandableSection>
+    </ErrorOpenedSection>
   );
 }

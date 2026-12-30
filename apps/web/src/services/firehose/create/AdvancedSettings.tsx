@@ -1,9 +1,8 @@
 import Box from '@cloudscape-design/components/box';
-import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useState } from 'react';
 
+import { ErrorOpenedSection } from '../../../components/ErrorOpenedSection';
 import { InfoLink } from '../../../components/InfoLink';
 import { serviceRoleError } from '../../../components/service-role';
 import { ServiceRoleField } from '../../../components/ServiceRoleField';
@@ -51,20 +50,17 @@ export function AdvancedSettings({
   showErrors,
   onChange,
 }: AdvancedSettingsProps) {
-  const [isOpen, setIsOpen] = useState(false);
   const role = roleOf(draft);
   const proposedName = proposedRoleName(draft);
   const roleError = showErrors ? serviceRoleError(role) : null;
   const hasTagError = showErrors && tagErrors.some(Boolean);
 
   return (
-    <ExpandableSection
+    <ErrorOpenedSection
       variant="container"
       headerText="Advanced settings"
       headerDescription={summarize(draft)}
-      // An error must not hide in a closed section
-      expanded={isOpen || Boolean(encryptionError ?? roleError) || hasTagError}
-      onChange={({ detail }) => setIsOpen(detail.expanded)}
+      hasErrors={Boolean(encryptionError ?? roleError) || hasTagError}
     >
       <SpaceBetween size="l">
         {draft.source === 'DirectPut' ? (
@@ -121,6 +117,6 @@ export function AdvancedSettings({
           />
         </FormField>
       </SpaceBetween>
-    </ExpandableSection>
+    </ErrorOpenedSection>
   );
 }

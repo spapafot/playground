@@ -130,6 +130,32 @@ describe('CreateFirehoseStreamPage', () => {
     expect(getRequestBodies(fetchMock, 'POST', ROLES_URL)).toEqual([]);
   });
 
+  it('should keep a section open while the error in it is corrected', async () => {
+    mockApi(ROUTES);
+    const user = await open(/Amazon S3/);
+    fill('Firehose stream name', 'orders');
+    fill('S3 bucket', 's3://lake');
+    const [size] = screen.getAllByRole('spinbutton', { hidden: true, name: 'Buffer size' });
+    fireEvent.change(size!, { target: { value: '' } });
+    const options = screen.getByRole('button', { name: /^Buffer hints, compression, file ext/ });
+    const advanced = screen.getByRole('button', { name: /^Advanced settings/ });
+    await user.click(advanced);
+    await user.click(screen.getByRole('button', { name: 'Add new tag' }));
+    await user.click(advanced);
+    expect([options, advanced].map((section) => section.getAttribute('aria-expanded'))).toEqual([
+      'false',
+      'false',
+    ]);
+
+    await create(user);
+    await user.type(size!, '12');
+    await user.type(screen.getByPlaceholderText('Enter key'), 'team');
+
+    // With one character both are right already
+    expect(options).toHaveAttribute('aria-expanded', 'true');
+    expect(advanced).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('should make the query and the prefix of the partition keys', async () => {
     const fetchMock = mockApi(ROUTES);
     const user = await open(/Amazon S3/);
