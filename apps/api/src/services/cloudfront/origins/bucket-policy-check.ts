@@ -3,6 +3,8 @@ import type { PolicyStatement } from '../../shared/resource-policy.js';
 export const CLOUDFRONT_PRINCIPAL = 'cloudfront.amazonaws.com';
 const READ_ACTION = 's3:getobject';
 const ACCOUNT_ARN_INDEX = 4;
+/** A policy variable, such as ${aws:SourceAccount}. Its value isn't known before a request. */
+const VARIABLE_START = '${';
 
 /** What a bucket policy says about the requests of a distribution for its objects. */
 export interface BucketAccess {
@@ -68,6 +70,7 @@ function matchResource({ Resource, NotResource }: PolicyStatement, objectsArn: s
   if (NotResource !== undefined) return 'maybe';
   return some(
     textsOf(Resource).map((resource) => {
+      if (resource.includes(VARIABLE_START)) return 'maybe';
       if (resource.endsWith('*') && matchesPattern(resource, objectsArn)) return 'yes';
       const start = resource.split(/[*?]/, 1)[0] ?? '';
       const hasWildcard = start !== resource;
@@ -98,7 +101,12 @@ function matchCondition({ Condition }: PolicyStatement, distributionArn: string)
       return Object.entries(tests).map(([key, expected]): Match => {
         const actual = values.get(key.toLowerCase());
         if (!matches || actual === undefined) return 'maybe';
-        return textsOf(expected).some((value) => matches(value, actual)) ? 'yes' : 'no';
+        return some(
+          textsOf(expected).map((value) => {
+            if (value.includes(VARIABLE_START)) return 'maybe';
+            return matches(value, actual) ? 'yes' : 'no';
+          }),
+        );
       });
     }),
   );

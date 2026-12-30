@@ -215,6 +215,27 @@ describe('the form of an origin', () => {
     }
   });
 
+  it('should name the access control that the next save replaces', async () => {
+    const other = { ...sampleControl, id: 'E0000000000008', name: 'other-control' };
+    const changed = { ...bucketOrigin, originAccessControlId: other.id };
+    mockChangedElsewhere(
+      '/origins',
+      { ...sampleDistribution, origins: [changed, customOrigin] },
+      sampleDistribution,
+      {
+        '/api/cloudfront/origin-access-controls': {
+          body: { originAccessControls: [sampleControl, other] },
+        },
+      },
+    );
+    const user = await openForm(`${DISTRIBUTION_PATH}/origins/edit?origin=site`);
+
+    await user.click(await screen.findByRole('radio', { name: /^Public/ }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText('Origin access control: other-control')).toBeInTheDocument();
+  });
+
   it('should say so when the origin is gone', async () => {
     mockCloudFront();
 
@@ -332,6 +353,17 @@ describe('a new domain of an origin', () => {
     expect(sent()).toHaveLength(0);
   });
 
+  it('should offer no access control for a custom origin with the domain of a bucket', async () => {
+    const customBucket: Origin = { ...customOrigin, id: 'site', domainName: BUCKET_DOMAIN };
+    const { user } = await openWith(customBucket);
+
+    expect(screen.getByRole('radio', { name: 'HTTPS only' })).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'Public' })).not.toBeInTheDocument();
+    await changeDomain(user, 'other-site.s3.us-east-1.amazonaws.com');
+
+    expect(screen.getByRole('radio', { name: 'Public' })).toBeInTheDocument();
+  });
+
   it('should keep a VPC origin one, whatever its domain is', async () => {
     const vpcOrigin: Origin = {
       ...bucketOrigin,
@@ -427,6 +459,34 @@ describe('the Origins tab', () => {
       'href',
       '/s3/buckets/shop-site?tab=permissions',
     );
+  });
+
+  it('should say that an access control that never signs opens no private bucket', async () => {
+    const unsigned = { ...sampleControl, signingBehavior: 'never' };
+    mockCloudFront({
+      '/api/cloudfront/origin-access-controls': { body: { originAccessControls: [unsigned] } },
+      [ACCESS]: {
+        body: {
+          bucketAccess: {
+            bucketName: 'shop-site',
+            policy: '{}',
+            access: 'missing',
+            canGrant: true,
+          },
+        },
+      },
+    });
+
+    await openOriginsTab();
+
+    expect(
+      await screen.findByText("The origin access control doesn't sign requests"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'shop-control' })).toHaveAttribute(
+      'href',
+      `/cloudfront/origin-access/${ACCESS_CONTROL_ID}`,
+    );
+    expect(screen.queryByRole('button', { name: 'Update bucket policy' })).not.toBeInTheDocument();
   });
 
   it('should say why the policy of a bucket is unknown', async () => {

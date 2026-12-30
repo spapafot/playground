@@ -204,9 +204,11 @@ export function mockChangedElsewhere(
   savePath: string,
   changed: DistributionDetail,
   opened: DistributionDetail = sampleDistribution,
+  routes: Parameters<typeof mockApi>[0] = {},
 ) {
   let hasChanged = false;
   return mockCloudFront({
+    ...routes,
     [DISTRIBUTION_API]: () => ({
       body: { distribution: hasChanged ? changed : opened },
     }),

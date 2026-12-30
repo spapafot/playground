@@ -7,8 +7,9 @@ import { useCopyText } from '../../../components/use-copy-text';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { s3Paths } from '../../s3/s3-paths';
 import { cloudFrontApi } from '../cloudfront-api';
-import { useBucketAccess, useDistributionChange } from '../cloudfront-queries';
-import type { BucketAccess } from '../cloudfront-types';
+import { cloudFrontPaths } from '../cloudfront-paths';
+import { useAccessControls, useBucketAccess, useDistributionChange } from '../cloudfront-queries';
+import type { BucketAccess, Origin } from '../cloudfront-types';
 
 const HEADERS = {
   missing: 'The S3 bucket policy needs to be updated',
@@ -47,23 +48,36 @@ function Explanation({ bucketName, access, canGrant }: BucketAccess) {
 
 /**
  * For an origin that is a bucket with an origin access control: says when the policy of the bucket
- * doesn't let the distribution read it, or perhaps not, with the policy to copy or to apply.
+ * doesn't let the distribution read it, or perhaps not, with the policy to copy or to apply. No
+ * policy for the distribution helps when the control never signs, because S3 can't tell then who asks.
  */
 export function BucketAccessAlert({
   distributionId,
-  originId,
+  origin: { id: originId, originAccessControlId },
 }: {
   distributionId: string;
-  originId: string;
+  origin: Origin;
 }) {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const copyText = useCopyText();
   const { data: bucketAccess, error } = useBucketAccess(distributionId, originId);
+  const { data: accessControls } = useAccessControls();
   const grant = useDistributionChange(() =>
     cloudFrontApi.grantBucketAccess(distributionId, originId),
   );
 
+  const control = accessControls?.find(({ id }) => id === originAccessControlId);
+  if (control?.signingBehavior === 'never') {
+    return (
+      <Alert type="warning" header="The origin access control doesn't sign requests">
+        The origin {originId} has the origin access control{' '}
+        <RouterLink href={cloudFrontPaths.accessControl(control.id)}>{control.name}</RouterLink>,
+        which never signs requests, so it can&apos;t open a private bucket. Requests for objects
+        that aren&apos;t public get 403. Change its signing behavior, or choose another one.
+      </Alert>
+    );
+  }
   if (error) {
     return (
       <Alert type="warning" header={`The bucket policy of the origin ${originId} can't be read`}>

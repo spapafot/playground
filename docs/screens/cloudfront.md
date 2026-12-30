@@ -117,7 +117,7 @@ Left out: the logging rows, "Cache tag header", "Continuous deployment" and the 
 
 - "Origins": "Edit", "Delete", "Create origin". Columns: Origin name, Origin domain, Origin path, Origin type, Origin Shield region, Origin access. The name links to the form.
 - "Origin groups": "Edit", "Delete", "Create origin group", a normal button that the empty table has too. Columns: Origin group name, Origins, Failover criteria. Empty: "No origin groups", "You don't have any origin groups."
-- A bucket whose policy doesn't let the distribution read it shows an alert with "Copy policy" and "Update bucket policy" (convention). The console says so after the save and links to S3. The check looks at the principal, the action, the resource, the ARN and the account of the distribution, and at statements that deny. A policy that denies access gets an alert of its own. For a rule that the check doesn't know, or a part of the objects, the alert says that Playground can't tell.
+- A bucket whose policy doesn't let the distribution read it shows an alert with "Copy policy" and "Update bucket policy" (convention). The console says so after the save and links to S3. The check looks at the principal, the action, the resource, the ARN and the account of the distribution, and at statements that deny. A policy that denies access gets an alert of its own. For a rule that the check doesn't know, or a part of the objects, the alert says that Playground can't tell. An origin access control that never signs requests gets another alert in place of these: it can't open a private bucket, whatever the policy says.
 
 ### Create origin
 
@@ -138,7 +138,7 @@ Left out: the logging rows, "Cache tag header", "Continuous deployment" and the 
 
 - Buttons "Save", "Move up", "Move down", "Edit", "Delete", "Create behavior". A new order is saved with "Save". When another order was stored since the first move, the save is refused, and an alert above the table shows the stored order. The next "Save" replaces it, and "Use the stored order" drops the new one (convention).
 - The table has no pages, as in the console, so a row that moves stays visible and selected.
-- Every link, tab and button that leaves an order unsaved asks first, and so does the browser before a reload (convention).
+- Every link, tab and button that leaves an order unsaved asks first, and so does the browser before a reload (convention). The browser's back button drops the order without a question: a page can't hold it.
 - Columns: Precedence, Path pattern, Origin or origin group, Viewer protocol policy, Cache policy name, Origin request policy name, Response headers policy name. The path pattern and the origin link to their forms, and a managed policy has its full name, such as `Managed-CachingDisabled`. The last row is "Default (`*`)". It can't be moved or deleted.
 
 ### Create behavior

@@ -217,10 +217,11 @@ export function describeBehavior(
     ...(values.usesPolicies
       ? {
           'Cache policy': policyName('cachePolicies', values.cachePolicyId) ?? '',
-          'Origin request policy':
-            policyName('originRequestPolicies', values.originRequestPolicyId) ?? '',
         }
       : describeLegacyCache(values)),
+    // Legacy settings can have one too, which another client stored
+    'Origin request policy':
+      policyName('originRequestPolicies', values.originRequestPolicyId) ?? '',
     'Response headers policy':
       policyName('responseHeadersPolicies', values.responseHeadersPolicyId) ?? '',
     'Smooth streaming': values.isSmoothStreaming ? 'Yes' : 'No',
@@ -293,7 +294,7 @@ export function reapplyBehavior(
   current: BehaviorValues,
   reopened: BehaviorValues,
 ): BehaviorValues {
-  return reapplyFields(opened, current, reopened, [
+  const values = reapplyFields(opened, current, reopened, [
     ['allowedMethods', 'cachesOptions'],
     [
       'usesPolicies',
@@ -311,4 +312,8 @@ export function reapplyBehavior(
       'defaultTtl',
     ],
   ]);
+  // The legacy settings don't show the policy, so a save keeps the stored one
+  return values.usesPolicies || reopened.usesPolicies
+    ? values
+    : { ...values, originRequestPolicyId: reopened.originRequestPolicyId };
 }

@@ -108,14 +108,19 @@ function DistributionContent({ distribution }: { distribution: DistributionDetai
   );
   useLeavePageGuard(order !== null, holdLink);
 
+  /** The question goes with the order: once that is saved, a page can be left. */
+  function changeOrder(newOrder: BehaviorOrder | null): void {
+    setOrder(newOrder);
+    if (!newOrder) setHeldAction(null);
+  }
+
   function leave(action: () => void): void {
     if (order) setHeldAction(() => action);
     else action();
   }
 
   function leaveUnsaved(): void {
-    setOrder(null);
-    setHeldAction(null);
+    changeOrder(null);
     heldAction?.();
   }
 
@@ -149,7 +154,7 @@ function DistributionContent({ distribution }: { distribution: DistributionDetai
             // Only the open tab: some read data of their own
             content:
               tab === activeTab
-                ? tabContent(tab, { distribution, order, onOrderChange: setOrder, leave })
+                ? tabContent(tab, { distribution, order, onOrderChange: changeOrder, leave })
                 : undefined,
           }))}
         />

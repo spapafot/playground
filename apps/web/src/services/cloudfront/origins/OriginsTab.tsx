@@ -125,7 +125,7 @@ export function OriginsTab({ distribution }: { distribution: DistributionDetail 
           (origin) => origin.originAccessControlId && domainKindOf(origin.domainName) === 's3',
         )
         .map((origin) => (
-          <BucketAccessAlert key={origin.id} distributionId={id} originId={origin.id} />
+          <BucketAccessAlert key={origin.id} distributionId={id} origin={origin} />
         ))}
       <PartsTable
         distributionId={id}

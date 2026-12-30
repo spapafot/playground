@@ -9,7 +9,8 @@ import { ErrorOpenedSection } from '../../../components/ErrorOpenedSection';
 import { cloudFrontApi } from '../cloudfront-api';
 import { orEmpty } from '../cloudfront-format';
 import { cloudFrontPaths } from '../cloudfront-paths';
-import type { DistributionDetail, Origin } from '../cloudfront-types';
+import { useAccessControls } from '../cloudfront-queries';
+import type { DistributionDetail, Origin, OriginAccessControl } from '../cloudfront-types';
 import { FormPage } from '../distribution/FormPage';
 import { LoadedDistribution, PartNotFound } from '../distribution/LoadedDistribution';
 import { usePartForm } from '../distribution/use-part-form';
@@ -41,8 +42,13 @@ import {
 } from './OriginFields';
 
 /** What a message says that the next save replaces. */
-function describeOrigin(values: OriginValues, stored: Origin | undefined) {
+function describeOrigin(
+  values: OriginValues,
+  stored: Origin | undefined,
+  accessControls: readonly OriginAccessControl[],
+) {
   const controlType = controlTypeOf(values.domainName, stored);
+  const controlId = (controlType && values.accessControlIds[controlType]) ?? '';
   return {
     'Origin domain': values.domainName,
     'Origin path': values.path,
@@ -53,7 +59,7 @@ function describeOrigin(values: OriginValues, stored: Origin | undefined) {
       values.sslProtocols.includes(protocol),
     ).join(', '),
     'Origin access': ACCESS_LABELS[values.access],
-    'Origin access control': (controlType && values.accessControlIds[controlType]) ?? '',
+    'Origin access control': accessControls.find(({ id }) => id === controlId)?.name ?? controlId,
     'Custom headers': values.customHeaders.map(({ name, value }) => `${name}: ${value}`).join(', '),
     'Origin Shield region': values.hasShield ? values.shieldRegion : '',
     'Connection attempts': values.connectionAttempts,
@@ -77,6 +83,7 @@ interface OriginFormProps {
 function OriginForm({ distribution, originId }: OriginFormProps) {
   const { id: distributionId } = distribution;
   const stored = distribution.origins.find((origin) => origin.id === originId);
+  const { data: accessControls = [] } = useAccessControls();
   const takenNames = [...distribution.origins, ...distribution.originGroups].map(({ id }) => id);
   const { values, change, errors, isNew, pageProps } = usePartForm<
     Origin,
@@ -96,7 +103,7 @@ function OriginForm({ distribution, originId }: OriginFormProps) {
     nameOf: (origin) => origin.id,
     backPath: cloudFrontPaths.distribution(distributionId, 'origins'),
     reapply: reapplyOrigin,
-    describe: (shown) => describeOrigin(shown, stored),
+    describe: (shown) => describeOrigin(shown, stored, accessControls),
   });
   const isCustom = originKindOf(values.domainName, stored) === 'custom';
   const controlType = controlTypeOf(values.domainName, stored);

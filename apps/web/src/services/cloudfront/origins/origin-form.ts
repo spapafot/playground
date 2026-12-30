@@ -111,9 +111,11 @@ export function controlTypeOf(
   domainName: string,
   stored: Origin | undefined,
 ): ControlType | undefined {
-  if (stored?.kind === 'vpc') return undefined;
+  const kind = originKindOf(domainName, stored);
+  if (kind === 'vpc') return undefined;
   const domainKind = domainKindOf(domainName);
-  if (domainKind === 's3') return 's3';
+  // A custom origin can have the domain of a bucket, and CloudFront doesn't sign its requests then
+  if (domainKind === 's3') return kind === 's3' ? 's3' : undefined;
   return domainKind === 'function-url' ? 'lambda' : undefined;
 }
 

@@ -229,6 +229,30 @@ describe('the form of a behavior that was changed elsewhere', () => {
     expect(await saveAgain()).toMatchObject({ cachedMethods: ['GET', 'HEAD'] });
   });
 
+  describe('with legacy cache settings and an origin request policy', () => {
+    const opened: Behavior = { ...legacyBehavior, originRequestPolicyId: ALL_VIEWER_EXCEPT_HOST };
+    const changed: Behavior = { ...opened, originRequestPolicyId: 'other' };
+
+    it('should name the policy that a switch to the policies replaces', async () => {
+      const saveAgain = await saveOver(opened, changed, async (user) => {
+        await user.click(screen.getByRole('radio', { name: /^Cache policy and origin request/ }));
+        await choose(user, /^Cache policy/, /^CachingOptimized/);
+      });
+
+      expect(screen.getByText('Origin request policy: other')).toBeInTheDocument();
+      expect(await saveAgain()).toMatchObject({ originRequestPolicyId: ALL_VIEWER_EXCEPT_HOST });
+    });
+
+    it('should not name the policy that a change of the legacy settings keeps', async () => {
+      const saveAgain = await saveOver(opened, changed, (user) =>
+        user.type(screen.getByRole('textbox', { name: /^Maximum TTL/ }), '0'),
+      );
+
+      expect(screen.queryByText(/^Origin request policy: /)).not.toBeInTheDocument();
+      expect(await saveAgain()).toMatchObject({ originRequestPolicyId: 'other' });
+    });
+  });
+
   it('should keep a new policy, and name the legacy settings that took the place of the policies', async () => {
     const opened: Behavior = { ...defaultBehavior, pathPattern: '/old/*' };
 
@@ -405,6 +429,20 @@ describe('the Behaviors tab', () => {
       expect(screen.queryByText('/new/*, /old/*, /images/*')).not.toBeInTheDocument();
     });
 
+    it('should take the same order that was stored elsewhere as saved', async () => {
+      const { changeElsewhere, sent } = mockStoredOrder();
+      const user = await openTab();
+
+      await move(user, '/images/*', 'up');
+      changeElsewhere([images, old, defaultBehavior]);
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      expect(await screen.findByText('The order of the behaviors was saved.')).toBeInTheDocument();
+      expect(screen.queryByText(/^The order of the behaviors changed/)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+      expect(sent()).toHaveLength(1);
+    });
+
     it('should take the stored order after a refused save', async () => {
       const { changeElsewhere, sent } = mockStoredOrder();
       const user = await openTab();
@@ -473,6 +511,30 @@ describe('the Behaviors tab', () => {
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Leave' }));
 
     expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument();
+  });
+
+  it('should close the question when the save that was under way is done', async () => {
+    let finishSave: () => void = () => undefined;
+    const saved = new Promise<void>((resolve) => {
+      finishSave = resolve;
+    });
+    mockCloudFront({
+      [`PUT ${ORDER}`]: async () => {
+        await saved;
+        return { status: 204 };
+      },
+    });
+    const user = await openTab();
+    await user.click(screen.getByRole('radio', { name: 'Select /old/*' }));
+    await user.click(screen.getByRole('button', { name: 'Move down' }));
+
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('link', { name: 'Origin access' }));
+    expect(screen.getByRole('dialog', { name: /^Leave without saving/ })).toBeInTheDocument();
+    finishSave();
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('tab', { name: 'Behaviors' })).toBeInTheDocument();
   });
 
   it('should let the browser ask before a reload only while an order is not saved', async () => {

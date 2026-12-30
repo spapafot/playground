@@ -100,14 +100,16 @@ export function BehaviorsTab({ distribution, order, onOrderChange, leave }: Beha
     onOrderChange(isSameValue(rest, loaded) ? null : { ...order, patterns: rest, loaded });
   }
 
+  function finishSave(): void {
+    onOrderChange(null);
+    notify({ type: 'success', content: 'The order of the behaviors was saved.' });
+  }
+
   function save({ loaded }: BehaviorOrder): void {
     saveOrder.mutate(
       { pathPatterns: patterns, loaded },
       {
-        onSuccess: () => {
-          onOrderChange(null);
-          notify({ type: 'success', content: 'The order of the behaviors was saved.' });
-        },
+        onSuccess: finishSave,
         onError: (error) => {
           if (!isChangedSinceOpened(error)) {
             reportError(error, 'Failed to save the order of the behaviors');
@@ -116,11 +118,10 @@ export function BehaviorsTab({ distribution, order, onOrderChange, leave }: Beha
           const stored = queryClient.getQueryData<DistributionDetail>(
             cloudFrontKeys.distribution(id),
           );
-          onOrderChange({
-            patterns,
-            loaded: stored ? patternsOf(stored.behaviors) : loaded,
-            hasChanged: true,
-          });
+          const storedPatterns = stored ? patternsOf(stored.behaviors) : loaded;
+          // Somebody else made the same move, so nothing is left to save
+          if (isSameValue(storedPatterns, patterns)) finishSave();
+          else onOrderChange({ patterns, loaded: storedPatterns, hasChanged: true });
         },
       },
     );

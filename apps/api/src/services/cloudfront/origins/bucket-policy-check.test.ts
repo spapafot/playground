@@ -125,6 +125,16 @@ describe('check of a bucket policy', () => {
         { ...deny, Principal: undefined, NotPrincipal: { Service: 'cloudfront.amazonaws.com' } },
       ],
     ],
+    [
+      'a policy variable in a condition',
+      [
+        allow,
+        {
+          ...deny,
+          Condition: { StringEquals: { 'aws:SourceAccount': '${aws:SourceAccount}' } },
+        },
+      ],
+    ],
   ])('should not judge %s', (_case, statements) => {
     expect(accessOf(statements)).toBe('unclear');
   });
@@ -133,5 +143,10 @@ describe('check of a bucket policy', () => {
     const images = [{ ...allow, Resource: 'arn:aws:s3:::shop/images/*' }];
     expect(accessOf(images, '/images')).toBe('granted');
     expect(accessOf(images, '/videos')).toBe('missing');
+  });
+
+  it('should not judge a policy variable that can stand for the path of the origin', () => {
+    const team = { ...deny, Resource: 'arn:aws:s3:::shop/${aws:PrincipalTag/team}/*' };
+    expect(accessOf([allow, team], '/images')).toBe('unclear');
   });
 });
