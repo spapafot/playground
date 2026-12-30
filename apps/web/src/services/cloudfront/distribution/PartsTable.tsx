@@ -21,6 +21,8 @@ interface PartsTableProps<Part> {
   columnDefinitions: TableProps.ColumnDefinition<Part>[];
   createPath: string;
   createText: string;
+  /** The second table of a tab has a normal button, as in the console. */
+  createVariant?: 'primary' | 'normal';
   editPath: (part: Part) => string;
   onDelete: (part: Part) => Promise<unknown>;
   /** Why this part can't be deleted now. */
@@ -41,6 +43,7 @@ export function PartsTable<Part>({
   columnDefinitions,
   createPath,
   createText,
+  createVariant = 'primary',
   editPath,
   onDelete,
   getDeleteProblem,
@@ -52,6 +55,11 @@ export function PartsTable<Part>({
   const deletion = useDistributionChange(onDelete);
   // The refreshed list drops the row before the dialog closes, so the dialog has its own copy
   const [toDelete, setToDelete] = useState<Part | null>(null);
+  const createButton = (variant: 'primary' | 'normal') => (
+    <Button variant={variant} onClick={() => navigate(createPath)}>
+      {createText}
+    </Button>
+  );
 
   return (
     <>
@@ -79,14 +87,13 @@ export function PartsTable<Part>({
               >
                 Delete
               </Button>
-              <Button variant="primary" onClick={() => navigate(createPath)}>
-                {createText}
-              </Button>
+              {createButton(createVariant)}
             </SpaceBetween>
           );
         }}
         emptyTitle={emptyTitle}
         emptyDescription={emptyDescription}
+        emptyAction={createButton('normal')}
       />
       {toDelete && (
         <DeleteResourceModal

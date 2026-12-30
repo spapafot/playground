@@ -148,7 +148,14 @@ function EditSettingsForm({ distribution }: { distribution: DistributionDetail }
     >
       <Container header={<Header variant="h2">General</Header>}>
         <SpaceBetween size="l">
-          <FormField label="Description" errorText={errors.description}>
+          <FormField
+            label={
+              <span>
+                Description - <i>optional</i>
+              </span>
+            }
+            errorText={errors.description}
+          >
             <Input
               value={values.description}
               onChange={({ detail }) => change({ description: detail.value })}

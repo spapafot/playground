@@ -11,6 +11,7 @@ import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert
 import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
 import { InfoLink } from '../../../components/InfoLink';
 import { ResourceTable } from '../../../components/ResourceTable';
+import { RouterLink } from '../../../components/RouterLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { isSameValue } from '../../../utils/changed-fields';
 import { cloudFrontApi } from '../cloudfront-api';
@@ -65,12 +66,12 @@ export interface BehaviorsTabProps {
 }
 
 export function BehaviorsTab({ distribution, order, onOrderChange, leave }: BehaviorsTabProps) {
-  const { id, behaviors } = distribution;
+  const { id, behaviors, originGroups } = distribution;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const policyName = usePolicyName();
+  const policyName = usePolicyName({ keepsPrefix: true });
   const query = useDistribution(id);
   const deletion = useDistributionChange((pathPattern: string) =>
     cloudFrontApi.deleteBehavior(id, pathPattern),
@@ -125,6 +126,12 @@ export function BehaviorsTab({ distribution, order, onOrderChange, leave }: Beha
     );
   }
 
+  function targetPath(targetId: string): string {
+    return originGroups.some((group) => group.id === targetId)
+      ? cloudFrontPaths.editOriginGroup(id, targetId)
+      : cloudFrontPaths.editOrigin(id, targetId);
+  }
+
   const columns: TableProps.ColumnDefinition<BehaviorRow>[] = [
     {
       id: 'precedence',
@@ -135,14 +142,20 @@ export function BehaviorsTab({ distribution, order, onOrderChange, leave }: Beha
     {
       id: 'pattern',
       header: 'Path pattern',
-      cell: ({ pathPattern }) => behaviorLabel(pathPattern),
+      cell: ({ pathPattern }) => (
+        <RouterLink href={cloudFrontPaths.editBehavior(id, pathPattern)}>
+          {behaviorLabel(pathPattern)}
+        </RouterLink>
+      ),
       isRowHeader: true,
       minWidth: 140,
     },
     {
       id: 'origin',
       header: 'Origin or origin group',
-      cell: ({ targetOriginId }) => targetOriginId,
+      cell: ({ targetOriginId }) => (
+        <RouterLink href={targetPath(targetOriginId)}>{targetOriginId}</RouterLink>
+      ),
       minWidth: 160,
     },
     {
@@ -200,6 +213,13 @@ export function BehaviorsTab({ distribution, order, onOrderChange, leave }: Beha
           return (
             <SpaceBetween direction="horizontal" size="xs">
               <Button
+                disabled={order === null}
+                loading={saveOrder.isPending}
+                onClick={() => order && save(order)}
+              >
+                Save
+              </Button>
+              <Button
                 disabled={!isMovable || selected.precedence === 0}
                 onClick={() => selected && move(selected, -1)}
               >
@@ -210,13 +230,6 @@ export function BehaviorsTab({ distribution, order, onOrderChange, leave }: Beha
                 onClick={() => selected && move(selected, 1)}
               >
                 Move down
-              </Button>
-              <Button
-                disabled={order === null}
-                loading={saveOrder.isPending}
-                onClick={() => order && save(order)}
-              >
-                Save
               </Button>
               <Button
                 disabled={!selected}

@@ -23,6 +23,11 @@ export const ORIGIN_TYPE_LABELS: Readonly<Record<string, string>> = {
   mediapackagev2: 'MediaPackage V2',
 };
 
+export const SIGNING_PROTOCOL_LABELS: Readonly<Record<string, string>> = {
+  sigv4: 'SigV4',
+  sigv4a: 'SigV4a',
+};
+
 /** The two whose resources the emulator has. */
 export const OFFERED_ORIGIN_TYPES = ['s3', 'lambda'];
 

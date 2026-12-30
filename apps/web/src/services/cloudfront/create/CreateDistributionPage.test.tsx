@@ -111,7 +111,53 @@ describe('CreateDistributionPage', () => {
     await waitFor(() => expect(getRequestBodies(fetchMock, 'POST', LIST)).toHaveLength(1));
     expect(getRequestBodies(fetchMock, 'POST', LIST)[0]).toMatchObject({
       origin: { connectionAttempts: 3 },
-      behavior: { viewerProtocolPolicy: 'https-only', cachePolicyId: CACHING_OPTIMIZED },
+      // The console starts the customized settings with this policy, for every type of origin
+      behavior: { viewerProtocolPolicy: 'https-only', cachePolicyId: CACHING_DISABLED },
+    });
+  });
+
+  it('should review and send customized settings, also after a step back', async () => {
+    const fetchMock = mockCloudFront(created);
+    const user = await openOriginStep();
+    const enter = async (name: RegExp, value: string) => {
+      await user.clear(screen.getByRole('textbox', { name }));
+      await user.type(screen.getByRole('textbox', { name }), value);
+    };
+
+    await user.click(screen.getByRole('radio', { name: /^Other/ }));
+    await user.click(screen.getByRole('combobox', { name: /^Custom origin/ }));
+    await user.paste(LOAD_BALANCER_DOMAIN);
+    await user.click(screen.getByRole('radio', { name: 'Customize origin settings' }));
+    await user.click(screen.getByRole('radio', { name: 'Match viewer' }));
+    await enter(/^HTTPS port/, '8443');
+    await enter(/^Keep-alive timeout/, '20');
+    await user.click(screen.getByRole('radio', { name: 'TLSv1.1' }));
+    await user.click(screen.getByRole('radio', { name: /^IPv6-only/ }));
+    await user.click(screen.getByRole('radio', { name: 'Customize cache settings' }));
+    await user.click(screen.getByRole('radio', { name: 'GET, HEAD, OPTIONS' }));
+    await user.click(screen.getByRole('checkbox', { name: /OPTIONS/ }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    for (const text of ['8443', '20', 'TLSv1.1', 'IPv6-only', 'HTTP/1.1']) {
+      expect(await screen.findByText(text)).toBeInTheDocument();
+    }
+    expect(screen.getAllByText('GET, HEAD, OPTIONS')).toHaveLength(2);
+
+    await user.click(screen.getByRole('button', { name: 'Previous' }));
+    expect(screen.getByRole('textbox', { name: /^HTTPS port/ })).toHaveValue('8443');
+    await enter(/^Connection attempts/, '2');
+    await finish(user);
+
+    await waitFor(() => expect(getRequestBodies(fetchMock, 'POST', LIST)).toHaveLength(1));
+    expect(getRequestBodies(fetchMock, 'POST', LIST)[0]).toMatchObject({
+      origin: {
+        protocolPolicy: 'match-viewer',
+        httpsPort: 8443,
+        keepAliveTimeout: 20,
+        sslProtocols: ['TLSv1.2', 'TLSv1.1'],
+        ipAddressType: 'ipv6',
+        connectionAttempts: 2,
+      },
+      behavior: { cachedMethods: ['GET', 'HEAD', 'OPTIONS'], originRequestPolicyId: null },
     });
   });
 

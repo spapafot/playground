@@ -4,7 +4,6 @@ import {
   ALL_VIEWER_EXCEPT_HOST,
   type BehaviorErrors,
   type BehaviorValues,
-  CACHING_DISABLED,
   CACHING_OPTIMIZED,
   fromBehaviorValues,
   NEW_BEHAVIOR_VALUES,
@@ -105,7 +104,6 @@ export function recommendedBehavior(originType: OriginType): BehaviorValues {
     : {
         ...NEW_BEHAVIOR_VALUES,
         allowedMethods: ALL_METHODS,
-        cachePolicyId: CACHING_DISABLED,
         originRequestPolicyId: ALL_VIEWER_EXCEPT_HOST,
       };
 }
@@ -120,11 +118,11 @@ export function initialValues(): CreateValues {
     grantsAccess: true,
     customizesOrigin: false,
     customizesCache: false,
-    behavior: recommendedBehavior('s3'),
+    behavior: NEW_BEHAVIOR_VALUES,
   };
 }
 
-/** Another type starts over: the domain name and the recommended settings belong to the old one. */
+/** Another type starts over: the domain name and the customized settings belong to the old one. */
 export function withOriginType(values: CreateValues, originType: OriginType): CreateValues {
   return {
     ...initialValues(),
@@ -132,7 +130,6 @@ export function withOriginType(values: CreateValues, originType: OriginType): Cr
     description: values.description,
     tags: values.tags,
     originType,
-    behavior: recommendedBehavior(originType),
   };
 }
 

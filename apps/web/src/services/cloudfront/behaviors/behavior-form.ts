@@ -65,6 +65,7 @@ export type BehaviorErrors = Partial<
   >
 >;
 
+/** What the console preselects, also for the customized cache settings of its wizard. */
 export const NEW_BEHAVIOR_VALUES: BehaviorValues = {
   pathPattern: '',
   targetOriginId: '',
@@ -73,7 +74,7 @@ export const NEW_BEHAVIOR_VALUES: BehaviorValues = {
   allowedMethods: READ_METHODS,
   cachesOptions: false,
   usesPolicies: true,
-  cachePolicyId: null,
+  cachePolicyId: CACHING_DISABLED,
   originRequestPolicyId: null,
   responseHeadersPolicyId: null,
   headers: 'none',
@@ -154,7 +155,7 @@ function toLegacyCache(values: BehaviorValues): LegacyCacheSettings {
   };
 }
 
-function cachedMethodsOf({ cachesOptions, allowedMethods }: BehaviorValues): string[] {
+export function cachedMethodsOf({ cachesOptions, allowedMethods }: BehaviorValues): string[] {
   return cachesOptions && allowedMethods.includes(OPTIONS)
     ? [...READ_METHODS, OPTIONS]
     : READ_METHODS;

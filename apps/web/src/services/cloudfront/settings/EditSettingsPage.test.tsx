@@ -17,7 +17,7 @@ const certificateArn = 'arn:aws:acm:us-east-1:000000000000:certificate/0001';
 
 async function openForm() {
   renderApp(`${DISTRIBUTION_PATH}/edit`);
-  await screen.findByRole('textbox', { name: 'Description' });
+  await screen.findByRole('textbox', { name: /^Description/ });
   return userEvent.setup();
 }
 
@@ -125,7 +125,7 @@ describe('EditSettingsPage', () => {
     });
     const user = await openForm();
 
-    await user.type(screen.getByRole('textbox', { name: 'Description' }), ' in 2027');
+    await user.type(screen.getByRole('textbox', { name: /^Description/ }), ' in 2027');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(await screen.findByText(/^The distribution changed since/)).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: /^Default root object/ })).toHaveValue('start.html');

@@ -193,6 +193,7 @@ describe('the form of an origin', () => {
       protocolPolicy: 'https-only',
       httpsPort: 8443,
       sslProtocols: ['TLSv1.1', 'TLSv1.2'],
+      ipAddressType: 'dualstack',
     };
     mockChangedElsewhere('/origins', { ...sampleDistribution, origins: [bucketOrigin, changed] });
     const user = await openForm(EDIT_CUSTOM);
@@ -200,12 +201,15 @@ describe('the form of an origin', () => {
     await user.clear(screen.getByRole('textbox', { name: /^HTTP port/ }));
     await user.type(screen.getByRole('textbox', { name: /^HTTP port/ }), '8080');
     await user.click(screen.getByRole('radio', { name: 'SSLv3' }));
+    await user.click(screen.getByRole('button', { name: 'Additional settings' }));
+    await user.click(screen.getByRole('radio', { name: /^IPv6-only/ }));
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     for (const text of [
       'Protocol: HTTPS only',
       'HTTPS port: 8443',
       'Minimum Origin SSL protocol: TLSv1.2, TLSv1.1',
+      'Origin IP address type: Dualstack (IPv4 and IPv6)',
     ]) {
       expect(await screen.findByText(text)).toBeInTheDocument();
     }
@@ -353,6 +357,20 @@ describe('a new domain of an origin', () => {
 });
 
 describe('the Origins tab', () => {
+  it('should link the origins, and offer to create the first origin group', async () => {
+    mockCloudFront({}, { ...sampleDistribution, originGroups: [] });
+    const user = await openOriginsTab();
+
+    expect(screen.getByRole('link', { name: 'shop/api' })).toHaveAttribute(
+      'href',
+      `${DISTRIBUTION_PATH}/origins/edit?origin=shop%2Fapi`,
+    );
+    const [, emptyAction] = screen.getAllByRole('button', { name: 'Create origin group' });
+    await user.click(emptyAction!);
+
+    expect(await screen.findByRole('heading', { name: 'Create origin group' })).toBeInTheDocument();
+  });
+
   it('should offer the policy that the bucket needs', async () => {
     let isGranted = false;
     const fetchMock = mockCloudFront({
@@ -518,6 +536,7 @@ describe('the list and the page of an origin access control', () => {
     const user = userEvent.setup();
     renderApp('/cloudfront/origin-access');
 
+    expect(await screen.findByRole('heading', { name: 'Origin access' })).toBeInTheDocument();
     await user.click(await screen.findByRole('radio', { name: 'Select shop-control' }));
     await user.click(screen.getByRole('button', { name: 'Edit' }));
     const dialog = await screen.findByRole('dialog', { name: 'Edit origin access control' });
@@ -579,6 +598,7 @@ describe('the list and the page of an origin access control', () => {
       'href',
       '/cloudfront/distributions/E0000000000001?tab=origins',
     );
+    expect(screen.getByText('SigV4a')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Delete' }));
     await user.type(within(screen.getByRole('dialog')).getByRole('textbox'), 'delete');
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));

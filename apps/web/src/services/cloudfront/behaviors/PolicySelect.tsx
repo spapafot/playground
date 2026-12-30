@@ -22,17 +22,21 @@ function toOption({ id, name, description }: PolicyOption) {
   return { value: id, label: policyLabel(name), description: description ?? undefined };
 }
 
-/** The console shows the managed policies without their prefix. */
+/** The console's forms show the managed policies without their prefix, its table with it. */
 function policyLabel(name: string): string {
   return name.startsWith(MANAGED_PREFIX) ? name.slice(MANAGED_PREFIX.length) : name;
 }
 
-/** The name of a policy for a table, or its ID while the names aren't there. */
-export function usePolicyName(): (kind: keyof PolicyOptions, id: string | null) => string | null {
+/** The name of a policy, or its ID while the names aren't there. */
+export function usePolicyName({ keepsPrefix = false } = {}): (
+  kind: keyof PolicyOptions,
+  id: string | null,
+) => string | null {
   const { data } = usePolicyOptions();
   return (kind, id) => {
     const policy = data?.[kind].find((option) => option.id === id);
-    return policy ? policyLabel(policy.name) : id;
+    if (!policy) return id;
+    return keepsPrefix ? policy.name : policyLabel(policy.name);
   };
 }
 

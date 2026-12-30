@@ -2,7 +2,6 @@ import Checkbox from '@cloudscape-design/components/checkbox';
 import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
-import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tiles from '@cloudscape-design/components/tiles';
 
@@ -144,7 +143,8 @@ export function SpecifyOriginStep({ values, errors, onChange }: SpecifyOriginSte
             label="Origin settings"
             description="Origin settings control how CloudFront connects to the specified origin."
           >
-            <RadioGroup
+            <Tiles
+              columns={2}
               value={values.customizesOrigin ? CUSTOMIZED : RECOMMENDED}
               items={[
                 { value: RECOMMENDED, label: 'Use recommended origin settings' },
@@ -167,7 +167,8 @@ export function SpecifyOriginStep({ values, errors, onChange }: SpecifyOriginSte
             label="Cache settings"
             description="Cache settings determine when CloudFront serves cached content and when it fetches new content from the origin."
           >
-            <RadioGroup
+            <Tiles
+              columns={2}
               value={values.customizesCache ? CUSTOMIZED : RECOMMENDED}
               items={[
                 {

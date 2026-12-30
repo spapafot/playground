@@ -18,7 +18,11 @@ import { RouterLink } from '../../../components/RouterLink';
 import { orEmpty } from '../cloudfront-format';
 import { cloudFrontPaths } from '../cloudfront-paths';
 import { useAccessControl } from '../cloudfront-queries';
-import { ORIGIN_TYPE_LABELS, signingBehaviorLabel } from './access-control-form';
+import {
+  ORIGIN_TYPE_LABELS,
+  SIGNING_PROTOCOL_LABELS,
+  signingBehaviorLabel,
+} from './access-control-form';
 import { DeleteAccessControlModal } from './DeleteAccessControlModal';
 import { EditAccessControlModal } from './EditAccessControlModal';
 
@@ -82,7 +86,10 @@ export function AccessControlPage() {
                 label: 'Signing behavior',
                 value: signingBehaviorLabel(control.signingBehavior),
               },
-              { label: 'Signing protocol', value: control.signingProtocol },
+              {
+                label: 'Signing protocol',
+                value: SIGNING_PROTOCOL_LABELS[control.signingProtocol] ?? control.signingProtocol,
+              },
             ]}
           />
         </Container>

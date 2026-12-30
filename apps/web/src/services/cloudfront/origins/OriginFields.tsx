@@ -10,6 +10,9 @@ import type { ReactNode } from 'react';
 import { InfoLink } from '../../../components/InfoLink';
 import {
   domainKindOf,
+  IP_ADDRESS_LABELS,
+  oldestSslProtocol,
+  ORIGIN_HTTP_VERSION_LABELS,
   type OriginErrors,
   type OriginValues,
   PROTOCOL_LABELS,
@@ -24,27 +27,27 @@ const PROTOCOL_ITEMS = Object.entries(PROTOCOL_LABELS).map(([value, label]) => (
 const IP_ADDRESS_ITEMS = [
   {
     value: 'ipv4',
-    label: 'IPv4-only',
+    label: IP_ADDRESS_LABELS.ipv4,
     description: 'Choose if your origin only supports IPv4 addresses.',
   },
   {
     value: 'ipv6',
-    label: 'IPv6-only',
+    label: IP_ADDRESS_LABELS.ipv6,
     description: 'Choose if your origin only supports IPv6 addresses.',
   },
   {
     value: 'dualstack',
-    label: 'Dualstack (IPv4 and IPv6)',
+    label: IP_ADDRESS_LABELS.dualstack,
     description:
       'Choose if your origin supports both protocols. This helps to optimize reliability.',
   },
 ];
 
 const HTTP_VERSION_ITEMS = [
-  { value: 'http1.1', label: 'HTTP/1.1' },
+  { value: 'http1.1', label: ORIGIN_HTTP_VERSION_LABELS['http1.1'] },
   {
     value: 'http2',
-    label: 'HTTP/2',
+    label: ORIGIN_HTTP_VERSION_LABELS.http2,
     description:
       "CloudFront offers HTTP/2 to your origin and uses HTTP/1.1 if the origin doesn't support HTTP/2.",
   },
@@ -71,11 +74,6 @@ export interface OriginFieldsProps {
   values: OriginValues;
   errors: OriginErrors;
   onChange: (changes: Partial<OriginValues>) => void;
-}
-
-/** The oldest protocol that CloudFront may use stands for the whole list. */
-function oldestSslProtocol(protocols: readonly string[]): string {
-  return SSL_PROTOCOLS.filter((protocol) => protocols.includes(protocol)).at(-1) ?? 'TLSv1.2';
 }
 
 /** Only for an origin that is no bucket. */

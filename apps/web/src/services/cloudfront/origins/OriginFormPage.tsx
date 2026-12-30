@@ -18,6 +18,8 @@ import {
   ADDITIONAL_FIELDS,
   controlTypeOf,
   fromOriginValues,
+  IP_ADDRESS_LABELS,
+  ORIGIN_HTTP_VERSION_LABELS,
   type OriginErrors,
   originKindOf,
   type OriginValues,
@@ -61,8 +63,8 @@ function describeOrigin(values: OriginValues, stored: Origin | undefined) {
       ? values.responseCompletionTimeout
       : '',
     'Keep-alive timeout': values.keepAliveTimeout,
-    'Origin IP address type': values.ipAddressType,
-    'Origin HTTP version': values.httpVersion,
+    'Origin IP address type': IP_ADDRESS_LABELS[values.ipAddressType] ?? values.ipAddressType,
+    'Origin HTTP version': ORIGIN_HTTP_VERSION_LABELS[values.httpVersion] ?? values.httpVersion,
   };
 }
 

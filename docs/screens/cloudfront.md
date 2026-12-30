@@ -14,7 +14,7 @@ Built without a capture (from console conventions):
 - The page that lists a distribution as disabled, and every message after a save.
 - Every message about an input that is not valid, and the warning about a change that was made elsewhere.
 - The alert about the policy of a bucket, on the tab "Origins".
-- The dialog "Manage tags".
+- The dialogs "Manage tags" and "Edit name".
 - The origin type "Lambda function URL" of the wizard, and the button "Use website endpoint".
 - The warning about an origin domain that nothing in the emulator answers for.
 - The buttons "Enable", "Disable" and "Delete" on the page of a distribution, the question about an order of behaviors that isn't saved, and the alert about another stored order.
@@ -56,7 +56,7 @@ The API is mounted at `/api/cloudfront`.
 
 - Title "Distributions" with the number and Info. Buttons: Refresh, "Enable", "Disable", "Delete", "Create distribution". "Enable" needs a disabled distribution, "Disable" an enabled one and "Delete" a disabled one whose change is deployed.
 - The console searches with "Search all distributions". Playground's lists all say "Find", here "Find distributions".
-- Columns: Name (the value of the tag "Name"), ID, Status (Enabled, Disabled), Description, Type (Standard), Domain name (standard), Alternate domain names, Origins, Last modified ("Deploying" while a change is in progress).
+- Columns: Name (the value of the tag "Name"), ID, Status (Enabled, Disabled), Description, Type (Standard), Domain name (standard), Alternate domain names, Origins, Last modified ("Deploying" while a change is in progress). Names that don't fit are cut, so that a row stays one line high.
 - One distribution can be selected at a time. The console takes several.
 - The console's filter for the type and its column "Pricing plan" are left out, because every distribution here is a standard one that is paid as you go.
 - Dialog "Disable distribution?": "Are you sure you want to disable this 1 distribution? When it's disabled, the distribution is offline and cannot respond to requests. You can enable the distribution later to restore it." and the ID. Buttons "Cancel", "Disable".
@@ -83,8 +83,8 @@ A wizard for the plan "Pay as you go". The console begins with "Choose a plan", 
 - A bucket that serves a website: "This S3 bucket has static web hosting enabled." and the button "Use website endpoint" (convention).
 - "Settings": "CloudFront provides default origin and cache settings based on what origin you selected."
   - "Allow private S3 bucket access to CloudFront - Recommended", or for a function URL "Allow private Lambda function access to CloudFront - Recommended".
-  - "Origin settings": "Use recommended origin settings", "Customize origin settings".
-  - "Cache settings": "Use recommended cache settings tailored to serving `<kind>` content", "Customize cache settings".
+  - "Origin settings", two tiles: "Use recommended origin settings", "Customize origin settings".
+  - "Cache settings", two tiles: "Use recommended cache settings tailored to serving `<kind>` content", "Customize cache settings". The customized settings start as those of "Create behavior", for every type of origin.
 
 | Origin type | Recommended cache settings                                                             |
 | ----------- | -------------------------------------------------------------------------------------- |
@@ -93,7 +93,7 @@ A wizard for the plan "Pay as you go". The console begins with "Choose a plan", 
 
 ### Review and create
 
-"General configuration", "Origin" and "Cache settings", each with "Edit". For a bucket with access: "Because you granted CloudFront access to your origin, CloudFront can write and update S3 bucket policies that restrict access to your S3 origin to CloudFront." The button "Create distribution" makes the origin access control, the distribution and the bucket policy. When one of them fails, the earlier ones are removed again.
+"General configuration", "Origin" and "Cache settings", each with "Edit". The console names only the most important settings; Playground names every one that the user customized (convention). For a bucket with access: "Because you granted CloudFront access to your origin, CloudFront can write and update S3 bucket policies that restrict access to your S3 origin to CloudFront." The button "Create distribution" makes the origin access control, the distribution and the bucket policy. When one of them fails, the earlier ones are removed again.
 
 ## Distribution
 
@@ -103,20 +103,20 @@ A wizard for the plan "Pay as you go". The console begins with "Choose a plan", 
 
 ### General
 
-"Settings" with "Edit": Description, Price class, Supported HTTP versions, Default root object, IPv6 (convention). "Domains and certificate" with "Manage": the alternate domain names, "Custom SSL certificate" and "Security policy". Without a name: "No domains", "This distribution serves content only from its CloudFront domain name."
+"Settings" with "Edit": Name with a pencil, Description, Price class, Supported HTTP versions, Default root object, IPv6 (convention). "Domains and certificate" with "Manage": the alternate domain names, "Custom SSL certificate" and "Security policy". Without a name: "No domains", "This distribution serves content only from its CloudFront domain name."
 
 Left out: the logging rows, "Cache tag header", "Continuous deployment" and the metrics.
 
 ### Edit settings
 
-- "General": Description, "Alternate domain name (CNAME) - optional" with "Add item", "Custom SSL certificate - optional" with "Remove certificate" (convention), "Security policy" with a certificate, "Supported HTTP versions" (HTTP/2, HTTP/3), "Default root object - optional".
+- "General": "Description - optional", "Alternate domain name (CNAME) - optional" with "Add item", "Custom SSL certificate - optional" with "Remove certificate" (convention), "Security policy" with a certificate, "Supported HTTP versions" (HTTP/2, HTTP/3), "Default root object - optional".
 - "Connectivity": "Price class" ("Use all edge locations (best performance)", "Use only North America and Europe", "Use North America, Europe, Asia, Middle East, and Africa"), "IPv6" (Off, On).
 - Buttons "Cancel", "Save changes".
 
 ### Origins
 
-- "Origins": "Edit", "Delete", "Create origin". Columns: Origin name, Origin domain, Origin path, Origin type, Origin Shield region, Origin access.
-- "Origin groups": "Edit", "Delete", "Create origin group". Columns: Origin group name, Origins, Failover criteria. Empty: "No origin groups", "You don't have any origin groups."
+- "Origins": "Edit", "Delete", "Create origin". Columns: Origin name, Origin domain, Origin path, Origin type, Origin Shield region, Origin access. The name links to the form.
+- "Origin groups": "Edit", "Delete", "Create origin group", a normal button that the empty table has too. Columns: Origin group name, Origins, Failover criteria. Empty: "No origin groups", "You don't have any origin groups."
 - A bucket whose policy doesn't let the distribution read it shows an alert with "Copy policy" and "Update bucket policy" (convention). The console says so after the save and links to S3. The check looks at the principal, the action, the resource, the ARN and the account of the distribution, and at statements that deny. A policy that denies access gets an alert of its own. For a rule that the check doesn't know, or a part of the objects, the alert says that Playground can't tell.
 
 ### Create origin
@@ -136,14 +136,14 @@ Left out: the logging rows, "Cache tag header", "Continuous deployment" and the 
 
 ### Behaviors
 
-- Buttons "Move up", "Move down", "Save", "Edit", "Delete", "Create behavior". A new order is saved with "Save". When another order was stored since the first move, the save is refused, and an alert above the table shows the stored order. The next "Save" replaces it, and "Use the stored order" drops the new one (convention).
-- Columns: Precedence, Path pattern, Origin or origin group, Viewer protocol policy, Cache policy name, Origin request policy name, Response headers policy name. The last row is "Default (`*`)". It can't be moved or deleted.
+- Buttons "Save", "Move up", "Move down", "Edit", "Delete", "Create behavior". A new order is saved with "Save". When another order was stored since the first move, the save is refused, and an alert above the table shows the stored order. The next "Save" replaces it, and "Use the stored order" drops the new one (convention).
+- Columns: Precedence, Path pattern, Origin or origin group, Viewer protocol policy, Cache policy name, Origin request policy name, Response headers policy name. The path pattern and the origin link to their forms, and a managed policy has its full name, such as `Managed-CachingDisabled`. The last row is "Default (`*`)". It can't be moved or deleted.
 
 ### Create behavior
 
 - "Settings": "Path pattern", "Origin and origin groups", "Compress objects automatically".
 - "Viewer": "Viewer protocol policy" (HTTP and HTTPS, Redirect HTTP to HTTPS, HTTPS only), "Allowed HTTP methods" (GET, HEAD; GET, HEAD, OPTIONS; GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE), and "Cache HTTP methods" with OPTIONS when it is allowed.
-- "Cache key and origin requests": "Cache policy and origin request policy (recommended)" with "Cache policy", "Origin request policy - optional", or "Legacy cache settings" with "Headers", "Query strings", "Cookies" and "Object caching" (Use origin cache headers, Customize). Then "Response headers policy - optional".
+- "Cache key and origin requests": "Cache policy and origin request policy (recommended)" with "Cache policy" (`CachingDisabled` at first), "Origin request policy - optional", or "Legacy cache settings" with "Headers", "Query strings", "Cookies" and "Object caching" (Use origin cache headers, Customize). Then "Response headers policy - optional".
 - "Additional settings", closed: "Smooth streaming".
 - Left out: "Restrict viewer access", "Function associations", field-level encryption, real-time logs and gRPC. A save keeps them as they are.
 
@@ -156,7 +156,7 @@ Left out: the logging rows, "Cache tag header", "Continuous deployment" and the 
 
 - Buttons "View details", "Copy to new", "Create invalidation". Columns: Invalidation ID, Status, Date created. Empty: "No invalidations", "You don't have any invalidations."
 - "Create invalidation": "Choose which cached resources will be invalidated so that endpoints will load them again." with "Object paths to invalidate", one in each line. The console also has "By cache tags".
-- Page of an invalidation: Date created, Status and "Object paths", with "Copy to new".
+- Page of an invalidation: "Invalidation details" with "Copy to new": Date created, Status and "Object paths". The ID is only in the breadcrumb.
 
 ### Tags
 
@@ -164,6 +164,7 @@ Left out: the logging rows, "Cache tag header", "Continuous deployment" and the 
 
 ## Origin access
 
+- Title "Origin access".
 - "Origin access controls": "View details", "Edit", "Delete", "Create control setting". Columns: ID, Name, Origin type, Description. The console has a second tab, "Identities (legacy)".
 - Dialog "Create new OAC": "Name" ("The name must be unique. Valid characters: letters, numbers and most special characters. Use up to 64 characters."), "Description - optional" ("The description can have up to 256 characters."), "Signing behavior" (Do not sign requests, Sign requests (recommended) with "Do not override authorization header"), "Origin type" (S3, Lambda) and "Use SigV4a signing protocol". The dialog that opens from an origin has "Use SigV4a signing protocol" too, which the console shows only on the page "Origin access".
 - The page of a control (built without a capture) has its settings and the origins that use it.

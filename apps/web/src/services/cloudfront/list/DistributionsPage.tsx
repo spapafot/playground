@@ -2,6 +2,7 @@ import Button from '@cloudscape-design/components/button';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import type { TableProps } from '@cloudscape-design/components/table';
+import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { CopyableValue } from '../../../components/CopyableValue';
@@ -14,6 +15,22 @@ import { cloudFrontPaths } from '../cloudfront-paths';
 import { useDistributions } from '../cloudfront-queries';
 import type { Distribution } from '../cloudfront-types';
 import { DistributionActions } from './DistributionActions';
+
+const ONE_LINE: CSSProperties = {
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+};
+
+/** A distribution can have dozens of them, and its row stays one line high, as in the console. */
+function DomainNames({ domainNames }: { domainNames: readonly string[] }) {
+  const text = orEmpty(domainNames.join(', '));
+  return (
+    <div style={ONE_LINE} title={text}>
+      {text}
+    </div>
+  );
+}
 
 const COLUMNS: TableProps.ColumnDefinition<Distribution>[] = [
   {
@@ -60,13 +77,13 @@ const COLUMNS: TableProps.ColumnDefinition<Distribution>[] = [
   {
     id: 'aliases',
     header: 'Alternate domain names',
-    cell: ({ aliases }) => orEmpty(aliases.join(', ')),
+    cell: ({ aliases }) => <DomainNames domainNames={aliases} />,
     minWidth: 160,
   },
   {
     id: 'origins',
     header: 'Origins',
-    cell: ({ originDomainNames }) => orEmpty(originDomainNames.join(', ')),
+    cell: ({ originDomainNames }) => <DomainNames domainNames={originDomainNames} />,
     minWidth: 180,
   },
   {

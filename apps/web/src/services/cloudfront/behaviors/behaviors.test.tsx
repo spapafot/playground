@@ -46,7 +46,9 @@ describe('the form of a behavior', () => {
     await user.click(screen.getByRole('button', { name: 'Create behavior' }));
     expect(screen.getByText(/^Another behavior of the distribution/)).toBeInTheDocument();
     expect(screen.getByText('Choose an origin or an origin group.')).toBeInTheDocument();
-    expect(screen.getByText('Choose a cache policy.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Cache policy/ })).toHaveTextContent(
+      'CachingDisabled',
+    );
     await user.clear(pattern);
     await user.type(pattern, '/api/*');
     await choose(user, /^Origin and origin groups/, /^both/);
@@ -248,6 +250,25 @@ describe('the form of a behavior that was changed elsewhere', () => {
 });
 
 describe('the Behaviors tab', () => {
+  it('should link a behavior and its origin or origin group to their forms', async () => {
+    const grouped = { ...legacyBehavior, targetOriginId: 'both' };
+    mockCloudFront({}, { ...sampleDistribution, behaviors: [grouped, defaultBehavior] });
+    renderApp(`${DISTRIBUTION_PATH}?tab=behaviors`);
+
+    for (const [name, path] of [
+      ['/old/*', 'behaviors/edit?pattern=%2Fold%2F*'],
+      ['Default (*)', 'behaviors/edit'],
+      ['both', 'origin-groups/edit?group=both'],
+      ['site', 'origins/edit?origin=site'],
+    ]) {
+      expect(await screen.findByRole('link', { name })).toHaveAttribute(
+        'href',
+        `${DISTRIBUTION_PATH}/${path}`,
+      );
+    }
+    expect(await screen.findByText('Managed-CachingOptimized')).toBeInTheDocument();
+  });
+
   it('should save a new order', async () => {
     const fetchMock = mockCloudFront({ [`PUT ${ORDER}`]: { status: 204 } });
     const user = await openTab();

@@ -19,6 +19,7 @@ import {
   fromAccessControlValues,
   ORIGIN_TYPE_LABELS,
   reapplyAccessControl,
+  SIGNING_PROTOCOL_LABELS,
   signingBehaviorLabel,
   toAccessControlValues,
   validateAccessControl,
@@ -39,7 +40,8 @@ function describe(values: AccessControlValues) {
     Description: settings.description,
     'Signing behavior': signingBehaviorLabel(settings.signingBehavior),
     'Origin type': ORIGIN_TYPE_LABELS[settings.originType] ?? settings.originType,
-    'Signing protocol': settings.signingProtocol,
+    'Signing protocol':
+      SIGNING_PROTOCOL_LABELS[settings.signingProtocol] ?? settings.signingProtocol,
   };
 }
 

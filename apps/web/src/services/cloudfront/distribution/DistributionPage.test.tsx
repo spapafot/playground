@@ -46,6 +46,72 @@ describe('the page of a distribution', () => {
     expect(await screen.findByText('Distribution not found')).toBeInTheDocument();
   });
 
+  it('should disable the distribution, wait until it is deployed, and delete it', async () => {
+    let state = { isEnabled: true, status: 'Deployed' };
+    const fetchMock = mockCloudFront({
+      [DISTRIBUTION_API]: () => ({ body: { distribution: { ...sampleDistribution, ...state } } }),
+      [`PUT ${DISTRIBUTION_API}/state`]: () => {
+        state = { isEnabled: false, status: 'InProgress' };
+        return { status: 204 };
+      },
+      [`DELETE ${DISTRIBUTION_API}`]: { status: 204 },
+    });
+    const user = userEvent.setup();
+    renderApp(DISTRIBUTION_PATH);
+
+    await user.click(await screen.findByRole('button', { name: 'Disable' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Disable' }));
+    expect(await screen.findByText(/was disabled/)).toBeInTheDocument();
+    const deleteButton = screen.getByRole('button', { name: 'Delete' });
+    expect(deleteButton).toHaveAttribute('aria-disabled', 'true');
+    state = { isEnabled: false, status: 'Deployed' };
+    await waitFor(() => expect(deleteButton).not.toHaveAttribute('aria-disabled', 'true'), {
+      timeout: 4000,
+    });
+    await user.click(deleteButton);
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
+
+    expect(await screen.findByText(/was deleted/)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /^Distributions/ })).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${DISTRIBUTION_API}/state`)).toEqual([
+      { isEnabled: false },
+    ]);
+  });
+
+  it('should change the name, which is a tag', async () => {
+    const TAGS = `${DISTRIBUTION_API}/tags`;
+    const fetchMock = mockCloudFront({ [`PUT ${TAGS}`]: { status: 204 } });
+    const user = userEvent.setup();
+    renderApp(DISTRIBUTION_PATH);
+
+    for (const change of ['-2', '{Control>}a{/Control}{Backspace}']) {
+      await user.click(await screen.findByRole('button', { name: 'Edit name' }));
+      const dialog = screen.getByRole('dialog', { name: 'Edit name' });
+      await user.type(within(dialog).getByRole('textbox'), change);
+      await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    }
+
+    const loaded = sampleDistribution.tags;
+    expect(getRequestBodies(fetchMock, 'PUT', TAGS)).toEqual([
+      { tags: { Name: 'shop-2', team: 'web' }, loaded },
+      { tags: { team: 'web' }, loaded },
+    ]);
+  });
+
+  it('should link the certificate to its page', async () => {
+    const certificateArn = 'arn:aws:acm:us-east-1:000000000000:certificate/shop-1';
+    const settings = { ...sampleDistribution.settings, certificateArn };
+    mockCloudFront({}, { ...sampleDistribution, settings });
+
+    renderApp(DISTRIBUTION_PATH);
+
+    expect(await screen.findByRole('link', { name: certificateArn })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/acm/'),
+    );
+  });
+
   it('should save tags with those that the dialog was opened with', async () => {
     const TAGS = `${DISTRIBUTION_API}/tags`;
     const fetchMock = mockCloudFront({ [`PUT ${TAGS}`]: { status: 204 } });
@@ -176,5 +242,15 @@ describe('invalidations', () => {
     expect(await screen.findByRole('textbox', { name: /^Object paths to invalidate/ })).toHaveValue(
       '/a\n/b',
     );
+  });
+
+  it('should say so when the invalidation to copy is missing', async () => {
+    mockCloudFront({
+      [`${INVALIDATIONS}/I9`]: { status: 404, body: errorBody('NoSuchInvalidation', 'Missing.') },
+    });
+
+    renderApp(`${DISTRIBUTION_PATH}/invalidations/create?copy=I9`);
+
+    expect(await screen.findByText('Invalidation not found')).toBeInTheDocument();
   });
 });

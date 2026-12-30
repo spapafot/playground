@@ -139,6 +139,22 @@ export const PROTOCOL_LABELS: Readonly<Record<string, string>> = {
   'match-viewer': 'Match viewer',
 };
 
+export const IP_ADDRESS_LABELS: Readonly<Record<string, string>> = {
+  ipv4: 'IPv4-only',
+  ipv6: 'IPv6-only',
+  dualstack: 'Dualstack (IPv4 and IPv6)',
+};
+
+export const ORIGIN_HTTP_VERSION_LABELS: Readonly<Record<string, string>> = {
+  'http1.1': 'HTTP/1.1',
+  http2: 'HTTP/2',
+};
+
+/** The oldest protocol that CloudFront may use stands for the whole list. */
+export function oldestSslProtocol(protocols: readonly string[]): string {
+  return SSL_PROTOCOLS.filter((protocol) => protocols.includes(protocol)).at(-1) ?? 'TLSv1.2';
+}
+
 export const NEW_ORIGIN_VALUES: OriginValues = {
   domainName: '',
   path: '',

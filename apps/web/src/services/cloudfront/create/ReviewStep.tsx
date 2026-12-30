@@ -8,9 +8,18 @@ import KeyValuePairs, {
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { ReactNode } from 'react';
 
+import { EMPTY_VALUE } from '../../../config';
+import { cachedMethodsOf } from '../behaviors/behavior-form';
 import { usePolicyName } from '../behaviors/PolicySelect';
 import { orEmpty, VIEWER_PROTOCOL_LABELS } from '../cloudfront-format';
-import { domainKindOf, PROTOCOL_LABELS } from '../origins/origin-form';
+import {
+  domainKindOf,
+  IP_ADDRESS_LABELS,
+  oldestSslProtocol,
+  ORIGIN_HTTP_VERSION_LABELS,
+  type OriginValues,
+  PROTOCOL_LABELS,
+} from '../origins/origin-form';
 import {
   behaviorOf,
   canGrantAccess,
@@ -48,6 +57,32 @@ function ReviewSection({ title, onEdit, notice, items }: ReviewSectionProps) {
       </SpaceBetween>
     </Container>
   );
+}
+
+/** The settings that the review names only when the user opened them. */
+function customizedOriginItems(origin: OriginValues): KeyValuePairsProps.Item[] {
+  const { protocolPolicy, hasCompletionTimeout, ipAddressType, httpVersion } = origin;
+  const completion = {
+    label: 'Response completion timeout',
+    value: hasCompletionTimeout ? origin.responseCompletionTimeout : EMPTY_VALUE,
+  };
+  if (domainKindOf(origin.domainName) === 's3') return [completion];
+  return [
+    ...(protocolPolicy === 'https-only' ? [] : [{ label: 'HTTP port', value: origin.httpPort }]),
+    ...(protocolPolicy === 'http-only'
+      ? []
+      : [
+          { label: 'HTTPS port', value: origin.httpsPort },
+          {
+            label: 'Minimum Origin SSL protocol',
+            value: oldestSslProtocol(origin.sslProtocols),
+          },
+        ]),
+    { label: 'Keep-alive timeout', value: origin.keepAliveTimeout },
+    completion,
+    { label: 'Origin IP address type', value: IP_ADDRESS_LABELS[ipAddressType] },
+    { label: 'Origin HTTP version', value: ORIGIN_HTTP_VERSION_LABELS[httpVersion] },
+  ];
 }
 
 interface ReviewStepProps {
@@ -114,6 +149,7 @@ export function ReviewStep({ values, onEdit }: ReviewStepProps) {
           { label: 'Connection attempts', value: origin.connectionAttempts },
           { label: 'Connection timeout', value: origin.connectionTimeout },
           { label: 'Response timeout', value: origin.responseTimeout },
+          ...(values.customizesOrigin ? customizedOriginItems(origin) : []),
         ]}
       />
       <ReviewSection
@@ -125,6 +161,7 @@ export function ReviewStep({ values, onEdit }: ReviewStepProps) {
             value: VIEWER_PROTOCOL_LABELS[behavior.viewerProtocolPolicy],
           },
           { label: 'Allowed HTTP methods', value: behavior.allowedMethods.join(', ') },
+          { label: 'Cache HTTP methods', value: cachedMethodsOf(behavior).join(', ') },
           {
             label: 'Cache policy',
             value: orEmpty(policyName('cachePolicies', behavior.cachePolicyId)),

@@ -1,4 +1,6 @@
 import Button from '@cloudscape-design/components/button';
+import ContentLayout from '@cloudscape-design/components/content-layout';
+import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { TableProps } from '@cloudscape-design/components/table';
 import { useState } from 'react';
@@ -60,8 +62,9 @@ export function OriginAccessPage() {
   );
 
   return (
-    <>
+    <ContentLayout header={<Header variant="h1">Origin access</Header>}>
       <ResourceTable
+        variant="container"
         title="Origin access controls"
         info={<InfoLink topic="Origin access controls" />}
         query={query}
@@ -105,6 +108,6 @@ export function OriginAccessPage() {
       {dialog?.kind === 'delete' && (
         <DeleteAccessControlModal control={dialog.control} onDismiss={close} />
       )}
-    </>
+    </ContentLayout>
   );
 }

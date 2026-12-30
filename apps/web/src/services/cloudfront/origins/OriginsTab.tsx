@@ -25,64 +25,72 @@ function originAccess({ originAccessControlId, originAccessIdentity }: Origin) {
   return orEmpty(originAccessIdentity);
 }
 
-const ORIGIN_COLUMNS: TableProps.ColumnDefinition<Origin>[] = [
-  {
-    id: 'name',
-    header: 'Origin name',
-    cell: ({ id }) => id,
-    sortingField: 'id',
-    isRowHeader: true,
-    minWidth: 180,
-  },
-  {
-    id: 'domain',
-    header: 'Origin domain',
-    cell: ({ domainName }) => domainName,
-    sortingField: 'domainName',
-    minWidth: 180,
-  },
-  {
-    id: 'path',
-    header: 'Origin path',
-    cell: ({ path }) => orEmpty(path),
-    sortingField: 'path',
-    minWidth: 160,
-  },
-  {
-    id: 'type',
-    header: 'Origin type',
-    cell: ({ kind }) => ORIGIN_KIND_LABELS[kind],
-    sortingField: 'kind',
-  },
-  {
-    id: 'shield',
-    header: 'Origin Shield region',
-    cell: ({ shieldRegion }) => orEmpty(shieldRegion),
-    sortingField: 'shieldRegion',
-  },
-  { id: 'access', header: 'Origin access', cell: originAccess },
-];
+function originColumns(distributionId: string): TableProps.ColumnDefinition<Origin>[] {
+  return [
+    {
+      id: 'name',
+      header: 'Origin name',
+      cell: ({ id }) => (
+        <RouterLink href={cloudFrontPaths.editOrigin(distributionId, id)}>{id}</RouterLink>
+      ),
+      sortingField: 'id',
+      isRowHeader: true,
+      minWidth: 180,
+    },
+    {
+      id: 'domain',
+      header: 'Origin domain',
+      cell: ({ domainName }) => domainName,
+      sortingField: 'domainName',
+      minWidth: 180,
+    },
+    {
+      id: 'path',
+      header: 'Origin path',
+      cell: ({ path }) => orEmpty(path),
+      sortingField: 'path',
+      minWidth: 160,
+    },
+    {
+      id: 'type',
+      header: 'Origin type',
+      cell: ({ kind }) => ORIGIN_KIND_LABELS[kind],
+      sortingField: 'kind',
+    },
+    {
+      id: 'shield',
+      header: 'Origin Shield region',
+      cell: ({ shieldRegion }) => orEmpty(shieldRegion),
+      sortingField: 'shieldRegion',
+    },
+    { id: 'access', header: 'Origin access', cell: originAccess },
+  ];
+}
 
-const GROUP_COLUMNS: TableProps.ColumnDefinition<OriginGroup>[] = [
-  {
-    id: 'name',
-    header: 'Origin group name',
-    cell: ({ id }) => id,
-    sortingField: 'id',
-    isRowHeader: true,
-  },
-  {
-    id: 'origins',
-    header: 'Origins',
-    cell: ({ originIds }) => originIds.join(', '),
-    minWidth: 220,
-  },
-  {
-    id: 'criteria',
-    header: 'Failover criteria',
-    cell: ({ statusCodes }) => statusCodes.join(', ') || EMPTY_VALUE,
-  },
-];
+function groupColumns(distributionId: string): TableProps.ColumnDefinition<OriginGroup>[] {
+  return [
+    {
+      id: 'name',
+      header: 'Origin group name',
+      cell: ({ id }) => (
+        <RouterLink href={cloudFrontPaths.editOriginGroup(distributionId, id)}>{id}</RouterLink>
+      ),
+      sortingField: 'id',
+      isRowHeader: true,
+    },
+    {
+      id: 'origins',
+      header: 'Origins',
+      cell: ({ originIds }) => originIds.join(', '),
+      minWidth: 220,
+    },
+    {
+      id: 'criteria',
+      header: 'Failover criteria',
+      cell: ({ statusCodes }) => statusCodes.join(', ') || EMPTY_VALUE,
+    },
+  ];
+}
 
 export function OriginsTab({ distribution }: { distribution: DistributionDetail }) {
   const { id, origins, originGroups, behaviors } = distribution;
@@ -134,7 +142,7 @@ export function OriginsTab({ distribution }: { distribution: DistributionDetail 
           origin.shieldRegion ?? '',
           origin.originAccessControlId ?? '',
         ]}
-        columnDefinitions={ORIGIN_COLUMNS}
+        columnDefinitions={originColumns(id)}
         createPath={cloudFrontPaths.createOrigin(id)}
         createText="Create origin"
         editPath={(origin) => cloudFrontPaths.editOrigin(id, origin.id)}
@@ -151,9 +159,10 @@ export function OriginsTab({ distribution }: { distribution: DistributionDetail 
         getParts={(current) => current.originGroups}
         getName={(group) => group.id}
         getSearchTexts={(group) => [group.id, ...group.originIds]}
-        columnDefinitions={GROUP_COLUMNS}
+        columnDefinitions={groupColumns(id)}
         createPath={cloudFrontPaths.createOriginGroup(id)}
         createText="Create origin group"
+        createVariant="normal"
         editPath={(group) => cloudFrontPaths.editOriginGroup(id, group.id)}
         onDelete={(group) => cloudFrontApi.deleteOriginGroup(id, group.id)}
         getDeleteProblem={groupDeleteProblem}
