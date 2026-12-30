@@ -103,6 +103,21 @@ describe('settings of a behavior', () => {
     });
   });
 
+  it('should keep the origin request policy of a behavior with legacy cache settings', () => {
+    // Arrange
+    const stored = { ...legacy, OriginRequestPolicyId: 'request' };
+    const settings = toBehavior(stored);
+
+    // Act
+    const saved = applyBehavior(stored, {
+      ...settings,
+      legacyCache: { ...settings.legacyCache!, maxTtl: 30 },
+    });
+
+    // Assert
+    expect(saved).toEqual({ ...stored, MaxTTL: 30 });
+  });
+
   it('should refuse a cache policy when the cache settings were changed elsewhere', async () => {
     // Arrange
     const loaded = { ...toBehavior(images), originRequestPolicyId: 'old' };

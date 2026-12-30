@@ -82,6 +82,32 @@ describe('EditSettingsPage', () => {
     });
   });
 
+  it('should refuse an alternate domain name that is in the list, also in capital letters', async () => {
+    const aliases = ['www.example.com', 'WWW.example.com', 'shop.example.com'];
+    const fetchMock = mockCloudFront(
+      { [`PUT ${SETTINGS}`]: { status: 204 } },
+      { ...sampleDistribution, settings: { ...settings, aliases, certificateArn } },
+    );
+    const user = await openForm();
+    const message = 'This domain name is in the list already.';
+
+    await user.click(screen.getByRole('button', { name: 'Add item' }));
+    const added = screen.getByRole('textbox', { name: 'Alternate domain name 4' });
+    for (const copy of ['shop.example.com', 'Shop.Example.com']) {
+      await user.clear(added);
+      await user.type(added, copy);
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      // Not at the stored copy, which the user left alone
+      expect(screen.getAllByText(message)).toHaveLength(1);
+    }
+    expect(getRequestBodies(fetchMock, 'PUT', SETTINGS)).toEqual([]);
+    await user.clear(added);
+    await user.type(added, 'new.example.com');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(getRequestBodies(fetchMock, 'PUT', SETTINGS)).toHaveLength(1));
+  });
+
   it('should keep what was changed elsewhere while the form was open', async () => {
     const changed = { ...settings, defaultRootObject: 'start.html', priceClass: 'PriceClass_All' };
     const fetchMock = mockChangedElsewhere('/settings', {

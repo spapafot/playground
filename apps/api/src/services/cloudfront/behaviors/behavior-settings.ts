@@ -102,20 +102,19 @@ function toForwardedValues(
   };
 }
 
-/** Policies and the legacy settings exclude each other, so one of them always goes. */
+/** A cache policy and the legacy settings exclude each other, so one of them always goes. */
 function applyCache(next: AnyBehavior, stored: AnyBehavior, settings: BehaviorSettings): void {
   const { legacyCache } = settings;
+  setOrRemove(next, 'OriginRequestPolicyId', settings.originRequestPolicyId);
   if (!legacyCache) {
     delete next.ForwardedValues;
     delete next.MinTTL;
     delete next.DefaultTTL;
     delete next.MaxTTL;
     setOrRemove(next, 'CachePolicyId', settings.cachePolicyId);
-    setOrRemove(next, 'OriginRequestPolicyId', settings.originRequestPolicyId);
     return;
   }
   delete next.CachePolicyId;
-  delete next.OriginRequestPolicyId;
   next.ForwardedValues = toForwardedValues(stored.ForwardedValues, legacyCache);
   next.MinTTL = legacyCache.minTtl;
   next.DefaultTTL = legacyCache.defaultTtl;

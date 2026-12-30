@@ -73,6 +73,25 @@ describe('custom error responses', () => {
     ]);
   });
 
+  it('should keep a response code without a page', async () => {
+    // Arrange
+    const stored = { ErrorCode: 404, ResponseCode: '200', ErrorCachingMinTTL: 7 };
+    mockDistribution(cloudFront, {
+      ...config,
+      CustomErrorResponses: { Quantity: 1, Items: [stored] },
+    });
+    const loaded = toErrorResponse(stored);
+
+    // Act
+    const { status } = await send('PUT', PATH, { ...loaded, minTtl: 60, loaded });
+
+    // Assert
+    expect(status).toBe(204);
+    expect(savedConfigs(cloudFront)[0]?.CustomErrorResponses?.Items).toEqual([
+      { ...stored, ErrorCachingMinTTL: 60 },
+    ]);
+  });
+
   it('should refuse an edit when the page was changed elsewhere', async () => {
     // Arrange
     const loaded = { ...toErrorResponse(notFound!), pagePath: '/old.html' };

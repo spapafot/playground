@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -115,6 +115,23 @@ describe('DistributionsPage', () => {
       await screen.findByText(`Distribution ${DISTRIBUTION_ID} was deleted.`),
     ).toBeInTheDocument();
     expect(await screen.findByText('No distributions')).toBeInTheDocument();
+  });
+
+  it('should not delete a distribution before it is deployed as disabled', async () => {
+    let status = 'InProgress';
+    mockApi({ [LIST]: () => ({ body: { distributions: [{ ...disabledRow, status }] } }) });
+    await selectRow();
+    const button = screen.getByRole('button', { name: 'Delete' });
+
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(
+      screen.getByText('Wait until the change of the distribution is deployed.'),
+    ).toBeInTheDocument();
+    status = 'Deployed';
+
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled', 'true'), {
+      timeout: 4000,
+    });
   });
 
   it('should show in the dialog why a distribution was not deleted', async () => {

@@ -4,8 +4,9 @@ export interface ErrorResponseSettings {
   errorCode: number;
   /** In seconds. */
   minTtl: number;
-  /** Null, like the response code, when the error of the origin goes to the viewer. */
+  /** Null when the error of the origin goes to the viewer. */
   pagePath: string | null;
+  /** Another client can store one without a page. */
   responseCode: string | null;
 }
 
@@ -24,9 +25,7 @@ export function fromErrorResponse(settings: ErrorResponseSettings): CustomErrorR
   return {
     ErrorCode: settings.errorCode,
     ErrorCachingMinTTL: settings.minTtl,
-    ...(settings.pagePath && {
-      ResponsePagePath: settings.pagePath,
-      ResponseCode: settings.responseCode ?? undefined,
-    }),
+    ...(settings.pagePath && { ResponsePagePath: settings.pagePath }),
+    ...(settings.responseCode && { ResponseCode: settings.responseCode }),
   };
 }

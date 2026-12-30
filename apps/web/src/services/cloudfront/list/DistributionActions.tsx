@@ -8,8 +8,11 @@ import { FormModal } from '../../../components/FormModal';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { cloudFrontApi } from '../cloudfront-api';
 import { useDeleteDistribution, useDistributionChange } from '../cloudfront-queries';
+import type { Distribution } from '../cloudfront-types';
 
-type Target = Pick<{ id: string; isEnabled: boolean }, 'id' | 'isEnabled'>;
+type Target = Pick<Distribution, 'id' | 'isEnabled' | 'status'>;
+
+const DEPLOYED = 'Deployed';
 
 interface DialogProps {
   id: string;
@@ -17,7 +20,7 @@ interface DialogProps {
 }
 
 function useSetEnabled() {
-  return useDistributionChange(({ id, isEnabled }: Target) =>
+  return useDistributionChange(({ id, isEnabled }: Pick<Target, 'id' | 'isEnabled'>) =>
     cloudFrontApi.setEnabled(id, isEnabled),
   );
 }
@@ -84,6 +87,11 @@ function DeleteModal({ id, onDismiss, onDeleted }: DialogProps & { onDeleted?: (
   );
 }
 
+function reasonNotToDelete({ isEnabled, status }: Target): string | undefined {
+  if (isEnabled) return 'Disable the distribution before you delete it.';
+  return status === DEPLOYED ? undefined : 'Wait until the change of the distribution is deployed.';
+}
+
 interface DistributionActionsProps {
   /** Nothing when no row of the list is selected. */
   distribution: Target | undefined;
@@ -97,6 +105,8 @@ export function DistributionActions({ distribution, onDeleted }: DistributionAct
   const setEnabled = useSetEnabled();
   // The refreshed list drops the row before the dialog closes, so the dialog has its own ID
   const [dialog, setDialog] = useState<{ kind: 'disable' | 'delete'; id: string } | null>(null);
+
+  const notToDelete = distribution && reasonNotToDelete(distribution);
 
   function enable({ id }: Target): void {
     setEnabled.mutate(
@@ -125,10 +135,8 @@ export function DistributionActions({ distribution, onDeleted }: DistributionAct
           Disable
         </Button>
         <Button
-          disabled={!distribution || distribution.isEnabled}
-          disabledReason={
-            distribution?.isEnabled ? 'Disable the distribution before you delete it.' : undefined
-          }
+          disabled={!distribution || notToDelete !== undefined}
+          disabledReason={notToDelete}
           onClick={() => distribution && setDialog({ kind: 'delete', id: distribution.id })}
         >
           Delete

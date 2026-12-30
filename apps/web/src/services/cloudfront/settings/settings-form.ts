@@ -58,18 +58,29 @@ export function fromSettingsValues(values: SettingsValues): DistributionSettings
   };
 }
 
+/** Domain names are the same in small and in capital letters. */
+function toAliasKey(alias: string): string {
+  return alias.trim().toLowerCase();
+}
+
 function aliasErrors(aliases: readonly string[], opened: readonly string[]) {
+  const keys = aliases.map(toAliasKey);
+  const openedKeys = opened.map(toAliasKey);
+  const countOf = (list: readonly string[], key: string) =>
+    list.filter((other) => other === key).length;
   return Object.fromEntries(
     aliases.flatMap((entry, index) => {
-      const alias = entry.trim();
-      if (opened.includes(entry)) return [];
-      if (!alias) return [[index, 'Enter a domain name, or remove the item.']];
-      if (!ALIAS_PATTERN.test(alias)) {
-        return [[index, 'Enter a domain name such as www.example.com or *.example.com.']];
+      const key = toAliasKey(entry);
+      // Another client can store a name twice, so only one more copy is an error
+      const isRepeated = countOf(keys, key) > Math.max(countOf(openedKeys, key), 1);
+      if (key && isRepeated && keys.lastIndexOf(key) === index) {
+        return [[index, 'This domain name is in the list already.']];
       }
-      return aliases.findIndex((other) => other.trim() === alias) < index
-        ? [[index, 'This domain name is in the list already.']]
-        : [];
+      if (opened.includes(entry)) return [];
+      if (!key) return [[index, 'Enter a domain name, or remove the item.']];
+      return ALIAS_PATTERN.test(key)
+        ? []
+        : [[index, 'Enter a domain name such as www.example.com or *.example.com.']];
     }),
   );
 }

@@ -54,7 +54,7 @@ The API is mounted at `/api/cloudfront`.
 
 ## Distributions
 
-- Title "Distributions" with the number and Info. Buttons: Refresh, "Enable", "Disable", "Delete", "Create distribution". "Enable" needs a disabled distribution, "Disable" an enabled one and "Delete" a disabled one.
+- Title "Distributions" with the number and Info. Buttons: Refresh, "Enable", "Disable", "Delete", "Create distribution". "Enable" needs a disabled distribution, "Disable" an enabled one and "Delete" a disabled one whose change is deployed.
 - The console searches with "Search all distributions". Playground's lists all say "Find", here "Find distributions".
 - Columns: Name (the value of the tag "Name"), ID, Status (Enabled, Disabled), Description, Type (Standard), Domain name (standard), Alternate domain names, Origins, Last modified ("Deploying" while a change is in progress).
 - One distribution can be selected at a time. The console takes several.
@@ -181,6 +181,8 @@ Left out: the logging rows, "Cache tag header", "Continuous deployment" and the 
 - The website of a bucket and a load balancer without a certificate answer only HTTP, an API only HTTPS. The other protocol gets 502 or 504.
 - An error page and the error that it replaces are cached for the error caching minimum TTL, by the same key as an answer. With `CachingDisabled` the query string is no part of that key.
 - A distribution that was just disabled can't be deleted before it is deployed again: "The distribution you are trying to delete has not been disabled." (409). A create that fails after the distribution was made waits for that before it takes the distribution back.
+- A behavior with legacy cache settings can have an origin request policy, and an error page a response code without a page. The forms don't show these two, and a save keeps them.
+- The emulator takes the same alternate domain name twice. The form refuses a second copy, also in capital letters.
 - An update must name every member of an origin and of a behavior. Only a create fills in the missing ones. It answers `PreconditionFailed` (412) for an old ETag.
 - The emulator takes the same path pattern twice, the same origin name twice, an origin domain with a protocol, an origin path without a slash and the alternate domain name of another distribution. Playground refuses all of them but the last.
 - A certificate that ACM hasn't issued is refused when the distribution has an alternate domain name, and so is a name that the certificate doesn't cover.
