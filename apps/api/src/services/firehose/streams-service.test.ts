@@ -24,6 +24,7 @@ import {
   firehoseError,
   FUNCTION_ARN,
   PLAYGROUND_ROLE,
+  POLICY_NAME,
   ROLE_ARN,
   STREAM_NAME,
 } from './test-routes.js';
@@ -273,7 +274,7 @@ describe('the creation of a stream', () => {
     ]);
     expect(iamMock.commandCalls(DeleteRolePolicyCommand)[0]?.args[0].input).toEqual({
       RoleName: 'delivery',
-      PolicyName: `PlaygroundFirehose-${STREAM_NAME}`,
+      PolicyName: POLICY_NAME,
     });
   });
 

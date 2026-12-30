@@ -13,6 +13,8 @@ import { toApiError } from '../../emulator/errors.js';
 import { createFirehoseRoutes } from './routes.js';
 
 export const STREAM_NAME = 'orders';
+/** With the first characters of the SHA-256 hash of the stream name. */
+export const POLICY_NAME = 'PlaygroundFirehose-orders-1c168adb';
 export const ROLE_ARN = 'arn:aws:iam::000000000000:role/delivery';
 export const FUNCTION_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:clean:$LATEST';
 export const DESTINATION_ID = 'destinationId-000000000001';

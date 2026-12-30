@@ -308,6 +308,12 @@ async function listPolicies(role: string): Promise<string[]> {
   return names;
 }
 
+/** Those of one stream. Its policy ends with a hash of the name. */
+async function listPoliciesOf(streamName: string, role: string): Promise<string[]> {
+  const names = await listPolicies(role);
+  return names.filter((policyName) => policyName.startsWith(`PlaygroundFirehose-${streamName}-`));
+}
+
 async function createFunction(): Promise<void> {
   const functionRoleArn = await createRole(LOGS_POLICY, 'lambda.amazonaws.com', 'logs:*');
   const { FunctionArn: arn = '' } = await getLambda().send(
@@ -740,8 +746,8 @@ describeLive('Amazon Data Firehose against the emulator', () => {
           settings: backupTo('role-source/'),
         },
       });
-      const policyName = `PlaygroundFirehose-${streamName}`;
-      expect(await listPolicies(roleName)).toContain(policyName);
+      const [policyName = ''] = await listPoliciesOf(streamName, roleName);
+      expect(policyName).not.toBe('');
       const { role } = await send<{ role: { arn: string } }>('POST', '/service-roles', {
         roleName: secondRole,
       });
@@ -769,6 +775,21 @@ describeLive('Amazon Data Firehose against the emulator', () => {
       } finally {
         await call('DELETE', `/service-roles/${secondRole}`);
       }
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    'should keep the permissions of a stream whose name differs only in case',
+    async () => {
+      const first = await createStream('Case');
+      const second = await createStream('case', {
+        destination: { ...s3Destination('case/'), bucket: otherBucket },
+      });
+      await send('DELETE', `/streams/${second}`);
+      await put(first, 'still allowed');
+
+      expect((await firstObject('Case/')).text).toBe('still allowed');
     },
     TIMEOUT_MS,
   );

@@ -24,6 +24,7 @@ import {
   firehoseError,
   FUNCTION_ARN,
   PLAYGROUND_ROLE,
+  POLICY_NAME,
   ROLE_ARN,
   S3_DESTINATION,
   STREAM_NAME,
@@ -36,7 +37,6 @@ const kmsMock = mockClient(KMSClient);
 const s3Mock = mockClient(S3Client);
 const send = createTestRoutes();
 
-const POLICY_NAME = `PlaygroundFirehose-${STREAM_NAME}`;
 const NEW_ROLE_ARN = 'arn:aws:iam::000000000000:role/second';
 const SOURCE_ARN = 'arn:aws:kinesis:us-east-1:000000000000:stream/clicks';
 const roleArn = (name: string) => `arn:aws:iam::000000000000:role/${name}`;
@@ -132,6 +132,21 @@ describe('the permissions that Playground gave the roles of a stream', () => {
         PolicyName: POLICY_NAME,
       })),
     );
+  });
+
+  it('should be apart for each stream, also when only the case of the name differs', async () => {
+    const longest = 'x'.repeat(64);
+    for (const streamName of ['orders', 'Orders', longest]) {
+      firehoseMock.on(DescribeDeliveryStreamCommand).resolves({
+        DeliveryStreamDescription: describedStream({}, { DeliveryStreamName: streamName }),
+      });
+      await send('DELETE', `/streams/${streamName}`);
+    }
+
+    // IAM ignores the case, and takes 128 characters
+    const names = deletedPolicies().map(({ PolicyName: name = '' }) => name.toLowerCase());
+    expect(new Set(names).size).toBe(3);
+    expect(Math.max(...names.map((name) => name.length))).toBeLessThanOrEqual(128);
   });
 
   it('should stay when the stream is not deleted', async () => {

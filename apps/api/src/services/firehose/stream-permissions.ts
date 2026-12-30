@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   DeleteRolePolicyCommand,
   GetRoleCommand,
@@ -22,6 +23,7 @@ const SERVICE_PRINCIPAL = 'firehose.amazonaws.com';
 /** Marks the roles that Playground made, so it changes the permissions of no other role. */
 const ROLE_DESCRIPTION = 'Created by Playground as the service role of a Firehose stream';
 const POLICY_NAME_PREFIX = 'PlaygroundFirehose-';
+const NAME_HASH_LENGTH = 8;
 const POLICY_VERSION = '2012-10-17';
 
 /** What a stream needs its role for. */
@@ -130,9 +132,15 @@ async function readPolicyDocument(
   }
 }
 
+/** Firehose tells "orders" from "Orders", but IAM ignores the case. The hash keeps them apart. */
+function policyNameOf(streamName: string): string {
+  const hash = createHash('sha256').update(streamName).digest('hex').slice(0, NAME_HASH_LENGTH);
+  return `${POLICY_NAME_PREFIX}${streamName}-${hash}`;
+}
+
 const policyOf = (roleArn: string, streamName: string) => ({
   RoleName: roleArn.split('/').at(-1) ?? '',
-  PolicyName: `${POLICY_NAME_PREFIX}${streamName}`,
+  PolicyName: policyNameOf(streamName),
 });
 
 async function toPolicyDocument(context: FirehoseContext, usage: StreamUsage): Promise<string> {
