@@ -13,8 +13,8 @@ import { InfoLink } from '../../../components/InfoLink';
 import type { ImageSummary } from '../images/images-types';
 import { changeVolumeType, limitsOf } from '../volumes/volume-type-limits';
 import type { VolumeTypeName } from '../volumes/volumes-types';
-import { ErrorOpenedSection } from './ErrorOpenedSection';
-import { useOpenOnError } from './use-open-on-error';
+import { ErrorOpenedSection } from '../../../components/ErrorOpenedSection';
+import { useOpenOnError } from '../../../components/use-open-on-error';
 import type { LaunchSectionProps } from './launch-fields';
 import {
   defaultRootVolume,
