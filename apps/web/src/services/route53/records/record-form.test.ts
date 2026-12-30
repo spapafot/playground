@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { dnsRecord, HEAVY_RECORD, hostedZone, LIGHT_RECORD, ZONE_ID } from '../route53-test-data';
 import type { DnsRecord, RecordInput, RecordRouting } from '../route53-types';
 import {
+  chooseAliasEndpoint,
   NEW_RECORD,
   othersWithSameTtl,
   reapplyRecord,
@@ -51,6 +52,31 @@ const ROUTINGS: RecordRouting[] = [
   { policy: 'az-affinity', locationType: 'AvailabilityZone', locationId: 'use1-az1' },
   { policy: 'az-affinity', locationType: 'Global', locationId: 'set-by-the-cli' },
 ];
+
+describe('chooseAliasEndpoint', () => {
+  const choose = (values: RecordFormValues, endpoints: Array<RecordFormValues['aliasEndpoint']>) =>
+    endpoints.reduce<RecordFormValues>(
+      (current, endpoint) => ({
+        ...current,
+        ...(endpoint ? chooseAliasEndpoint(current, endpoint) : { aliasEndpoint: null }),
+      }),
+      values,
+    );
+  const EVALUATED = { ...NEW_RECORD, isAlias: true, evaluateTargetHealth: true };
+
+  it.each([
+    { endpoints: ['cloudfront-distribution'], expected: false },
+    { endpoints: ['application-load-balancer', 'api-gateway'], expected: true },
+    { endpoints: ['cloudfront-distribution', 'application-load-balancer'], expected: true },
+    // Without an endpoint in between, as after a new record type
+    {
+      endpoints: ['cloudfront-distribution', null, 'cloudfront-distribution', 'api-gateway'],
+      expected: true,
+    },
+  ] as const)('should evaluate the health after $endpoints: $expected', (testCase) => {
+    expect(choose(EVALUATED, [...testCase.endpoints]).evaluateTargetHealth).toBe(testCase.expected);
+  });
+});
 
 describe('toRecordInput', () => {
   it.each(ROUTINGS)('should leave a record with the routing %j as it is', (routing) => {

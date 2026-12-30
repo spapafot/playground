@@ -183,7 +183,9 @@ export function EvaluateTargetHealthField({ values, onChange }: RecordFieldProps
         checked={evaluateTargetHealth}
         // A stored "Yes" can still be turned off
         disabled={aliasEndpoint === 'cloudfront-distribution' && !evaluateTargetHealth}
-        onChange={({ detail }) => onChange({ evaluateTargetHealth: detail.checked })}
+        onChange={({ detail }) =>
+          onChange({ evaluateTargetHealth: detail.checked, healthBeforeDistribution: null })
+        }
       >
         {evaluateTargetHealth ? 'Yes' : 'No'}
       </Toggle>

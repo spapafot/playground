@@ -14,7 +14,7 @@ import {
   type AliasEndpoint,
   endpointsFor,
 } from '../alias-endpoints';
-import type { RecordFormValues } from '../record-form';
+import { chooseAliasEndpoint, type RecordFormValues } from '../record-form';
 import { toFullName } from '../record-names';
 import type { RecordFieldProps, ZoneRecords } from './field-props';
 
@@ -27,19 +27,10 @@ const S3_NOTE =
 
 const CLOUDFRONT_NOTE =
   'A distribution answers only for its alternate domain names, so the name of the record has to be ' +
-  'one of them.';
+  "one of them. The emulator doesn't match a wildcard name, such as *.example.com.";
 const GLOBAL_NOTE =
   'An alias to a CloudFront distribution and another record in the same hosted zone are global ' +
   'and available only in US East (N. Virginia).';
-
-/** Route 53 can't evaluate the health of a distribution, so the choice of one turns that off. */
-export function chooseAliasEndpoint(aliasEndpoint: AliasEndpoint): Partial<RecordFormValues> {
-  return {
-    aliasEndpoint,
-    aliasTarget: null,
-    ...(aliasEndpoint === 'cloudfront-distribution' && { evaluateTargetHealth: false }),
-  };
-}
 
 export function toEndpointOption(endpoint: AliasEndpoint): SelectProps.Option {
   return endpoint === 'stored'
@@ -216,7 +207,7 @@ export function AliasFields({
           selectedOption={endpoint && toEndpointOption(endpoint)}
           onChange={({ detail }) => {
             const chosen = detail.selectedOption.value as AliasEndpoint;
-            if (chosen !== endpoint) onChange(chooseAliasEndpoint(chosen));
+            if (chosen !== endpoint) onChange(chooseAliasEndpoint(values, chosen));
           }}
         />
         <AliasTargetSelects values={values} zone={zone} records={records} onChange={onChange} />

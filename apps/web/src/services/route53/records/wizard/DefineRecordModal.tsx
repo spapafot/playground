@@ -7,12 +7,7 @@ import { FormModal } from '../../../../components/FormModal';
 import { InfoLink } from '../../../../components/InfoLink';
 import type { DnsRecord, HostedZone } from '../../route53-types';
 import { type AliasEndpoint, endpointsFor } from '../alias-endpoints';
-import {
-  aliasNote,
-  AliasTargetSelects,
-  chooseAliasEndpoint,
-  toEndpointOption,
-} from '../fields/AliasFields';
+import { aliasNote, AliasTargetSelects, toEndpointOption } from '../fields/AliasFields';
 import {
   EvaluateTargetHealthField,
   RecordIdField,
@@ -25,7 +20,7 @@ import type { RecordFieldProps, ZoneRecords } from '../fields/field-props';
 import { HealthCheckField } from '../fields/HealthCheckField';
 import { policyFields } from '../fields/PolicyFields';
 import { validateDraft } from '../record-drafts';
-import type { RecordFormValues } from '../record-form';
+import { chooseAliasEndpoint, type RecordFormValues } from '../record-form';
 import { valuePlaceholder } from '../record-values';
 import { WIZARD_POLICIES } from './wizard-policies';
 
@@ -52,7 +47,7 @@ function RouteTrafficField({
     } else if (option.value !== aliasEndpoint) {
       onChange({
         isAlias: true,
-        ...chooseAliasEndpoint(option.value as AliasEndpoint),
+        ...chooseAliasEndpoint(values, option.value as AliasEndpoint),
       });
     }
   }
