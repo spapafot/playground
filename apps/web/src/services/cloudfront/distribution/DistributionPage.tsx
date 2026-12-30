@@ -7,7 +7,7 @@ import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Tabs from '@cloudscape-design/components/tabs';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { CopyableValue } from '../../../components/CopyableValue';
@@ -28,6 +28,7 @@ import { OriginsTab } from '../origins/OriginsTab';
 import { GeneralTab } from '../settings/GeneralTab';
 import { LoadedDistribution } from './LoadedDistribution';
 import { TagsTab } from './TagsTab';
+import { useLeavePageGuard } from './use-leave-page-guard';
 
 const TAB_PARAM = 'tab';
 const TAB_TITLES: Readonly<Record<DistributionTab, string>> = {
@@ -101,6 +102,12 @@ function DistributionContent({ distribution }: { distribution: DistributionDetai
   /** What the user wanted to do while the new order of the behaviors wasn't saved. */
   const [heldAction, setHeldAction] = useState<(() => void) | null>(null);
 
+  const holdLink = useCallback(
+    (href: string) => setHeldAction(() => () => navigate(href)),
+    [navigate],
+  );
+  useLeavePageGuard(order !== null, holdLink);
+
   function leave(action: () => void): void {
     if (order) setHeldAction(() => action);
     else action();
@@ -155,7 +162,7 @@ function DistributionContent({ distribution }: { distribution: DistributionDetai
           onSave={leaveUnsaved}
           onDismiss={() => setHeldAction(null)}
         >
-          The new order of the behaviors is not saved. It is lost when you leave the tab.
+          The new order of the behaviors is not saved. It is lost when you leave.
         </FormModal>
       )}
     </ContentLayout>

@@ -285,6 +285,51 @@ describe('the Behaviors tab', () => {
     ]);
   });
 
+  it('should move a behavior past the tenth row and keep it selected', async () => {
+    const patterns = Array.from({ length: 12 }, (_unused, place) => `/part-${place}/*`);
+    const behaviors = patterns.map((pathPattern) => ({ ...defaultBehavior, pathPattern }));
+    const fetchMock = mockCloudFront(
+      { [`PUT ${ORDER}`]: { status: 204 } },
+      { ...sampleDistribution, behaviors: [...behaviors, defaultBehavior] },
+    );
+    const user = userEvent.setup();
+    renderApp(`${DISTRIBUTION_PATH}?tab=behaviors`);
+
+    await user.click(await screen.findByRole('radio', { name: 'Select /part-9/*' }));
+    await user.click(screen.getByRole('button', { name: 'Move down' }));
+    expect(screen.getByRole('radio', { name: 'Select /part-9/*' })).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Move down' }));
+    expect(shownPatterns().slice(9)).toEqual([
+      '/part-10/*',
+      '/part-11/*',
+      '/part-9/*',
+      'Default (*)',
+    ]);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'PUT', ORDER)).toEqual([
+        {
+          pathPatterns: [...patterns.slice(0, 9), '/part-10/*', '/part-11/*', '/part-9/*'],
+          loaded: patterns,
+        },
+      ]),
+    );
+  });
+
+  it('should find behaviors by the name of their policy', async () => {
+    mockCloudFront();
+    const user = await openTab();
+    await screen.findAllByText('Managed-CachingOptimized');
+
+    await user.type(screen.getByRole('searchbox', { name: 'Find behaviors' }), 'optimized');
+    expect(shownPatterns()).not.toContain('/old/*');
+    await user.type(screen.getByRole('searchbox', { name: 'Find behaviors' }), '-x');
+    await user.click(screen.getByRole('button', { name: 'Clear filter' }));
+
+    expect(shownPatterns()).toEqual(['/old/*', '/images/*', 'Default (*)']);
+  });
+
   describe('when the behaviors change elsewhere', () => {
     const patternsOf = (behaviors: readonly Behavior[]) =>
       behaviors.flatMap(({ pathPattern }) => pathPattern ?? []);
@@ -408,6 +453,40 @@ describe('the Behaviors tab', () => {
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Leave' }));
 
     expect(await screen.findByRole('textbox', { name: /^Path pattern/ })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['the side navigation', 'Origin access', 'Origin access'],
+    ['the breadcrumbs', 'Distributions', /^Distributions/],
+    ['a row', '/old/*', 'Edit behavior'],
+  ])('should ask before a link in %s loses the new order', async (_place, name, heading) => {
+    mockCloudFront();
+    const user = await openTab();
+    await user.click(screen.getByRole('radio', { name: 'Select /old/*' }));
+    await user.click(screen.getByRole('button', { name: 'Move down' }));
+
+    await user.click(screen.getAllByRole('link', { name })[0]!);
+    const question = screen.getByRole('dialog', { name: /^Leave without saving/ });
+    await user.click(within(question).getByRole('button', { name: 'Cancel' }));
+    expect(shownPatterns()).toEqual(['/images/*', '/old/*', 'Default (*)']);
+    await user.click(screen.getAllByRole('link', { name })[0]!);
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Leave' }));
+
+    expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument();
+  });
+
+  it('should let the browser ask before a reload only while an order is not saved', async () => {
+    mockCloudFront();
+    const user = await openTab();
+    const isHeld = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    expect(isHeld()).toBe(false);
+
+    await user.click(screen.getByRole('radio', { name: 'Select /old/*' }));
+    await user.click(screen.getByRole('button', { name: 'Move down' }));
+    expect(isHeld()).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Move up' }));
+
+    expect(isHeld()).toBe(false);
   });
 
   it('should move and delete every behavior but the default one', async () => {

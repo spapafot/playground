@@ -9,8 +9,7 @@ import { useNavigate } from 'react-router-dom';
 import { isChangedSinceOpened } from '../../../api/client';
 import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
-import { InfoLink } from '../../../components/InfoLink';
-import { ResourceTable } from '../../../components/ResourceTable';
+import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { isSameValue } from '../../../utils/changed-fields';
@@ -19,9 +18,8 @@ import { behaviorLabel, orEmpty, VIEWER_PROTOCOL_LABELS } from '../cloudfront-fo
 import { cloudFrontPaths } from '../cloudfront-paths';
 import { cloudFrontKeys, useDistribution, useDistributionChange } from '../cloudfront-queries';
 import type { Behavior, DistributionDetail } from '../cloudfront-types';
+import { type BehaviorRow, BehaviorsTable } from './BehaviorsTable';
 import { usePolicyName } from './PolicySelect';
-
-const DEFAULT_KEY = '';
 
 /** A new order that isn't saved yet. The default behavior is always the last one and not in it. */
 export interface BehaviorOrder {
@@ -33,11 +31,6 @@ export interface BehaviorOrder {
   loaded: string[];
   /** A save was refused, because the stored order was changed elsewhere. */
   hasChanged: boolean;
-}
-
-interface BehaviorRow extends Behavior {
-  /** From 0, as in the console. */
-  precedence: number;
 }
 
 function patternsOf(behaviors: readonly Behavior[]): string[] {
@@ -72,7 +65,7 @@ export function BehaviorsTab({ distribution, order, onOrderChange, leave }: Beha
   const { notify } = useNotifications();
   const reportError = useReportError();
   const policyName = usePolicyName({ keepsPrefix: true });
-  const query = useDistribution(id);
+  const { error, isFetching, refetch } = useDistribution(id);
   const deletion = useDistributionChange((pathPattern: string) =>
     cloudFrontApi.deleteBehavior(id, pathPattern),
   );
@@ -108,9 +101,9 @@ export function BehaviorsTab({ distribution, order, onOrderChange, leave }: Beha
           onOrderChange(null);
           notify({ type: 'success', content: 'The order of the behaviors was saved.' });
         },
-        onError: (error) => {
-          if (!isChangedSinceOpened(error)) {
-            reportError(error, 'Failed to save the order of the behaviors');
+        onError: (saveError) => {
+          if (!isChangedSinceOpened(saveError)) {
+            reportError(saveError, 'Failed to save the order of the behaviors');
             return;
           }
           const stored = queryClient.getQueryData<DistributionDetail>(
@@ -192,21 +185,24 @@ export function BehaviorsTab({ distribution, order, onOrderChange, leave }: Beha
           <Button onClick={() => onOrderChange(null)}>Use the stored order</Button>
         </ChangedElsewhereAlert>
       )}
-      <ResourceTable
-        variant="container"
-        title="Behaviors"
-        info={<InfoLink topic="Behaviors" />}
-        query={{ ...query, data: rows }}
+      {error && (
+        <ResourceErrorAlert
+          error={error}
+          resourceLabel="behaviors"
+          onRetry={() => void refetch()}
+        />
+      )}
+      <BehaviorsTable
+        rows={rows}
         columnDefinitions={columns}
-        getKey={({ pathPattern }) => pathPattern ?? DEFAULT_KEY}
-        getName={({ pathPattern }) => behaviorLabel(pathPattern)}
+        isRefreshing={isFetching}
+        onRefresh={() => void refetch()}
         getSearchTexts={(row) => [
           behaviorLabel(row.pathPattern),
           row.targetOriginId,
           VIEWER_PROTOCOL_LABELS[row.viewerProtocolPolicy] ?? '',
           policyName('cachePolicies', row.cachePolicyId) ?? '',
         ]}
-        isSelectable
         renderActions={(selected) => {
           const isDefault = selected?.pathPattern === null;
           const isMovable = selected !== undefined && !isDefault && !saveOrder.isPending;
@@ -256,8 +252,6 @@ export function BehaviorsTab({ distribution, order, onOrderChange, leave }: Beha
             </SpaceBetween>
           );
         }}
-        emptyTitle="No behaviors"
-        emptyDescription="You don't have any behaviors."
       />
       {toDelete !== null && (
         <DeleteResourceModal

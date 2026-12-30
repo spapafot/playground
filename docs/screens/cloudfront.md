@@ -137,6 +137,8 @@ Left out: the logging rows, "Cache tag header", "Continuous deployment" and the 
 ### Behaviors
 
 - Buttons "Save", "Move up", "Move down", "Edit", "Delete", "Create behavior". A new order is saved with "Save". When another order was stored since the first move, the save is refused, and an alert above the table shows the stored order. The next "Save" replaces it, and "Use the stored order" drops the new one (convention).
+- The table has no pages, as in the console, so a row that moves stays visible and selected.
+- Every link, tab and button that leaves an order unsaved asks first, and so does the browser before a reload (convention).
 - Columns: Precedence, Path pattern, Origin or origin group, Viewer protocol policy, Cache policy name, Origin request policy name, Response headers policy name. The path pattern and the origin link to their forms, and a managed policy has its full name, such as `Managed-CachingDisabled`. The last row is "Default (`*`)". It can't be moved or deleted.
 
 ### Create behavior
