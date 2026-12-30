@@ -176,7 +176,10 @@ Left out: the logging rows, "Cache tag header", "Continuous deployment" and the 
 - These origins answer: a bucket, the website of a bucket, a load balancer (application, network, classic), an HTTP API, a REST API with its stage as the origin path, and a function URL. Every other domain gets 502, also one that is on the internet and a Lambda Web Function.
 - A private bucket answers 403 until its policy names the distribution. A function URL with the authentication type AWS_IAM answers signed requests without a permission for CloudFront, which AWS needs.
 - These settings take effect: origin path, custom headers, response timeout, failover of an origin group, viewer protocol policy, allowed methods, compression, cache policies, legacy cache settings, default root object and error pages.
-- The emulator stores the price class, HTTP/2 and HTTP/3, IPv6 and Origin Shield, but there is one edge on this machine, and it speaks HTTP/1.1.
+- The emulator stores the price class, HTTP/2 and HTTP/3, IPv6 and Origin Shield, but there is one edge on this machine, and it speaks HTTP/1.1 at an IPv4 address.
+- The emulator also only stores the connection attempts, the connection timeout, the keep-alive timeout, the response completion timeout and smooth streaming. It opens no connections to its origins, so one that can't be reached gets 502 or 504 at once, and a request for a file of Smooth Streaming gets the same answer with and without the setting.
+- The response timeout counts for the whole answer, also when the origin sends it in parts. The response completion timeout can't be shorter (400), so it never comes first.
+- The Info links of these settings say so (convention).
 - An origin that can't be reached fails over only when 502 or 504 is among the criteria, because the emulator counts it as one of these. A behavior with an origin group can allow every method, which AWS refuses.
 - The website of a bucket and a load balancer without a certificate answer only HTTP, an API only HTTPS. The other protocol gets 502 or 504.
 - An error page and the error that it replaces are cached for the error caching minimum TTL, by the same key as an answer. With `CachingDisabled` the query string is no part of that key.

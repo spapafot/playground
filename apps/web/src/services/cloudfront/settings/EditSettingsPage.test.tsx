@@ -82,6 +82,15 @@ describe('EditSettingsPage', () => {
     });
   });
 
+  it('should say that IPv6 has no effect in the emulator', async () => {
+    mockCloudFront();
+    renderApp(`${DISTRIBUTION_PATH}/edit`);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Info: IPv6' }));
+
+    expect(await screen.findByText(/keeps the setting, but it has no effect/)).toBeInTheDocument();
+  });
+
   it('should refuse an alternate domain name that is in the list, also in capital letters', async () => {
     const aliases = ['www.example.com', 'WWW.example.com', 'shop.example.com'];
     const fetchMock = mockCloudFront(

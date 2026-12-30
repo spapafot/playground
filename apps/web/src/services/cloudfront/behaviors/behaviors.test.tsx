@@ -68,6 +68,17 @@ describe('the form of a behavior', () => {
     ]);
   });
 
+  it('should say that smooth streaming has no effect in the emulator', async () => {
+    mockCloudFront();
+    renderApp(`${DISTRIBUTION_PATH}/behaviors/create`);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Additional settings' }));
+    await user.click(screen.getByRole('button', { name: 'Info: Smooth streaming' }));
+
+    expect(await screen.findByText(/keeps the setting, but it has no effect/)).toBeInTheDocument();
+  });
+
   it('should keep the legacy cache settings and unusual methods that the user left alone', async () => {
     const stored: Behavior = { ...legacyBehavior, allowedMethods: ['HEAD'], cachedMethods: [] };
     const fetchMock = mockCloudFront(

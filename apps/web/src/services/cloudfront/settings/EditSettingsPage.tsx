@@ -219,7 +219,7 @@ function EditSettingsForm({ distribution }: { distribution: DistributionDetail }
               onChange={({ detail }) => change({ priceClass: detail.value })}
             />
           </FormField>
-          <FormField label="IPv6">
+          <FormField label="IPv6" info={<InfoLink topic="IPv6" />}>
             <RadioGroup
               value={values.isIpv6Enabled ? ON : OFF}
               items={[

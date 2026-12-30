@@ -5,6 +5,7 @@ import Input from '@cloudscape-design/components/input';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import type { ReactNode } from 'react';
 
 import { InfoLink } from '../../../components/InfoLink';
 import {
@@ -265,30 +266,35 @@ type NumberFieldName =
 const NUMBER_FIELDS: readonly {
   field: NumberFieldName;
   label: string;
+  info: ReactNode;
   description: string;
   isCustomOnly?: boolean;
 }[] = [
   {
     field: 'connectionAttempts',
     label: 'Connection attempts',
+    info: <InfoLink topic="Connection attempts and timeout" />,
     description:
       'The number of times that CloudFront attempts to connect to the origin, from 1 to 3. The default is 3.',
   },
   {
     field: 'connectionTimeout',
     label: 'Connection timeout',
+    info: <InfoLink topic="Connection attempts and timeout" />,
     description:
       'The number of seconds that CloudFront waits when trying to establish a connection to the origin, from 1 to 10. The default is 10.',
   },
   {
     field: 'responseTimeout',
     label: 'Response timeout',
+    info: <InfoLink topic="Response timeout" />,
     description:
       'The number of seconds that CloudFront waits for a response from the origin, from 1 to 120. The default is 30.',
   },
   {
     field: 'keepAliveTimeout',
     label: 'Keep-alive timeout',
+    info: <InfoLink topic="Keep-alive timeout" />,
     description:
       'The number of seconds that CloudFront maintains an idle connection with the origin, from 1 to 120. The default is 5.',
     isCustomOnly: true,
@@ -304,8 +310,14 @@ export function OriginTimeoutFields({
   return (
     <SpaceBetween size="l">
       {NUMBER_FIELDS.filter(({ isCustomOnly }) => isCustom || !isCustomOnly).map(
-        ({ field, label, description }) => (
-          <FormField key={field} label={label} description={description} errorText={errors[field]}>
+        ({ field, label, info, description }) => (
+          <FormField
+            key={field}
+            label={label}
+            info={info}
+            description={description}
+            errorText={errors[field]}
+          >
             <Input
               value={values[field]}
               inputMode="numeric"
@@ -316,6 +328,7 @@ export function OriginTimeoutFields({
       )}
       <FormField
         label="Response completion timeout"
+        info={<InfoLink topic="Response completion timeout" />}
         description="A timeout that measures the total duration from when CloudFront begins fetching content from your origin until the last byte is received. This timeout encompasses the entire origin operation, including connection time, request transfer, and response transfer."
         errorText={errors.responseCompletionTimeout}
       >

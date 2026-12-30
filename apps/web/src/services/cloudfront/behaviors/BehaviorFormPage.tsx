@@ -155,6 +155,7 @@ function BehaviorForm({ distribution, editedPattern }: BehaviorFormProps) {
           <ExpandableSection headerText="Additional settings">
             <FormField
               label="Smooth streaming"
+              info={<InfoLink topic="Smooth streaming" />}
               description="Choose No if your origin is configured to use Microsoft IIS for Smooth Streaming."
             >
               <RadioGroup

@@ -63,6 +63,12 @@ export const help: ServiceHelp = {
       The emulator keeps the setting, but it has no effect: there is one edge location, on this
       machine, and it costs nothing.
     `,
+    IPv6: `
+      Whether viewers can reach the distribution over IPv6 too.
+
+      The emulator keeps the setting, but it has no effect: a distribution answers only at
+      127.0.0.1, an IPv4 address.
+    `,
     Origins: `
       An origin is where the distribution gets your content from. Behaviors decide which requests go
       to which origin.
@@ -98,6 +104,30 @@ export const help: ServiceHelp = {
       One more cache between the edge locations and the origin, in the Region that you choose.
 
       The emulator keeps the setting, but it has no effect.
+    `,
+    'Connection attempts and timeout': `
+      How often CloudFront tries to connect to the origin, and how long it waits each time. After
+      that the viewer gets an error, or an origin group sends the request to its secondary origin.
+
+      The emulator keeps both settings, but they have no effect: it knows at once whether an origin
+      can be reached.
+    `,
+    'Response timeout': `
+      How long CloudFront waits for the origin to answer, and to send the next part of an answer.
+
+      The emulator counts the time of the whole answer. The viewer gets 504 when that is over.
+    `,
+    'Keep-alive timeout': `
+      How long an idle connection to the origin stays open for the next request.
+
+      The emulator keeps the setting, but it has no effect: it opens no connections to its origins.
+    `,
+    'Response completion timeout': `
+      The longest time for the whole answer of the origin. It can't be shorter than the response
+      timeout.
+
+      The emulator keeps the setting, but it has no effect, because its response timeout already
+      counts for the whole answer.
     `,
     'Origin IP address type and HTTP version': `
       Which kind of addresses and which version of HTTP CloudFront uses for connections to the
@@ -145,6 +175,12 @@ export const help: ServiceHelp = {
     'Compress objects automatically': `
       CloudFront compresses files such as text, CSS and JavaScript when the viewer accepts it. The
       cache policy has to allow it too.
+    `,
+    'Smooth streaming': `
+      For media files in the format of Microsoft Smooth Streaming.
+
+      The emulator keeps the setting, but it has no effect: a request for such a file gets the same
+      answer with and without it.
     `,
     'Viewer protocol policy': `
       Whether viewers can use HTTP. The redirect answers a request over HTTP with 301 and the same

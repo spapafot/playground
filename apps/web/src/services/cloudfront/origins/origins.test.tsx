@@ -121,6 +121,23 @@ describe('the form of an origin', () => {
     expect(getRequestBodies(fetchMock, 'PUT', ORIGINS)[0]).toMatchObject({ responseTimeout: 60 });
   });
 
+  it('should say what the emulator does with each of the additional settings', async () => {
+    mockCloudFront();
+    const user = await openForm(EDIT_CUSTOM);
+    await user.click(screen.getByRole('button', { name: 'Additional settings' }));
+
+    for (const [topic, effect] of [
+      ['Connection attempts and timeout', /keeps both settings, but they have no effect/],
+      ['Response timeout', /counts the time of the whole answer/],
+      ['Keep-alive timeout', /keeps the setting, but it has no effect/],
+      ['Response completion timeout', /keeps the setting, but it has no effect/],
+    ] as const) {
+      await user.click(screen.getAllByRole('button', { name: `Info: ${topic}` })[0]!);
+      expect(await screen.findByRole('heading', { name: topic })).toBeInTheDocument();
+      expect(screen.getByText(effect)).toBeInTheDocument();
+    }
+  });
+
   it('should take a port and a timeout that CloudFront takes, and no other', async () => {
     const fetchMock = mockCloudFront({ [`PUT ${ORIGINS}`]: { status: 204 } });
     const user = await openForm(EDIT_CUSTOM);
