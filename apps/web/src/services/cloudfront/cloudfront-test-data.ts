@@ -126,7 +126,7 @@ export const sampleDistribution: DistributionDetail = {
   originGroups: [{ id: 'both', originIds: ['shop/api', 'site'], statusCodes: [500, 502] }],
   behaviors: [legacyBehavior, { ...defaultBehavior, pathPattern: '/images/*' }, defaultBehavior],
   errorResponses: [
-    { errorCode: 404, minTtl: 10, pagePath: '/404.html', responseCode: '404' },
+    { errorCode: 404, minTtl: 10, pagePath: '/not-found.html', responseCode: '404' },
     { errorCode: 503, minTtl: 5, pagePath: null, responseCode: null },
   ],
   tags: { Name: 'shop', team: 'web' },

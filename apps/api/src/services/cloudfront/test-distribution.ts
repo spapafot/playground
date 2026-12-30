@@ -176,7 +176,7 @@ export function fullConfig(): DistributionConfig {
       Items: [
         {
           ErrorCode: 404,
-          ResponsePagePath: '/404.html',
+          ResponsePagePath: '/not-found.html',
           ResponseCode: '200',
           ErrorCachingMinTTL: 7,
         },
