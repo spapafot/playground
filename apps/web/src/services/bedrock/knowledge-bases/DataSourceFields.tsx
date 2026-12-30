@@ -1,12 +1,11 @@
 import Container from '@cloudscape-design/components/container';
-import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 import Tiles from '@cloudscape-design/components/tiles';
-import { useState } from 'react';
 
+import { ErrorOpenedSection } from '../../../components/ErrorOpenedSection';
 import { S3LocationField } from '../components/S3LocationField';
 import { DataSourceNameField } from './DataSourceNameField';
 import { descriptionConstraint } from './knowledge-bases-format';
@@ -40,20 +39,17 @@ export function DataSourceFields({
   s3UriError,
   descriptionError,
 }: DataSourceFieldsProps) {
-  const [isExpanded, setIsExpanded] = useState(false);
   return (
     <Container
       footer={
-        <ExpandableSection
+        <ErrorOpenedSection
           variant="footer"
           headerText={
             <>
               Additional configurations - <i>optional</i>
             </>
           }
-          // An error must not stay hidden in the closed section
-          expanded={isExpanded || descriptionError !== null}
-          onChange={({ detail }) => setIsExpanded(detail.expanded)}
+          hasErrors={descriptionError !== null}
         >
           <FormField
             label="Data source description"
@@ -66,7 +62,7 @@ export function DataSourceFields({
               onChange={({ detail }) => onDescriptionChange(detail.value)}
             />
           </FormField>
-        </ExpandableSection>
+        </ErrorOpenedSection>
       }
       header={
         <Header

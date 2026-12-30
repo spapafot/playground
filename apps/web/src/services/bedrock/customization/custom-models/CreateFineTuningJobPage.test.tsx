@@ -128,6 +128,13 @@ describe('CreateFineTuningJobPage', () => {
 
     expect(section).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('Choose at least one subnet.')).toBeInTheDocument();
+
+    // The correction must not close the section below the cursor
+    await user.click(screen.getByRole('button', { name: /^VPC lc-vpc|^VPC .*lc-vpc/ }));
+    await user.click(await screen.findByRole('option', { name: /No VPC/ }));
+
+    expect(screen.queryByText('Choose at least one subnet.')).toBeNull();
+    expect(section).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('should keep the new role of a job that was created but not read', async () => {

@@ -1,14 +1,14 @@
 import Box from '@cloudscape-design/components/box';
 import Container from '@cloudscape-design/components/container';
-import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import Link from '@cloudscape-design/components/link';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
-import { type Dispatch, type SetStateAction, useState } from 'react';
+import type { Dispatch, SetStateAction } from 'react';
 
+import { ErrorOpenedSection } from '../../../components/ErrorOpenedSection';
 import { InfoLink } from '../../../components/InfoLink';
 import { TagsEditor } from '../../../components/TagsEditor';
 import {
@@ -40,7 +40,6 @@ export function ConfigureSecretStep({
   onPolicyEditChange,
 }: ConfigureSecretStepProps) {
   // Coming back to the step keeps the Regions in view, and an error in them is never hidden
-  const [isReplicationOpen, setIsReplicationOpen] = useState(form.replicas.length > 0);
   const hasReplicaErrors = errors?.replicas.some(Boolean) ?? false;
   const tagKeyErrors = Object.fromEntries(
     (errors?.tagKeys ?? []).map((error, index) => [index, error]),
@@ -111,7 +110,7 @@ export function ConfigureSecretStep({
         onRemove={() => onChange({ policy: null })}
         removeLabel="Remove"
       />
-      <ExpandableSection
+      <ErrorOpenedSection
         variant="container"
         headerText={
           <>
@@ -119,8 +118,8 @@ export function ConfigureSecretStep({
           </>
         }
         headerDescription="Create read-only replicas of your secret in other Regions. Replica secrets incur a charge."
-        expanded={isReplicationOpen || hasReplicaErrors}
-        onChange={({ detail }) => setIsReplicationOpen(detail.expanded)}
+        defaultExpanded={form.replicas.length > 0}
+        hasErrors={hasReplicaErrors}
       >
         <SpaceBetween size="l">
           <Box variant="p">
@@ -142,7 +141,7 @@ export function ConfigureSecretStep({
             />
           </FormField>
         </SpaceBetween>
-      </ExpandableSection>
+      </ErrorOpenedSection>
     </SpaceBetween>
   );
 }

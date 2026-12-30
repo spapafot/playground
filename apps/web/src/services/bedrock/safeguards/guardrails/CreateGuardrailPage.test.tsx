@@ -103,6 +103,25 @@ describe('CreateGuardrailPage', () => {
     expect(getRequestBodies(fetchMock, 'POST', GUARDRAILS_API)).toHaveLength(0);
   });
 
+  it('should keep the closed tags open while a missing key is typed', async () => {
+    const user = userEvent.setup();
+    mockWizardApi();
+    renderApp(CREATE_PATH);
+    await typeName(user, 'lc-guardrail');
+    const section = screen.getByRole('button', { name: 'Tags - optional' });
+    await user.click(section);
+    await user.click(screen.getByRole('button', { name: 'Add new tag' }));
+    await user.type(screen.getByRole('textbox', { name: /Value/ }), 'lc');
+    await user.click(section);
+    expect(section).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(section).toHaveAttribute('aria-expanded', 'true');
+
+    await user.type(screen.getByRole('textbox', { name: /^Key/ }), 'team');
+    expect(section).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('should create a guardrail from the details step alone and open it', async () => {
     // Arrange
     const user = userEvent.setup();

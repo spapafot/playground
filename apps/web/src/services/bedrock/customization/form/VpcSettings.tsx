@@ -1,11 +1,10 @@
 import Button from '@cloudscape-design/components/button';
-import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
 import Multiselect from '@cloudscape-design/components/multiselect';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useState } from 'react';
 
+import { ErrorOpenedSection } from '../../../../components/ErrorOpenedSection';
 import type { CommonJobErrors, JobVpcDraft } from './common-job-form';
 import { useNetworkOptions } from './vpc-options';
 
@@ -27,7 +26,6 @@ interface VpcSettingsProps {
 
 /** The fields below "VPC" are built without a capture. */
 export function VpcSettings({ value, errors, onChange }: VpcSettingsProps) {
-  const [isExpanded, setIsExpanded] = useState(false);
   const { data, isPending, isError, isFetching, refetch } = useNetworkOptions();
   const statusType = isPending ? 'loading' : isError ? 'error' : 'finished';
   const vpcOptions: SelectProps.Option[] = [
@@ -48,11 +46,9 @@ export function VpcSettings({ value, errors, onChange }: VpcSettingsProps) {
   const groupOptions = (data?.securityGroups ?? [])
     .filter(({ vpcId }) => vpcId === value.vpcId)
     .map(({ groupId, groupName }) => ({ value: groupId, label: withName(groupId, groupName) }));
-  // A closed section would hide why the form can't be sent
-  const hasError = Boolean(errors?.subnetIds ?? errors?.securityGroupIds);
 
   return (
-    <ExpandableSection
+    <ErrorOpenedSection
       variant="container"
       headerText={
         <>
@@ -60,8 +56,7 @@ export function VpcSettings({ value, errors, onChange }: VpcSettingsProps) {
         </>
       }
       headerDescription="Choose a VPC configuration to access Amazon S3 data source located in your virtual private cloud (VPC). You can create and manage VPC, subnets and security groups in Amazon VPC."
-      expanded={isExpanded || hasError}
-      onChange={({ detail }) => setIsExpanded(detail.expanded)}
+      hasErrors={Boolean(errors?.subnetIds ?? errors?.securityGroupIds)}
     >
       <SpaceBetween size="l">
         <FormField
@@ -130,6 +125,6 @@ export function VpcSettings({ value, errors, onChange }: VpcSettingsProps) {
           </FormField>
         )}
       </SpaceBetween>
-    </ExpandableSection>
+    </ErrorOpenedSection>
   );
 }

@@ -359,6 +359,28 @@ describe('PolicyTestsTab', () => {
       ]);
     });
 
+    it('should keep the closed section open while the threshold is corrected', async () => {
+      const user = userEvent.setup();
+      mockTestsApi({});
+      renderApp(PAGE_PATH);
+      await user.click(await screen.findByRole('button', { name: 'Add' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Add test' });
+      const section = within(dialog).getByRole('button', { name: 'Additional settings' });
+      await user.click(section);
+      const threshold = within(dialog).getByRole('spinbutton', { name: 'Confidence threshold' });
+      await user.clear(threshold);
+      await user.type(threshold, '2');
+      await user.click(section);
+      expect(section).toHaveAttribute('aria-expanded', 'false');
+
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+      expect(section).toHaveAttribute('aria-expanded', 'true');
+
+      await user.clear(threshold);
+      await user.type(threshold, '0.5');
+      expect(section).toHaveAttribute('aria-expanded', 'true');
+    });
+
     it('should show a refused test in the dialog', async () => {
       // Arrange
       const user = userEvent.setup();

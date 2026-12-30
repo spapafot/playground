@@ -191,5 +191,13 @@ describe('TargetsStep', () => {
       'aria-expanded',
       'true',
     );
+
+    // The correction must not close the section below the cursor
+    await user.type(screen.getByRole('textbox', { name: 'Part of the matched event' }), '$.id');
+
+    expect(screen.getByRole('button', { name: 'Additional settings' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
   });
 });
