@@ -495,6 +495,35 @@ describe('PromptBuilderPage', () => {
       ]);
     });
 
+    it('should keep the closed sections open while their errors are corrected', async () => {
+      const user = userEvent.setup();
+      mockPrompt(prompt());
+      renderApp(BUILDER_PATH);
+      const caching = await screen.findByRole('button', { name: 'Caching' });
+      const length = screen.getByRole('button', { name: 'Length' });
+      const maxTokens = screen.getByRole('spinbutton', { name: 'Maximum output tokens' });
+      await user.click(caching);
+      await user.click(screen.getByRole('radio', { name: 'Tools + System instructions' }));
+      await user.clear(maxTokens);
+      await user.type(maxTokens, '0');
+      await user.click(caching);
+      await user.click(length);
+      for (const section of [caching, length]) {
+        expect(section).toHaveAttribute('aria-expanded', 'false');
+      }
+
+      await user.click(screen.getByRole('button', { name: 'Save draft' }));
+      for (const section of [caching, length]) {
+        expect(section).toHaveAttribute('aria-expanded', 'true');
+      }
+
+      await user.type(maxTokens, '{Backspace}5');
+      await user.type(screen.getByRole('textbox', { name: 'System instructions' }), 'Be brief');
+      for (const section of [caching, length]) {
+        expect(section).toHaveAttribute('aria-expanded', 'true');
+      }
+    });
+
     it('should show the stored tools after a change elsewhere and save on the second try', async () => {
       // Arrange
       const user = userEvent.setup();

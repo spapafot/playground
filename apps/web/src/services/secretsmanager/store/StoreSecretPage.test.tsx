@@ -571,6 +571,13 @@ describe('StoreSecretPage', () => {
     // Assert
     expect(screen.getByText('Region needs to be selected')).toBeInTheDocument();
     expect(section).toHaveAttribute('aria-expanded', 'true');
+
+    // The correction must not close the section below the cursor
+    await user.click(screen.getByRole('button', { name: /AWS Region/ }));
+    await user.click(await screen.findByRole('option', { name: /eu-west-1/ }));
+
+    expect(screen.queryByText('Region needs to be selected')).toBeNull();
+    expect(section).toHaveAttribute('aria-expanded', 'true');
   });
 
   describe('when a resource policy and rotation are set', () => {

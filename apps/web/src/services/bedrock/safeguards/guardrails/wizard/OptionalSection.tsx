@@ -1,5 +1,6 @@
-import ExpandableSection from '@cloudscape-design/components/expandable-section';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
+
+import { ErrorOpenedSection } from '../../../../../components/ErrorOpenedSection';
 
 interface OptionalSectionProps {
   title: string;
@@ -13,9 +14,8 @@ interface OptionalSectionProps {
 
 /** One of the collapsed "... - optional" sections of step 1. */
 export function OptionalSection({ title, info, isUsed, hasError, children }: OptionalSectionProps) {
-  const [isExpanded, setIsExpanded] = useState(isUsed);
   return (
-    <ExpandableSection
+    <ErrorOpenedSection
       variant="container"
       headerText={
         <>
@@ -23,10 +23,10 @@ export function OptionalSection({ title, info, isUsed, hasError, children }: Opt
         </>
       }
       headerInfo={info}
-      expanded={isExpanded || hasError}
-      onChange={({ detail }) => setIsExpanded(detail.expanded)}
+      defaultExpanded={isUsed}
+      hasErrors={hasError}
     >
       {children}
-    </ExpandableSection>
+    </ErrorOpenedSection>
   );
 }

@@ -1,15 +1,14 @@
 import Checkbox from '@cloudscape-design/components/checkbox';
 import Container from '@cloudscape-design/components/container';
-import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
-import { useState } from 'react';
 
 import { DateTimeField } from '../../../components/DateTimeField';
+import { ErrorOpenedSection } from '../../../components/ErrorOpenedSection';
 import { OptionalLabel } from '../components/OptionalLabel';
 import { TargetResourceField } from '../targets/TargetResourceField';
 import { PIPE_SOURCE_LABELS, STARTING_POSITION_LABELS } from './pipe-labels';
@@ -156,7 +155,6 @@ function hasSettingsError(errors: PipeSourceErrors): boolean {
 function SourceFields(props: SourceFieldsProps) {
   const { mode, source, errors, onChange } = props;
   const isStream = isStreamSource(source.kind);
-  const [isExpanded, setIsExpanded] = useState(mode === 'edit');
   return (
     <SpaceBetween size="l">
       <FormField
@@ -192,11 +190,10 @@ function SourceFields(props: SourceFieldsProps) {
       )}
       {isStream && <StartingPositionFields {...props} />}
       {source.kind && source.kind !== 'other' && (
-        <ExpandableSection
+        <ErrorOpenedSection
           headerText="Additional settings"
-          // An error inside must not stay hidden
-          expanded={isExpanded || hasSettingsError(errors)}
-          onChange={({ detail }) => setIsExpanded(detail.expanded)}
+          defaultExpanded={mode === 'edit'}
+          hasErrors={hasSettingsError(errors)}
         >
           <SpaceBetween size="l">
             <NumberField
@@ -217,7 +214,7 @@ function SourceFields(props: SourceFieldsProps) {
             />
             {isStream && <StreamFailureFields {...props} />}
           </SpaceBetween>
-        </ExpandableSection>
+        </ErrorOpenedSection>
       )}
     </SpaceBetween>
   );

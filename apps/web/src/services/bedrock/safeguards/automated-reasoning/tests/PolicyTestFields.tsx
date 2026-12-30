@@ -1,11 +1,10 @@
-import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
-import { useState } from 'react';
 
+import { ErrorOpenedSection } from '../../../../../components/ErrorOpenedSection';
 import { testResultLabel } from '../../safeguards-format';
 import { EXPECTED_RESULTS, type PolicyTestErrors, type PolicyTestValues } from './policy-test-form';
 
@@ -21,7 +20,6 @@ interface PolicyTestFieldsProps {
 
 /** The fields of a test. */
 export function PolicyTestFields({ values, errors, onChange }: PolicyTestFieldsProps) {
-  const [isOpen, setIsOpen] = useState(false);
   return (
     <SpaceBetween size="l">
       <FormField
@@ -60,10 +58,9 @@ export function PolicyTestFields({ values, errors, onChange }: PolicyTestFieldsP
           onChange={({ detail }) => onChange({ expectedResult: detail.selectedOption.value ?? '' })}
         />
       </FormField>
-      <ExpandableSection
+      <ErrorOpenedSection
         headerText="Additional settings"
-        expanded={isOpen || errors.confidenceThreshold !== undefined}
-        onChange={({ detail }) => setIsOpen(detail.expanded)}
+        hasErrors={errors.confidenceThreshold !== undefined}
       >
         <FormField
           label="Confidence threshold"
@@ -78,7 +75,7 @@ export function PolicyTestFields({ values, errors, onChange }: PolicyTestFieldsP
             onChange={({ detail }) => onChange({ confidenceThreshold: detail.value })}
           />
         </FormField>
-      </ExpandableSection>
+      </ErrorOpenedSection>
     </SpaceBetween>
   );
 }

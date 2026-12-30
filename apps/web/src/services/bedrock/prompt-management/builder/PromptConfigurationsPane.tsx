@@ -6,6 +6,7 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { ErrorOpenedSection } from '../../../../components/ErrorOpenedSection';
 import { InfoLink } from '../../../../components/InfoLink';
 import type { PromptCaching } from '../../catalog/catalog-types';
 import {
@@ -40,7 +41,11 @@ function InferenceParameters({
   const hasFields = values.additionalFields.trim() !== '';
   return (
     <SpaceBetween size="s">
-      <ExpandableSection defaultExpanded headerText="Length">
+      <ErrorOpenedSection
+        defaultExpanded
+        headerText="Length"
+        hasErrors={errors?.maxTokens !== undefined}
+      >
         <SpaceBetween size="s">
           <SliderNumberField
             label="Maximum output tokens"
@@ -57,8 +62,12 @@ function InferenceParameters({
             onChange={(stopSequences) => onChange({ stopSequences })}
           />
         </SpaceBetween>
-      </ExpandableSection>
-      <ExpandableSection defaultExpanded headerText="Randomness and diversity">
+      </ErrorOpenedSection>
+      <ErrorOpenedSection
+        defaultExpanded
+        headerText="Randomness and diversity"
+        hasErrors={(errors?.temperature ?? errors?.topP) !== undefined}
+      >
         <SpaceBetween size="s">
           <SliderNumberField
             label="Temperature"
@@ -79,7 +88,7 @@ function InferenceParameters({
             onChange={(topP) => onChange({ topP })}
           />
         </SpaceBetween>
-      </ExpandableSection>
+      </ErrorOpenedSection>
       <ExpandableSection headerText="Additional model request fields" defaultExpanded={hasFields}>
         <SpaceBetween size="s">
           <Box fontSize="body-s" color="text-body-secondary">
@@ -118,7 +127,6 @@ export function PromptConfigurationsPane({
 }: PromptConfigurationsPaneProps) {
   const [isConfiguringTools, setIsConfiguringTools] = useState(false);
   const { modelId, caching } = values;
-  const [isCachingOpen, setIsCachingOpen] = useState(caching !== 'NONE');
   const hasResource = modelId !== '' || agentArn !== null;
   const { tools } = values.toolConfiguration;
 
@@ -169,10 +177,10 @@ export function PromptConfigurationsPane({
             </Button>
           </SpaceBetween>
         </ExpandableSection>
-        <ExpandableSection
+        <ErrorOpenedSection
           headerText="Caching"
-          expanded={isCachingOpen || errors?.caching !== undefined}
-          onChange={({ detail }) => setIsCachingOpen(detail.expanded)}
+          defaultExpanded={caching !== 'NONE'}
+          hasErrors={errors?.caching !== undefined}
         >
           <FormField
             description="Reduce costs by caching long and repeated prompt text that is frequently reused in queries."
@@ -185,7 +193,7 @@ export function PromptConfigurationsPane({
               onChange={({ detail }) => onChange({ caching: detail.value as PromptCaching })}
             />
           </FormField>
-        </ExpandableSection>
+        </ErrorOpenedSection>
       </SpaceBetween>
       {isConfiguringTools && (
         <ConfigureToolsModal
