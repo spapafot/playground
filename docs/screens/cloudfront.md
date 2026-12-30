@@ -1,0 +1,178 @@
+# CloudFront screen specs
+
+CloudFront: distributions with their settings, origins, behaviors, error pages, invalidations and tags, and origin access controls. Labels are verbatim from the real console unless marked "(convention)". `docs/service-coverage/cloudfront.md` records what is built and what is left out.
+
+## Captures
+
+Saved console pages of 2026-12-29: the list of distributions with its dialogs, the wizard "Create distribution" with each step, the page of a distribution with its tabs, "Edit settings", "Create origin", "Create behavior", "Create custom error response", "Create invalidation", the page of an invalidation, and "Origin access" with the dialog "Create new OAC". They are private: they hold domain names, an account and the user. Never copy a value from them.
+
+Built without a capture (from console conventions):
+
+- "Create origin group" and "Edit origin group".
+- "Edit origin", "Edit behavior" and "Edit custom error response". They have the fields of the create form.
+- The page of an origin access control, and the dialog that edits one.
+- The page that lists a distribution as disabled, and every message after a save.
+- Every message about an input that is not valid, and the warning about a change that was made elsewhere.
+- The alert about the policy of a bucket, on the tab "Origins".
+- The delete dialogs of origins, origin groups, behaviors, error responses and origin access controls.
+
+## Shared chrome
+
+- **Browser title:** the name of the page, followed by "| CloudFront | `<region>`".
+- **Breadcrumbs:** "CloudFront" > "Distributions" > `<distribution ID>` > the page.
+- **Side nav:** "Distributions", and "Origin access" in the group "Security". The forms open with the nav closed, "Create origin" too, where the console leaves it open.
+- **Missing values** are "-".
+- **Address:** the emulator answers at `127.0.0.1:<port>`, by HTTP and HTTPS, and not at a cloudfront.net name. The address is text with a copy button and not a link: a click on a page of another address is a cross-site request, and the emulator refuses it with 403.
+
+## Playground routes
+
+| Path                                                       | Page                                                                            |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `/cloudfront`                                              | Redirects to the list                                                           |
+| `/cloudfront/distributions`                                | Distributions                                                                   |
+| `/cloudfront/distributions/create`                         | Create distribution                                                             |
+| `/cloudfront/distributions/:id`                            | Page of a distribution, `?tab=` origins, behaviors, errors, invalidations, tags |
+| `/cloudfront/distributions/:id/edit`                       | Edit settings                                                                   |
+| `/cloudfront/distributions/:id/origins/create`             | Create origin                                                                   |
+| `/cloudfront/distributions/:id/origins/edit?origin=`       | Edit origin                                                                     |
+| `/cloudfront/distributions/:id/origin-groups/create`       | Create origin group                                                             |
+| `/cloudfront/distributions/:id/origin-groups/edit?group=`  | Edit origin group                                                               |
+| `/cloudfront/distributions/:id/behaviors/create`           | Create behavior                                                                 |
+| `/cloudfront/distributions/:id/behaviors/edit?pattern=`    | Edit behavior, without `pattern` the default one                                |
+| `/cloudfront/distributions/:id/errors/create`              | Create custom error response                                                    |
+| `/cloudfront/distributions/:id/errors/:code/edit`          | Edit custom error response                                                      |
+| `/cloudfront/distributions/:id/invalidations/create?copy=` | Create invalidation, `copy` takes the paths of an earlier one                   |
+| `/cloudfront/distributions/:id/invalidations/:id`          | Page of an invalidation                                                         |
+| `/cloudfront/origin-access`                                | Origin access                                                                   |
+| `/cloudfront/origin-access/:id`                            | Page of an origin access control                                                |
+
+The API is mounted at `/api/cloudfront`.
+
+## Distributions
+
+- Title "Distributions" with the number and Info. Buttons: Refresh, "Enable", "Disable", "Delete", "Create distribution". "Enable" needs a disabled distribution, "Disable" an enabled one and "Delete" a disabled one.
+- Search "Search all distributions".
+- Columns: Name (the value of the tag "Name"), ID, Status (Enabled, Disabled), Description, Type (Standard), Domain name (standard), Alternate domain names, Origins, Last modified ("Deploying" while a change is in progress).
+- One distribution can be selected at a time. The console takes several.
+- The console's filter for the type and its column "Pricing plan" are left out, because every distribution here is a standard one that is paid as you go.
+- Dialog "Disable distribution?": "Are you sure you want to disable this 1 distribution? When it's disabled, the distribution is offline and cannot respond to requests. You can enable the distribution later to restore it." and the ID. Buttons "Cancel", "Disable".
+- Dialog "Delete distribution?": "Are you sure you want to permanently delete this distribution?" and the ID. Buttons "Cancel", "Delete".
+- "Enable" acts without a dialog.
+
+## Create distribution
+
+A wizard for the plan "Pay as you go". The console begins with "Choose a plan", which has nothing to choose here, and has "Enable security" and "Get TLS certificate" between the origin and the review. Alternate domain names and their certificate are set on "Edit settings".
+
+### Get started
+
+"Connect your websites, apps, files, video streams, and other content to CloudFront. We optimize the performance, reliability, and security for your web traffic."
+
+- "Distribution options": "Distribution name" ("Name will be stored as a tag on the resource. You can change the name, or more tags, later."), "Description - optional".
+- "Tags - optional", closed: "You can add up to 49 tags.", because the name is a tag too.
+- Left out: "Distribution type" with multiple website configuration, and "Domain" with a domain that Route 53 manages.
+
+### Specify origin
+
+- "Origin type": Amazon S3, Elastic Load Balancer, API Gateway, Lambda function URL, Other. The console has "Lambda Web function", "Elemental MediaPackage" and "VPC origin" and not the function URL; nothing in the emulator answers for those three.
+- "Origin": "S3 origin", "Elastic Load Balancing origin", "API Gateway origin", "Lambda function URL origin" (convention) or "Custom origin", with "Choose an AWS origin, or enter your origin's domain name." The field lists the resources of the account. The console has a "Browse" button for that.
+- "Origin path - optional": "The directory path within your origin where your content is stored."
+- A bucket that serves a website: "This S3 bucket has static web hosting enabled." and the button "Use website endpoint" (convention).
+- "Settings": "CloudFront provides default origin and cache settings based on what origin you selected."
+  - "Allow private S3 bucket access to CloudFront - Recommended", or for a function URL "Allow private Lambda function access to CloudFront - Recommended".
+  - "Origin settings": "Use recommended origin settings", "Customize origin settings".
+  - "Cache settings": "Use recommended cache settings tailored to serving `<kind>` content", "Customize cache settings".
+
+| Origin type | Recommended cache settings                                                             |
+| ----------- | -------------------------------------------------------------------------------------- |
+| Amazon S3   | Redirect HTTP to HTTPS, GET and HEAD, `CachingOptimized`                               |
+| Every other | Redirect HTTP to HTTPS, all methods, `CachingDisabled` and `AllViewerExceptHostHeader` |
+
+### Review and create
+
+"General configuration", "Origin" and "Cache settings", each with "Edit". For a bucket with access: "Because you granted CloudFront access to your origin, CloudFront can write and update S3 bucket policies that restrict access to your S3 origin to CloudFront." The button "Create distribution" makes the origin access control, the distribution and the bucket policy. When one of them fails, the earlier ones are removed again.
+
+## Distribution
+
+- Header: the name or the ID, "Standard", and the buttons "Enable", "Disable" and "Delete" (convention; the console has them only in its list).
+- "Details": Distribution domain name, ARN, Status, Last modified. The console has "Billing" too.
+- Tabs: General, Origins, Behaviors, Error pages, Invalidations, Tags.
+
+### General
+
+"Settings" with "Edit": Description, Price class, Supported HTTP versions, Default root object, IPv6 (convention). "Domains and certificate" with "Manage": the alternate domain names, "Custom SSL certificate" and "Security policy". Without a name: "No domains", "This distribution serves content only from its CloudFront domain name."
+
+Left out: the logging rows, "Cache tag header", "Continuous deployment" and the metrics.
+
+### Edit settings
+
+- "General": Description, "Alternate domain name (CNAME) - optional" with "Add item", "Custom SSL certificate - optional", "Security policy" with a certificate, "Supported HTTP versions" (HTTP/2, HTTP/3), "Default root object - optional".
+- "Connectivity": "Price class" ("Use all edge locations (best performance)", "Use only North America and Europe", "Use North America, Europe, Asia, Middle East, and Africa"), "IPv6" (Off, On).
+- Buttons "Cancel", "Save changes".
+
+### Origins
+
+- "Origins": "Edit", "Delete", "Create origin". Filter "Filter origins by property or value". Columns: Origin name, Origin domain, Origin path, Origin type, Origin Shield region, Origin access.
+- "Origin groups": "Edit", "Delete", "Create origin group". Columns: Origin group name, Origins, Failover criteria. Empty: "No origin groups", "You don't have any origin groups."
+- A bucket whose policy doesn't let the distribution read it shows an alert with "Copy policy" and "Update bucket policy" (convention). The console says so after the save and links to S3.
+
+### Create origin
+
+- "Settings": "Origin domain" with "Enter a valid DNS domain name, such as an S3 bucket or HTTP server.", for a custom origin "Protocol" (HTTP only, HTTPS only, Match viewer), "HTTP port", "HTTPS port" and "Minimum Origin SSL protocol", then "Origin path - optional" and "Name".
+- "Origin access" for a bucket: Public ("Bucket must allow public access."), "Origin access control settings (recommended)" ("Bucket can restrict access to only CloudFront.") with "Origin access control" and "Create new OAC". "Legacy access identities" is shown only for an origin that has one. A function URL has the same choice.
+- "Add custom header - optional", "Enable Origin Shield".
+- "Additional settings", closed: "Connection attempts" (1 to 3), "Connection timeout" (1 to 10), "Response timeout" (1 to 120), "Response completion timeout", and for a custom origin "Keep-alive timeout" (1 to 300), "Origin IP address type" and "Origin HTTP version".
+- A domain that no resource of the emulator answers for gets a warning (convention).
+- Left out: "Enable origin mutual TLS".
+- The name can't be changed later, because behaviors and origin groups use it.
+
+### Create origin group (convention)
+
+"Name", "Primary origin", "Secondary origin" and "Failover criteria": 400, 403, 404, 416, 429, 500, 502, 503, 504.
+
+### Behaviors
+
+- Buttons "Move up", "Move down", "Save", "Edit", "Delete", "Create behavior". A new order is saved with "Save".
+- Columns: Precedence, Path pattern, Origin or origin group, Viewer protocol policy, Cache policy name, Origin request policy name, Response headers policy name. The last row is "Default (`*`)". It can't be moved or deleted.
+
+### Create behavior
+
+- "Settings": "Path pattern", "Origin and origin groups", "Compress objects automatically".
+- "Viewer": "Viewer protocol policy" (HTTP and HTTPS, Redirect HTTP to HTTPS, HTTPS only), "Allowed HTTP methods" (GET, HEAD; GET, HEAD, OPTIONS; GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE), and "Cache HTTP methods" with OPTIONS when it is allowed.
+- "Cache key and origin requests": "Cache policy and origin request policy (recommended)" with "Cache policy", "Origin request policy - optional", or "Legacy cache settings" with "Headers", "Query strings", "Cookies" and "Object caching" (Use origin cache headers, Customize). Then "Response headers policy - optional".
+- "Additional settings", closed: "Smooth streaming".
+- Left out: "Restrict viewer access", "Function associations", field-level encryption, real-time logs and gRPC. A save keeps them as they are.
+
+### Error pages
+
+- Buttons "Edit", "Delete", "Create custom error response". Columns: HTTP error code, Minimum TTL (seconds), Response page path, HTTP response code.
+- Form: "HTTP error code", "Error caching minimum TTL" (10), "Customize error response" (No, Yes) with "Response page path" and "HTTP Response code".
+
+### Invalidations
+
+- Buttons "View details", "Copy to new", "Create invalidation". Filter "Filter invalidations by property or value". Columns: Invalidation ID, Status, Date created. Empty: "No invalidations", "You don't have any invalidations."
+- "Create invalidation": "Choose which cached resources will be invalidated so that endpoints will load them again." with "Object paths to invalidate", one in each line. The console also has "By cache tags".
+- Page of an invalidation: Date created, Status and "Object paths", with "Copy to new".
+
+### Tags
+
+"Tags" with "Manage tags". The tag "Name" is the name of the distribution.
+
+## Origin access
+
+- "Origin access controls": "View details", "Edit", "Delete", "Create control setting". Search "Search origin access controls". Columns: ID, Name, Origin type, Description. The console has a second tab, "Identities (legacy)".
+- Dialog "Create new OAC": "Name" ("The name must be unique. Valid characters: letters, numbers and most special characters. Use up to 64 characters."), "Description - optional" ("The description can have up to 256 characters."), "Signing behavior" (Do not sign requests, Sign requests (recommended) with "Do not override authorization header"), "Origin type" (S3, Lambda) and "Use SigV4a signing protocol".
+- The page of a control (convention) has its settings and the origins that use it.
+
+## Emulator behaviour
+
+- A distribution is deployed in less than a second. Each one takes a port of its own from the range of the emulator's listeners.
+- A request must have the address of the distribution or one of its alternate domain names as its host. Another host gets 421. A browser doesn't resolve an alternate domain name to the emulator.
+- A request that a page of another site starts gets 403 with "cross-site request". The address works when it is typed or pasted into the address bar.
+- These origins answer: a bucket, the website of a bucket, a load balancer (application, network, classic), an HTTP API, a REST API with its stage as the origin path, and a function URL. Every other domain gets 502, also one that is on the internet and a Lambda Web Function.
+- A private bucket answers 403 until its policy names the distribution. A function URL with the authentication type AWS_IAM answers signed requests without a permission for CloudFront, which AWS needs.
+- These settings take effect: origin path, custom headers, response timeout, failover of an origin group, viewer protocol policy, allowed methods, compression, cache policies, legacy cache settings, default root object and error pages.
+- The emulator stores the price class, HTTP/2 and HTTP/3, IPv6 and Origin Shield, but there is one edge on this machine, and it speaks HTTP/1.1.
+- An error page and the error that it replaces are cached for the error caching minimum TTL, by the same key as an answer. With `CachingDisabled` the query string is no part of that key.
+- An update must name every member of an origin and of a behavior. Only a create fills in the missing ones. It answers `PreconditionFailed` (412) for an old ETag.
+- The emulator takes the same path pattern twice, the same origin name twice, an origin domain with a protocol, an origin path without a slash and the alternate domain name of another distribution. Playground refuses all of them but the last.
+- A certificate that ACM hasn't issued is refused when the distribution has an alternate domain name, and so is a name that the certificate doesn't cover.
