@@ -16,7 +16,7 @@ function describeUnaskedZones(domain: CertificateDomain): string[] {
   const asked = namesOf(hostedZones);
   return unaskedZones.map(
     ({ name }) =>
-      `The records go to ${asked}, not to ${name}: ${asked} has no NS record with the name servers of ${name}.`,
+      `Records for names in ${name} go to ${asked}, which has no NS record with the name servers of ${name}.`,
   );
 }
 

@@ -232,7 +232,7 @@ describe('CreateDnsRecordsPage', () => {
     expect(await screen.findByText("ACM doesn't ask every hosted zone")).toBeVisible();
     expect(
       screen.getByText(
-        'The records go to example.net, not to shop.example.net: example.net has no NS record with the name servers of shop.example.net.',
+        'Records for names in shop.example.net go to example.net, which has no NS record with the name servers of shop.example.net.',
       ),
     ).toBeVisible();
   });
