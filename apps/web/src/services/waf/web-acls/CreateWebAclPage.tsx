@@ -15,6 +15,7 @@ import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { EmptyState } from '../../../components/EmptyState';
+import { ErrorOpenedSection } from '../../../components/ErrorOpenedSection';
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { useFormFlash } from '../../../shell/use-form-flash';
@@ -226,16 +227,13 @@ function NameSection({ draft, change, errors }: FieldsSectionProps) {
 
 function CustomizeSection({ draft, change, errors }: FieldsSectionProps) {
   const { defaultAction, cloudWatchMetrics, sampledRequests } = draft;
-  const [isExpanded, setIsExpanded] = useState(false);
-  const hasError =
+  const hasErrors =
     errors !== undefined &&
     (errors.metricName !== undefined || hasActionErrors(errors.defaultAction));
   return (
-    <ExpandableSection
+    <ErrorOpenedSection
       variant="container"
-      // An error must not hide in a closed section
-      expanded={isExpanded || hasError}
-      onChange={({ detail }) => setIsExpanded(detail.expanded)}
+      hasErrors={hasErrors}
       headerText={
         <>
           Customize protection pack (web ACL) - <i>optional</i>
@@ -292,7 +290,7 @@ function CustomizeSection({ draft, change, errors }: FieldsSectionProps) {
           Sampled requests
         </Checkbox>
       </SpaceBetween>
-    </ExpandableSection>
+    </ErrorOpenedSection>
   );
 }
 

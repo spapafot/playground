@@ -44,7 +44,7 @@ import {
 import { newInterface, type NetworkInterfaceDraft } from './launch-interfaces';
 import { AdvancedNetworkFields } from './NetworkInterfaceFields';
 import { leftOutAddresses } from './source-settings';
-import { useOpenOnError } from './use-open-on-error';
+import { useOpenOnError } from '../../../components/use-open-on-error';
 
 const FIREWALL_COLUMNS = 2;
 const NO_PREFERENCE_TEXT = 'No preference (Default subnet in any availability zone)';
