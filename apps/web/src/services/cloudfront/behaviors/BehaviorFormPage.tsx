@@ -1,4 +1,5 @@
 import Container from '@cloudscape-design/components/container';
+import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
@@ -12,7 +13,6 @@ import { cloudFrontApi } from '../cloudfront-api';
 import { behaviorLabel } from '../cloudfront-format';
 import { cloudFrontPaths } from '../cloudfront-paths';
 import type { Behavior, DistributionDetail } from '../cloudfront-types';
-import { AdditionalSettings } from '../distribution/AdditionalSettings';
 import { FormPage } from '../distribution/FormPage';
 import { LoadedDistribution, PartNotFound } from '../distribution/LoadedDistribution';
 import { usePartForm } from '../distribution/use-part-form';
@@ -152,7 +152,7 @@ function BehaviorForm({ distribution, editedPattern }: BehaviorFormProps) {
         <SpaceBetween size="l">
           <CacheKeyFields {...fields} />
           <ResponseHeadersPolicyField {...fields} />
-          <AdditionalSettings>
+          <ExpandableSection headerText="Additional settings">
             <FormField
               label="Smooth streaming"
               description="Choose No if your origin is configured to use Microsoft IIS for Smooth Streaming."
@@ -163,7 +163,7 @@ function BehaviorForm({ distribution, editedPattern }: BehaviorFormProps) {
                 onChange={({ detail }) => change({ isSmoothStreaming: detail.value === YES })}
               />
             </FormField>
-          </AdditionalSettings>
+          </ExpandableSection>
         </SpaceBetween>
       </Container>
     </FormPage>

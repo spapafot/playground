@@ -168,29 +168,38 @@ describe('CreateDistributionPage', () => {
     expect(await screen.findByText(/the distribution will answer 502/)).toBeInTheDocument();
   });
 
-  it('should need a name and an origin, and open the tags when one has an error', async () => {
-    mockCloudFront();
+  it('should need a name and an origin, and keep the tags open while one is corrected', async () => {
+    const fetchMock = mockCloudFront(created);
     const user = userEvent.setup();
     renderApp('/cloudfront/distributions/create');
 
     await user.click(await screen.findByRole('button', { name: 'Tags - optional' }));
     await user.click(screen.getByRole('button', { name: 'Add new tag' }));
     await user.type(screen.getByRole('textbox', { name: 'Key' }), 'Name');
-    await user.click(screen.getByRole('button', { name: 'Tags - optional' }));
+    const tags = screen.getByRole('button', { name: 'Tags - optional' });
+    await user.click(tags);
     await user.click(screen.getByRole('button', { name: 'Next' }));
 
     expect(screen.getByText('Enter a name with up to 256 characters.')).toBeInTheDocument();
     expect(screen.getByText('The distribution name is stored in this tag.')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Tags - optional' })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
+    expect(tags).toHaveAttribute('aria-expanded', 'true');
     await user.clear(screen.getByRole('textbox', { name: 'Key' }));
     await user.type(screen.getByRole('textbox', { name: 'Key' }), 'team');
+    expect(tags).toHaveAttribute('aria-expanded', 'true');
     await user.type(screen.getByRole('textbox', { name: /^Distribution name/ }), 'shop');
     await user.click(screen.getByRole('button', { name: 'Next' }));
     await user.click(screen.getByRole('button', { name: 'Next' }));
     expect(screen.getByText('Choose an origin, or enter its domain name.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Previous' }));
+    expect(screen.getByRole('button', { name: 'Tags - optional' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.type(screen.getByRole('combobox', { name: /^S3 origin/ }), BUCKET_DOMAIN);
+    await finish(user);
+    await waitFor(() => expect(getRequestBodies(fetchMock, 'POST', LIST)).toHaveLength(1));
+    expect(getRequestBodies(fetchMock, 'POST', LIST)[0]).toMatchObject({ tags: { team: '' } });
   });
 
   it('should keep the input when the create fails', async () => {

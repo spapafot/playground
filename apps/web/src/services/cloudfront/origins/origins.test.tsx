@@ -102,8 +102,8 @@ describe('the form of an origin', () => {
     ]);
   });
 
-  it('should open the additional settings when one of them has an error', async () => {
-    mockCloudFront();
+  it('should open the additional settings for an error and keep them open for the correction', async () => {
+    const fetchMock = mockCloudFront({ [`PUT ${ORIGINS}`]: { status: 204 } });
     const user = await openForm(EDIT_CUSTOM);
 
     const section = screen.getByRole('button', { name: 'Additional settings' });
@@ -114,6 +114,11 @@ describe('the form of an origin', () => {
 
     expect(section).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('Enter a whole number from 1 to 120.')).toBeInTheDocument();
+    await user.type(screen.getByRole('textbox', { name: /^Response timeout/ }), '60');
+    expect(section).toHaveAttribute('aria-expanded', 'true');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(getRequestBodies(fetchMock, 'PUT', ORIGINS)).toHaveLength(1));
+    expect(getRequestBodies(fetchMock, 'PUT', ORIGINS)[0]).toMatchObject({ responseTimeout: 60 });
   });
 
   it('should take a port and a timeout that CloudFront takes, and no other', async () => {

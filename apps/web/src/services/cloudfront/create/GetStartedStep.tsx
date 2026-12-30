@@ -1,11 +1,10 @@
 import Container from '@cloudscape-design/components/container';
-import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useState } from 'react';
 
+import { ErrorOpenedSection } from '../../../components/ErrorOpenedSection';
 import { InfoLink } from '../../../components/InfoLink';
 import { TagsEditor } from '../../../components/TagsEditor';
 import type { CreateValues, GetStartedErrors } from './create-form';
@@ -20,8 +19,6 @@ interface GetStartedStepProps {
 }
 
 export function GetStartedStep({ values, errors, onChange }: GetStartedStepProps) {
-  const [isTagsOpen, setIsTagsOpen] = useState(false);
-  const hasTagError = errors.tags.some((error) => error !== null);
   return (
     <SpaceBetween size="l">
       <Container
@@ -57,11 +54,12 @@ export function GetStartedStep({ values, errors, onChange }: GetStartedStepProps
           </FormField>
         </SpaceBetween>
       </Container>
-      <ExpandableSection
+      <ErrorOpenedSection
         variant="container"
         headerText="Tags - optional"
-        expanded={isTagsOpen || hasTagError}
-        onChange={({ detail }) => setIsTagsOpen(detail.expanded)}
+        hasErrors={errors.tags.some((error) => error !== null)}
+        // The step is made anew when the user comes back to it
+        defaultExpanded={values.tags.length > 0}
       >
         <TagsEditor
           tags={values.tags}
@@ -69,7 +67,7 @@ export function GetStartedStep({ values, errors, onChange }: GetStartedStepProps
           maxTags={MAX_TAGS}
           onChange={(tags) => onChange({ tags })}
         />
-      </ExpandableSection>
+      </ErrorOpenedSection>
     </SpaceBetween>
   );
 }

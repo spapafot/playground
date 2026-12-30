@@ -5,11 +5,11 @@ import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useSearchParams } from 'react-router-dom';
 
+import { ErrorOpenedSection } from '../../../components/ErrorOpenedSection';
 import { cloudFrontApi } from '../cloudfront-api';
 import { orEmpty } from '../cloudfront-format';
 import { cloudFrontPaths } from '../cloudfront-paths';
 import type { DistributionDetail, Origin } from '../cloudfront-types';
-import { AdditionalSettings } from '../distribution/AdditionalSettings';
 import { FormPage } from '../distribution/FormPage';
 import { LoadedDistribution, PartNotFound } from '../distribution/LoadedDistribution';
 import { usePartForm } from '../distribution/use-part-form';
@@ -161,9 +161,12 @@ function OriginForm({ distribution, originId }: OriginFormProps) {
           )}
           <OriginHeaderFields {...fields} />
           <OriginShieldFields {...fields} />
-          <AdditionalSettings hasError={ADDITIONAL_FIELDS.some((field) => errors[field])}>
+          <ErrorOpenedSection
+            headerText="Additional settings"
+            hasErrors={ADDITIONAL_FIELDS.some((field) => errors[field])}
+          >
             <OriginTimeoutFields {...fields} isCustom={isCustom} />
-          </AdditionalSettings>
+          </ErrorOpenedSection>
         </SpaceBetween>
       </Container>
     </FormPage>
