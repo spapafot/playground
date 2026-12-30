@@ -268,6 +268,34 @@ describe('an edited part that somebody else deleted meanwhile', () => {
   });
 });
 
+describe('an edited part that somebody else changed and then deleted', () => {
+  it('should be said to be gone, and not to be saved over', async () => {
+    const [origin, ...others] = sampleDistribution.origins;
+    const missing = 'The origin site does not exist.';
+    let origins = sampleDistribution.origins;
+    mockCloudFront({
+      [DISTRIBUTION_API]: () => ({ body: { distribution: { ...sampleDistribution, origins } } }),
+      [`PUT ${DISTRIBUTION_API}/origins`]: () => {
+        if (origins === others) return { status: 404, body: errorBody('NoSuchPart', missing) };
+        origins = [{ ...origin!, path: '/theirs' }, ...others];
+        return { status: 409, body: errorBody('ChangedSinceOpened', CHANGED) };
+      },
+    });
+    const user = userEvent.setup();
+    renderApp(`${DISTRIBUTION_PATH}/origins/edit?origin=site`);
+    await type(user, /^Origin path/, '/new');
+    await press(user, 'Save changes');
+    expect(await screen.findByText(/^Origin path: \/theirs/)).toBeInTheDocument();
+    origins = others;
+
+    await press(user, 'Save changes');
+
+    expect(await screen.findByText(missing)).toBeInTheDocument();
+    expect(screen.queryByText(HAS_ALERT)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Saving again/)).not.toBeInTheDocument();
+  });
+});
+
 describe('an edited resource that somebody else deleted meanwhile', () => {
   const distributionGone = `The distribution ${DISTRIBUTION_ID} does not exist.`;
   const forms: [

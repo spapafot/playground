@@ -82,10 +82,13 @@ export function useSettingsForm<
   }
 
   /** The form can't go on from a state without its resource. Then the message of the API stays. */
-  function reloadAfter(error: ApiError): void {
+  function isGone(): boolean {
     const newState = queryClient.getQueryData<State>(rules.queryKey);
-    const isGone = newState !== undefined && settingsOf(newState) === undefined;
-    if (!isGone) form.reloadAfter(error);
+    return newState !== undefined && settingsOf(newState) === undefined;
+  }
+
+  function reloadAfter(error: ApiError): void {
+    if (!isGone()) form.reloadAfter(error);
   }
 
   function submit(): boolean {
@@ -112,6 +115,8 @@ export function useSettingsForm<
     return true;
   }
 
+  // Also after an earlier change, there is nothing left to save over
+  const showsChange = hasChanged && !isGone();
   const failureHeader = `Failed to ${isNew ? 'create' : 'update'} ${label}`;
   return {
     values,
@@ -126,10 +131,10 @@ export function useSettingsForm<
       onSubmit: submit,
       onCancel: () => navigate(backPath),
       // Only where the alert about the change is shown, the error can go without a message
-      failure: hasChanged
+      failure: showsChange
         ? saveFailure(save.error, failureHeader)
         : dialogFailure(save.error, failureHeader),
-      changed: hasChanged ? { setting: `The ${label}`, replaced } : undefined,
+      changed: showsChange ? { setting: `The ${label}`, replaced } : undefined,
     },
   };
 }
