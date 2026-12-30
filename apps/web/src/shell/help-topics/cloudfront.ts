@@ -115,7 +115,7 @@ export const help: ServiceHelp = {
     'Response timeout': `
       How long CloudFront waits for the origin to answer, and to send the next part of an answer.
 
-      The emulator counts the time of the whole answer. The viewer gets 504 when that is over.
+      The emulator counts the time of the whole answer. The viewer gets 504 when it takes longer.
     `,
     'Keep-alive timeout': `
       How long an idle connection to the origin stays open for the next request.
