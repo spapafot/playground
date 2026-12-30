@@ -2,7 +2,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { createQueueDetail } from '../../sqs/sqs-test-data';
 import {
   createSubscriptionDetail,
@@ -28,7 +28,7 @@ function createPathFor(topicArn?: string): string {
     : '/sns/subscriptions/create';
 }
 
-function mockCreateApi() {
+function mockCreateApi(extraRoutes: Parameters<typeof mockApi>[0] = {}) {
   return mockApi({
     '/api/sns/topics': {
       body: { topics: [createTopicSummary('orders'), createTopicSummary('orders.fifo')] },
@@ -37,6 +37,7 @@ function mockCreateApi() {
     '/api/lambda/functions': { body: { functions: LAMBDA_FUNCTIONS } },
     [`POST ${SUBSCRIPTIONS_API_PATH}`]: { status: 201, body: { arn: CREATED_ARN } },
     [subscriptionApiUrl(CREATED_ARN)]: { body: { subscription: CREATED_SUBSCRIPTION } },
+    ...extraRoutes,
   });
 }
 
@@ -174,6 +175,63 @@ describe('CreateSubscriptionPage', () => {
     ];
     expect(JSON.parse(body.attributes.RedrivePolicy ?? '')).toEqual({
       deadLetterTargetArn: QUEUE.arn,
+    });
+  });
+
+  describe('when the topic delivers to a Firehose stream', () => {
+    const streamArn = 'arn:aws:firehose:us-east-1:000000000000:deliverystream/orders-archive';
+    const roleArn = 'arn:aws:iam::000000000000:role/sns-to-firehose';
+
+    async function subscribe(user: User, chooseStream: () => Promise<void>): Promise<void> {
+      renderApp(createPathFor(TOPIC_ARN));
+      await chooseProtocol(user, 'Amazon Data Firehose');
+      await chooseStream();
+      await user.type(screen.getByRole('textbox', { name: 'Subscription role ARN' }), roleArn);
+      await clickCreate(user);
+      await screen.findByText(/Subscription to orders created successfully\./);
+    }
+
+    it('should send the stream that was chosen from the list', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockCreateApi({
+        '/api/firehose/streams': {
+          body: { streams: [{ name: 'orders-archive', arn: streamArn, status: 'ACTIVE' }] },
+        },
+      });
+
+      // Act
+      await subscribe(user, async () => {
+        await user.click(screen.getByRole('combobox', { name: 'Endpoint' }));
+        await user.click(await screen.findByRole('option', { name: /^orders-archive/ }));
+      });
+
+      // Assert
+      expect(getRequestBodies(fetchMock, 'POST', SUBSCRIPTIONS_API_PATH)).toMatchObject([
+        { protocol: 'firehose', endpoint: streamArn },
+      ]);
+    });
+
+    it.each([
+      { title: 'is not in the list', list: { body: { streams: [] } } },
+      {
+        title: 'cannot be looked up',
+        list: { status: 503, body: errorBody('EMULATOR_UNREACHABLE', 'Gone.') },
+      },
+    ])('should take the typed ARN of a stream that $title', async ({ list }) => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockCreateApi({ '/api/firehose/streams': list });
+
+      // Act
+      await subscribe(user, () =>
+        user.type(screen.getByRole('combobox', { name: 'Endpoint' }), streamArn),
+      );
+
+      // Assert
+      expect(getRequestBodies(fetchMock, 'POST', SUBSCRIPTIONS_API_PATH)).toMatchObject([
+        { protocol: 'firehose', endpoint: streamArn },
+      ]);
     });
   });
 

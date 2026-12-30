@@ -121,7 +121,8 @@ async function createMetricStream(context, names) {
   await closeSuggestions(page);
   await page.getByRole('textbox', { name: 'Metric name', exact: true }).fill(context.metricName);
   await page.getByRole('textbox', { name: 'Statistics', exact: true }).fill('p99, p50');
-  await page.getByRole('textbox', { name: 'Firehose stream ARN' }).fill(names.firehoseArn);
+  await page.getByRole('combobox', { name: 'Firehose stream ARN' }).fill(names.firehoseArn);
+  await closeSuggestions(page);
   await page.getByRole('textbox', { name: 'Service role name' }).fill(names.streamRoleName);
   await page.getByRole('textbox', { name: 'Metric stream name' }).fill(names.streamName);
   await context.screenshot(page, 'create-metric-stream');

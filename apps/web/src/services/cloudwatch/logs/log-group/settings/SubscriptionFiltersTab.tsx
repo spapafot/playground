@@ -3,6 +3,7 @@ import ButtonDropdown from '@cloudscape-design/components/button-dropdown';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { ArnLink } from '../../../../../components/ArnLink';
 import { DeleteResourceModal } from '../../../../../components/DeleteResourceModal';
 import { ResourceTable } from '../../../../../components/ResourceTable';
 import { EMPTY_VALUE } from '../../../../../config';
@@ -62,7 +63,11 @@ export function SubscriptionFiltersTab({ logGroupName }: { logGroupName: string 
             header: 'Filter pattern',
             cell: (filter) => filter.filterPattern || EMPTY_VALUE,
           },
-          { id: 'destination', header: 'Destination ARN', cell: (filter) => filter.destinationArn },
+          {
+            id: 'destination',
+            header: 'Destination ARN',
+            cell: (filter) => <ArnLink arn={filter.destinationArn} />,
+          },
           { id: 'type', header: 'Destination type', cell: (filter) => filter.destinationType },
           {
             id: 'distribution',

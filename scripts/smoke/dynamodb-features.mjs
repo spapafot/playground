@@ -223,7 +223,7 @@ const steps = {
     await smoke.button('Turn on').click();
     const kinesisDialog = page.getByRole('dialog', { name: 'Turn on streaming to Kinesis' });
     await kinesisDialog
-      .getByRole('textbox', { name: 'Kinesis data stream ARN' })
+      .getByRole('combobox', { name: 'Destination Kinesis data stream' })
       .fill(missingStreamArn);
     await kinesisDialog.getByRole('button', { name: 'Turn on stream' }).click();
     await smoke.expectText('Enable failed', LONG_STEP_TIMEOUT_MS);

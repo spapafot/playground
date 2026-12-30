@@ -2,7 +2,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   createEventSourceMapping,
   createFunctionDetail,
@@ -41,6 +41,11 @@ async function add(user: UserEvent): Promise<void> {
 
 function successText(name: string): string {
   return `The trigger ${name} was successfully added to function ${FUNCTION_NAME}.`;
+}
+
+/** For a trigger whose "Activate trigger" stays off, as it is at first. */
+function inactiveText(name: string): string {
+  return `${successText(name)} The trigger is in a disabled state.`;
 }
 
 describe('AddTriggerPage', () => {
@@ -328,6 +333,53 @@ describe('AddTriggerPage', () => {
         startingPosition: 'TRIM_HORIZON',
         maximumRetryAttempts: -1,
       }),
+    ]);
+  });
+
+  it('should read a data stream that was chosen from the list', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const streamArn = `arn:aws:kinesis:${REGION_ACCOUNT}:stream/orders`;
+    const fetchMock = mockAddTrigger({
+      '/api/kinesis/streams': {
+        body: { streams: [{ name: 'orders', arn: streamArn, status: 'ACTIVE' }] },
+      },
+    });
+    await chooseSource(user, /Kinesis/);
+
+    // Act
+    await user.click(screen.getByRole('combobox', { name: 'Kinesis stream' }));
+    await user.click(await screen.findByRole('option', { name: /^orders/ }));
+    await add(user);
+
+    // Assert
+    expect(await screen.findByText(inactiveText('orders'))).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', MAPPINGS_URL)).toEqual([
+      expect.objectContaining({ eventSourceArn: streamArn, startingPosition: 'LATEST' }),
+    ]);
+  });
+
+  it.each([
+    { title: 'is not in the list', list: { body: { streams: [] } } },
+    {
+      title: 'cannot be looked up',
+      list: { status: 503, body: errorBody('EMULATOR_UNREACHABLE', 'Gone.') },
+    },
+  ])('should take the typed ARN of a data stream that $title', async ({ list }) => {
+    // Arrange
+    const user = userEvent.setup();
+    const streamArn = `arn:aws:kinesis:${REGION_ACCOUNT}:stream/elsewhere`;
+    const fetchMock = mockAddTrigger({ '/api/kinesis/streams': list });
+    await chooseSource(user, /Kinesis/);
+
+    // Act
+    await user.type(screen.getByRole('combobox', { name: 'Kinesis stream' }), streamArn);
+    await add(user);
+
+    // Assert
+    expect(await screen.findByText(inactiveText('elsewhere'))).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', MAPPINGS_URL)).toEqual([
+      expect.objectContaining({ eventSourceArn: streamArn }),
     ]);
   });
 

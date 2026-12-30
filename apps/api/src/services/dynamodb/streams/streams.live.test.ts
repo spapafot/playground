@@ -10,7 +10,7 @@ describeLive('DynamoDB Kinesis destinations against the live emulator', () => {
   beforeAll(async () => {
     const table = await createTable({ name: tableName, partitionKey: { name: 'pk', type: 'S' } });
     const [, partition, , region, accountId] = table.arn.split(':');
-    // Playground can't create Kinesis streams, so the destination names one that doesn't exist
+    // The destination names a stream that doesn't exist, which DynamoDB notices only afterwards
     streamArn = `arn:${partition}:kinesis:${region}:${accountId}:stream/${tableName}-missing`;
   });
 

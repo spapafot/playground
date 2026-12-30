@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
+import { ArnLink } from '../../../components/ArnLink';
 import { CopyableValue } from '../../../components/CopyableValue';
 import { EmptyState } from '../../../components/EmptyState';
 import { JsonBlock } from '../../../components/JsonBlock';
@@ -46,11 +47,17 @@ const FILTER_POLICY_SCOPE_LABELS: Record<string, string> = {
   MessageBody: 'Message body',
 };
 
+function Endpoint({ subscription: { protocol, endpoint } }: { subscription: SubscriptionDetail }) {
+  if (!endpoint) return EMPTY_VALUE;
+  // The endpoint of a mobile app has an SNS ARN too, but it is no topic
+  return protocol === 'application' ? endpoint : <ArnLink arn={endpoint} />;
+}
+
 function SubscriptionDetailsContainer({ subscription }: { subscription: SubscriptionDetail }) {
   const arn = subscription.arn ?? '';
   const items: KeyValuePairsProps.Item[] = [
     { label: 'ARN', value: <CopyableValue label="ARN" value={arn} /> },
-    { label: 'Endpoint', value: subscription.endpoint || EMPTY_VALUE },
+    { label: 'Endpoint', value: <Endpoint subscription={subscription} /> },
     {
       label: 'Topic',
       value: (

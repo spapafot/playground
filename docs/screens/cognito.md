@@ -327,7 +327,7 @@ Capture `admin/cognito/13-threat-protection`, a user pool without the Plus plan.
 Capture `admin/cognito/14-log-streaming`, a user pool without the Plus plan: the same offer with "Switch to the **Plus plan** to export user activity logs!".
 
 - **With the Plus plan** (convention): container "Export user activity logs" + "Edit" with "Logging status" "Inactive" or "Active" and the destination, a link to its page for a log group or a bucket.
-- **Edit user activity log export** (`.../edit/user-activity-logs`): "Logging status" with the checkbox "Activate user activity log export", and "Logging destination" "CloudWatch log group", "Amazon Data Firehose stream" or "S3 bucket". The log group and the bucket are selects with a refresh button and "Create" (new tab). The stream is an ARN field: Playground has no Amazon Data Firehose pages.
+- **Edit user activity log export** (`.../edit/user-activity-logs`): "Logging status" with the checkbox "Activate user activity log export", and "Logging destination" "CloudWatch log group", "Amazon Data Firehose stream" or "S3 bucket". The log group and the bucket are selects with a refresh button and "Create" (new tab). The stream field has the same two buttons and also takes a typed ARN.
 - The logs about messages that could not be delivered (`userNotification`) are not in the console. A save keeps them when another tool has set them.
 
 ## Domain

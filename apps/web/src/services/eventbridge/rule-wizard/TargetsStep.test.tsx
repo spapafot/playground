@@ -19,6 +19,8 @@ const ROLES_API_PATH = `${EVENTBRIDGE_API_PATH}/service-roles`;
 const QUEUE_ARN = 'arn:aws:sqs:us-east-1:000000000000:orders';
 const PROJECT_ARN = 'arn:aws:codebuild:us-east-1:000000000000:project/orders';
 const ROLE_ARN = 'arn:aws:iam::000000000000:role/invoke';
+const STREAM_ARN = 'arn:aws:kinesis:us-east-1:000000000000:stream/orders';
+const FIREHOSE_ARN = 'arn:aws:firehose:us-east-1:000000000000:deliverystream/deleted';
 const DESTINATION_ARN = 'arn:aws:events:us-east-1:000000000000:api-destination/orders/4b5a6978';
 
 function mockTargetsApi(
@@ -149,6 +151,62 @@ describe('TargetsStep', () => {
           http: { pathParameters: ['pending'], headers: {}, queryStrings: {} },
         },
       ],
+    });
+  });
+
+  it('should send to a data stream from the list', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockTargetsApi(undefined, {
+      '/api/kinesis/streams': {
+        body: { streams: [{ name: 'orders', arn: STREAM_ARN, status: 'ACTIVE' }] },
+      },
+    });
+    renderApp(TARGETS_STEP_PATH);
+    await chooseOption(user, /Target type 1/, 'Kinesis data stream');
+    await user.click(screen.getByRole('combobox', { name: 'Kinesis stream' }));
+    await user.click(await screen.findByRole('option', { name: /orders/ }));
+
+    // Act
+    await saveRule(user);
+
+    // Assert
+    await screen.findByText('Rule order-created was updated successfully.');
+    const [body] = getRequestBodies(fetchMock, 'PUT', RULE_API_PATH);
+    expect(body).toMatchObject({ targets: [{ arn: STREAM_ARN, roleArn: ROLE_ARN }] });
+  });
+
+  it('should keep a stream that is not in the list and take a typed one without the list', async () => {
+    // Arrange: the Firehose stream was deleted, and the data streams can't be listed
+    const user = userEvent.setup();
+    const firehoseTarget = createSqsTarget({
+      arn: FIREHOSE_ARN,
+      kind: 'firehose',
+      roleArn: ROLE_ARN,
+    });
+    const fetchMock = mockTargetsApi([firehoseTarget], {
+      '/api/firehose/streams': { body: { streams: [] } },
+      '/api/kinesis/streams': { status: 503, body: errorBody('EMULATOR_UNREACHABLE', 'Gone.') },
+    });
+    renderApp(TARGETS_STEP_PATH);
+    expect(await screen.findByRole('combobox', { name: 'Firehose stream' })).toHaveValue(
+      FIREHOSE_ARN,
+    );
+    await user.click(screen.getByRole('button', { name: 'Add another target' }));
+    await chooseOption(user, /Target type 2/, 'Kinesis data stream');
+    await screen.findByText(/The data streams couldn't be loaded: Gone\. Enter the ARN instead\./);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Kinesis stream' }), {
+      target: { value: STREAM_ARN },
+    });
+
+    // Act
+    await saveRule(user);
+
+    // Assert
+    await screen.findByText('Rule order-created was updated successfully.');
+    const [body] = getRequestBodies(fetchMock, 'PUT', RULE_API_PATH);
+    expect(body).toMatchObject({
+      targets: [{ id: 'Target1', arn: FIREHOSE_ARN, roleArn: ROLE_ARN }, { arn: STREAM_ARN }],
     });
   });
 

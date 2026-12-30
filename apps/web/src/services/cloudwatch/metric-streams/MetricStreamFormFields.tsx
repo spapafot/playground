@@ -10,6 +10,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useMemo } from 'react';
 
 import { ServiceRoleField } from '../../../components/ServiceRoleField';
+import { StreamField } from '../../../components/StreamField';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useMetrics } from '../metrics/metrics-queries';
 import {
@@ -247,18 +248,13 @@ export function MetricStreamFormFields({
         }
       >
         <SpaceBetween size="l">
-          <FormField
+          <StreamField
+            service="firehose"
             label="Firehose stream ARN"
-            description="Playground can't create Firehose streams. Enter the ARN of an existing stream."
+            value={values.firehoseArn}
             errorText={errors.firehoseArn}
-          >
-            <Input
-              value={values.firehoseArn}
-              ariaLabel="Firehose stream ARN"
-              placeholder="arn:aws:firehose:<region>:<account id>:deliverystream/<name>"
-              onChange={({ detail }) => onChange({ firehoseArn: detail.value })}
-            />
-          </FormField>
+            onChange={(firehoseArn) => onChange({ firehoseArn })}
+          />
           <FormField label="Output format">
             <Select
               ariaLabel="Output format"

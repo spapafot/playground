@@ -2,17 +2,18 @@ import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
-import Input from '@cloudscape-design/components/input';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
 import { useState, type FormEvent } from 'react';
 
+import { ArnLink } from '../../../../components/ArnLink';
 import { dialogFailure } from '../../../../components/dialog-failure';
 import { FormModal } from '../../../../components/FormModal';
 import { InfoLink } from '../../../../components/InfoLink';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
+import { StreamField } from '../../../../components/StreamField';
 import { useNotifications } from '../../../../shell/notifications';
 import { useChangeKinesisDestination, useKinesisDestinations } from '../../dynamodb-queries';
 import type { CreationTimePrecision, KinesisDestination, TableDetail } from '../../dynamodb-types';
@@ -114,19 +115,15 @@ function DestinationModal({ table, destination, onDismiss }: DestinationModalPro
     >
       <form onSubmit={submit} noValidate>
         <SpaceBetween size="l">
-          <FormField
+          <StreamField
+            service="kinesis"
             label="Destination Kinesis data stream"
-            description="Playground can't create Kinesis data streams. Enter the ARN of an existing stream."
+            description={destination ? "The stream of a destination can't be changed." : undefined}
+            value={streamArn}
+            disabled={destination !== null}
             errorText={arnError}
-          >
-            <Input
-              value={streamArn}
-              disabled={destination !== null}
-              placeholder="arn:aws:kinesis:<region>:<account>:stream/<name>"
-              ariaLabel="Kinesis data stream ARN"
-              onChange={({ detail }) => setStreamArn(detail.value)}
-            />
-          </FormField>
+            onChange={setStreamArn}
+          />
           <FormField
             label="Approximate creation date time precision"
             description="The precision of the ApproximateCreationDateTime value of each record."
@@ -245,7 +242,7 @@ export function KinesisContainer({ table }: { table: TableDetail }) {
           {
             id: 'stream',
             header: 'Destination Kinesis data stream',
-            cell: (destination) => destination.streamArn,
+            cell: (destination) => <ArnLink arn={destination.streamArn} />,
             isRowHeader: true,
           },
           {

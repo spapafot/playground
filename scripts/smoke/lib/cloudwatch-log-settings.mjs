@@ -140,7 +140,7 @@ async function checkSubscriptionArn(context) {
   await page.getByRole('menuitem', { name: 'Create Kinesis subscription filter' }).click();
   const dialog = page.getByRole('dialog');
   await dialog
-    .getByRole('textbox', { name: 'Kinesis data stream ARN' })
+    .getByRole('combobox', { name: 'Kinesis data stream ARN' })
     .fill('arn:aws:kinesis:us-east-1:000000000000:orders');
   await dialog.getByRole('textbox', { name: 'Subscription filter name' }).fill('lc-cw-smoke-ship');
   await dialog.getByRole('button', { name: 'Start streaming' }).click();

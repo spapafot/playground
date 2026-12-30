@@ -443,7 +443,7 @@ Request ID: <request id>
 - S3: Bucket, Event types (multiselect, "All object create events" preset), Prefix - optional, Suffix - optional, and the required "Recursive invocation" check box.
 - Scheduler: Schedule name, Description - optional, Schedule expression, Time zone - optional, Payload - optional.
 - SNS: SNS topic.
-- DynamoDB, Kinesis and MSK add "Starting position" (Latest, Trim horizon and, except for DynamoDB, At timestamp with a starting date). MSK adds Topic name and Consumer group ID - optional; MQ adds Queue name, Virtual host - optional and Source access secret ARN. Kinesis, MSK and MQ take a typed ARN, because Playground has no pages for these services.
+- DynamoDB, Kinesis and MSK add "Starting position" (Latest, Trim horizon and, except for DynamoDB, At timestamp with a starting date). MSK adds Topic name and Consumer group ID - optional; MQ adds Queue name, Virtual host - optional and Source access secret ARN. "Kinesis stream" offers the data streams of the account and takes a typed ARN, also of a stream that is not in the list or when the list can't be loaded. MSK and MQ take a typed ARN only, because Playground has no pages for these services.
 - DynamoDB and Kinesis add Concurrent batches per shard, Retry attempts, Maximum age of record, Split batch on error, Tumbling window duration and On-failure destination to the poller configuration. MSK has the on-failure destination and provisioned mode.
 
 #### Edit trigger (built without a capture)

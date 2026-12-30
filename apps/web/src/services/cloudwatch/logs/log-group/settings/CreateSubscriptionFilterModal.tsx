@@ -13,13 +13,13 @@ import { ChangedFieldsAlert } from '../../../../../components/ChangedFieldsAlert
 import { LambdaFunctionField } from '../../../../../components/LambdaFunctionField';
 import { ServiceRoleField } from '../../../../../components/ServiceRoleField';
 import { suggestRoleName } from '../../../../../components/service-role';
+import { StreamField } from '../../../../../components/StreamField';
 import { useNotifications } from '../../../../../shell/notifications';
 import { isSameValue } from '../../../../../utils/changed-fields';
 import { errorsOfChanges } from '../../../../../utils/edited-form';
 import { logSettingsQueryKeys, useSaveSubscriptionFilter } from './log-settings-queries';
 import type { SubscriptionFilter } from './log-settings-types';
 import {
-  ARN_PLACEHOLDERS,
   describeSubscriptionFilter,
   DESTINATION_LABELS,
   draftFromFilter,
@@ -146,16 +146,14 @@ export function CreateSubscriptionFilterModal({
               onChange={(destinationArn) => change({ destinationArn })}
             />
           ) : (
-            <FormField
+            <StreamField
+              service={kind}
               label={kind === 'kinesis' ? 'Kinesis data stream ARN' : 'Firehose stream ARN'}
+              value={draft.destinationArn}
               errorText={errors.destinationArn}
-            >
-              <Input
-                value={draft.destinationArn}
-                placeholder={ARN_PLACEHOLDERS[kind]}
-                onChange={({ detail }) => change({ destinationArn: detail.value })}
-              />
-            </FormField>
+              sendsLogs
+              onChange={(destinationArn) => change({ destinationArn })}
+            />
           )}
           {kind !== 'lambda' && (
             <ServiceRoleField

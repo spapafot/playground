@@ -5,6 +5,7 @@ import Input from '@cloudscape-design/components/input';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import { useState } from 'react';
 
+import { StreamField } from '../../../../components/StreamField';
 import { TagsEditor } from '../../../../components/TagsEditor';
 import { DATE_LOCALE } from '../../../../utils/date-locale';
 import { type TagDraft, toTagMap, validateTags } from '../../../../utils/tags';
@@ -38,6 +39,34 @@ const STARTING_POSITIONS: (SelectProps.Option & { value: StartingPosition })[] =
   { value: 'TRIM_HORIZON', label: 'Trim horizon' },
   { value: AT_TIMESTAMP, label: 'At timestamp' },
 ];
+
+interface SourceArnFieldProps {
+  source: PollerSource;
+  arn: string;
+  errorText: string | undefined;
+  onChange: (arn: string) => void;
+}
+
+function SourceArnField({ source, arn, errorText, onChange }: SourceArnFieldProps) {
+  const { label, description, optionType } = POLLER_SOURCE_TEXTS[source];
+  const fieldProps = { label, description, errorText, value: arn };
+  if (source === 'kinesis') {
+    return (
+      <StreamField {...fieldProps} service="kinesis" onChange={(value) => onChange(value.trim())} />
+    );
+  }
+  if (optionType) return <ResourceArnField {...fieldProps} type={optionType} onChange={onChange} />;
+  return (
+    <FormField label={label} description={description} errorText={errorText}>
+      <Input
+        value={arn}
+        ariaLabel={label}
+        placeholder="ARN"
+        onChange={({ detail }) => onChange(detail.value.trim())}
+      />
+    </FormField>
+  );
+}
 
 interface PollerSourceFormProps extends Pick<SourceFormProps, 'onSubmit'> {
   source: PollerSource;
@@ -87,25 +116,7 @@ export function PollerSourceForm({ source, onSubmit }: PollerSourceFormProps) {
       note={`In order to read from the ${texts.name} trigger, your execution role must have proper permissions.`}
       onSubmit={submit}
     >
-      {texts.optionType ? (
-        <ResourceArnField
-          type={texts.optionType}
-          label={texts.label}
-          description={texts.description}
-          errorText={arnError}
-          value={arn}
-          onChange={setArn}
-        />
-      ) : (
-        <FormField label={texts.label} description={texts.description} errorText={arnError}>
-          <Input
-            value={arn}
-            ariaLabel={texts.label}
-            placeholder="ARN"
-            onChange={({ detail }) => setArn(detail.value.trim())}
-          />
-        </FormField>
-      )}
+      <SourceArnField source={source} arn={arn} errorText={arnError} onChange={setArn} />
       <SourceNameFields
         source={source}
         names={names}

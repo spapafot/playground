@@ -1,4 +1,5 @@
 import { cloudwatchPaths } from '../../../cloudwatch/cloudwatch-paths';
+import { resourceHref, resourceNameFromArn } from '../../../resource-pages';
 import { s3Paths } from '../../../s3/s3-paths';
 import type { LogDestination, LogDestinationType } from '../security-types';
 
@@ -31,12 +32,12 @@ export function describeDestination({ type, arn }: LogDestination): {
     const name = arn.split(BUCKET_MARKER)[1] ?? arn;
     return { name, href: s3Paths.bucket(name) };
   }
-  return { name: arn };
+  return { name: resourceNameFromArn(arn), href: resourceHref(arn) ?? undefined };
 }
 
 const MISSING_TEXT: Record<LogDestinationType, string> = {
   LOG_GROUP: 'Choose a log group.',
-  FIREHOSE_STREAM: 'Enter the ARN of a stream.',
+  FIREHOSE_STREAM: 'Choose a stream or enter its ARN.',
   S3_BUCKET: 'Choose a bucket.',
 };
 

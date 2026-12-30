@@ -366,7 +366,7 @@ describe('Table page tabs', () => {
 
       // Act
       await user.type(
-        within(dialog).getByRole('textbox', { name: 'Kinesis data stream ARN' }),
+        within(dialog).getByRole('combobox', { name: 'Destination Kinesis data stream' }),
         'my-stream',
       );
       await user.click(within(dialog).getByRole('button', { name: 'Turn on stream' }));
@@ -378,6 +378,102 @@ describe('Table page tabs', () => {
       expect(getRequestBodies(fetchMock, 'POST', `${TABLE_API_PATH}/kinesis-destinations`)).toEqual(
         [],
       );
+    });
+
+    it('should turn on streaming to a data stream from the list', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const streamArn = 'arn:aws:kinesis:us-east-1:000000000000:stream/orders-changes';
+      const fetchMock = mockTable(createTableDetail(), {
+        ...streamRoutes,
+        'GET /api/kinesis/streams': {
+          body: { streams: [{ name: 'orders-changes', arn: streamArn, status: 'ACTIVE' }] },
+        },
+        [`POST ${TABLE_API_PATH}/kinesis-destinations`]: { status: 204 },
+      });
+      renderApp('/dynamodb/tables/orders?tab=exports');
+      await screen.findByRole('heading', { name: /^Amazon Kinesis data stream details/ });
+      await user.click(getContainerButton(/^Amazon Kinesis data stream details/, 'Turn on'));
+
+      // Act
+      await user.click(screen.getByRole('combobox', { name: 'Destination Kinesis data stream' }));
+      await user.click(await screen.findByRole('option', { name: /^orders-changes/ }));
+      await user.click(screen.getByRole('button', { name: 'Turn on stream' }));
+
+      // Assert
+      expect(await screen.findByText('Turning on streaming to Kinesis for orders.')).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'POST', `${TABLE_API_PATH}/kinesis-destinations`)).toEqual(
+        [{ streamArn, precision: 'MILLISECOND' }],
+      );
+    });
+
+    it('should take a typed data stream while the list cannot be loaded', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const streamArn = 'arn:aws:kinesis:us-east-1:000000000000:stream/elsewhere';
+      const fetchMock = mockTable(createTableDetail(), {
+        ...streamRoutes,
+        'GET /api/kinesis/streams': {
+          status: 503,
+          body: errorBody('EMULATOR_UNREACHABLE', 'Gone.'),
+        },
+        [`POST ${TABLE_API_PATH}/kinesis-destinations`]: { status: 204 },
+      });
+      renderApp('/dynamodb/tables/orders?tab=exports');
+      await screen.findByRole('heading', { name: /^Amazon Kinesis data stream details/ });
+      await user.click(getContainerButton(/^Amazon Kinesis data stream details/, 'Turn on'));
+      await screen.findByText(/The data streams couldn't be loaded: Gone\./);
+
+      // Act
+      await user.type(
+        screen.getByRole('combobox', { name: 'Destination Kinesis data stream' }),
+        streamArn,
+      );
+      await user.click(screen.getByRole('button', { name: 'Turn on stream' }));
+
+      // Assert
+      expect(await screen.findByText('Turning on streaming to Kinesis for orders.')).toBeVisible();
+      expect(
+        getRequestBodies(fetchMock, 'POST', `${TABLE_API_PATH}/kinesis-destinations`),
+      ).toMatchObject([{ streamArn }]);
+    });
+
+    it('should edit a destination without its stream in the list and link the stream', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const streamArn = 'arn:aws:kinesis:us-east-1:000000000000:stream/deleted';
+      const fetchMock = mockTable(createTableDetail(), {
+        ...streamRoutes,
+        'GET /api/kinesis/streams': { body: { streams: [] } },
+        [`GET ${TABLE_API_PATH}/kinesis-destinations`]: {
+          body: {
+            destinations: [
+              { streamArn, status: 'ACTIVE', statusDescription: null, precision: 'MILLISECOND' },
+            ],
+          },
+        },
+        [`PATCH ${TABLE_API_PATH}/kinesis-destinations`]: { status: 204 },
+      });
+      renderApp('/dynamodb/tables/orders?tab=exports');
+      expect(await screen.findByRole('link', { name: streamArn })).toHaveAttribute(
+        'href',
+        '/kinesis/data-streams/details/deleted',
+      );
+      await user.click(screen.getByRole('radio', { name: streamArn }));
+      await user.click(getContainerButton(/^Amazon Kinesis data stream details/, 'Edit'));
+      const field = screen.getByRole('combobox', { name: 'Destination Kinesis data stream' });
+      expect(field).toHaveValue(streamArn);
+      expect(field).toBeDisabled();
+
+      // Act
+      await user.click(screen.getByRole('radio', { name: 'Microsecond' }));
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      await screen.findByText('The Kinesis data stream destination was updated.');
+      expect(
+        getRequestBodies(fetchMock, 'PATCH', `${TABLE_API_PATH}/kinesis-destinations`),
+      ).toEqual([{ streamArn, precision: 'MICROSECOND' }]);
     });
 
     it('should show why a Kinesis destination failed', async () => {

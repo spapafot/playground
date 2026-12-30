@@ -2,6 +2,7 @@ import Autosuggest from '@cloudscape-design/components/autosuggest';
 import FormField from '@cloudscape-design/components/form-field';
 import { useQuery } from '@tanstack/react-query';
 
+import { StreamField } from '../../../components/StreamField';
 import {
   hasTargetResourceList,
   listTargetResources,
@@ -28,14 +29,9 @@ const KIND_TEXTS: Partial<Record<ResourceKind, KindText>> = {
     placeholder: `events:${PLACE}:api-destination/my-destination/my-id`,
   },
   states: { label: 'State machine', placeholder: `states:${PLACE}:stateMachine:my-workflow` },
-  kinesis: { label: 'Kinesis stream', placeholder: `kinesis:${PLACE}:stream/my-stream` },
   dynamodb: {
     label: 'DynamoDB stream',
     placeholder: `dynamodb:${PLACE}:table/my-table/stream/my-stream`,
-  },
-  firehose: {
-    label: 'Firehose stream',
-    placeholder: `firehose:${PLACE}:deliverystream/my-stream`,
   },
   ecs: { label: 'ECS cluster', placeholder: `ecs:${PLACE}:cluster/my-cluster` },
   logs: { label: 'Log group', placeholder: `logs:${PLACE}:log-group:/aws/events/my-group` },
@@ -64,8 +60,7 @@ interface TargetResourceFieldProps {
   description?: string;
 }
 
-/** Offers the resources Playground knows for a kind of target, and always accepts a typed ARN. */
-export function TargetResourceField({
+function ListedResourceField({
   kind,
   value,
   onChange,
@@ -111,4 +106,13 @@ export function TargetResourceField({
       />
     </FormField>
   );
+}
+
+/** Offers the resources Playground knows for a kind of target, and always accepts a typed ARN. */
+export function TargetResourceField(props: TargetResourceFieldProps) {
+  const { kind, ...fieldProps } = props;
+  if (kind === 'kinesis')
+    return <StreamField service="kinesis" label="Kinesis stream" {...fieldProps} />;
+  if (kind === 'firehose') return <StreamField service="firehose" {...fieldProps} />;
+  return <ListedResourceField {...props} />;
 }

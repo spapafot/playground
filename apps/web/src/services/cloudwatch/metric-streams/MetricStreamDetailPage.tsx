@@ -10,6 +10,7 @@ import { useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
+import { ArnLink } from '../../../components/ArnLink';
 import { CopyableValue } from '../../../components/CopyableValue';
 import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
 import { LoadingState } from '../../../components/LoadingState';
@@ -42,8 +43,18 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function CopyableField({ label, value }: { label: string; value: string }) {
-  return <Field label={label}>{value ? <CopyableValue label={label} value={value} /> : '-'}</Field>;
+function CopyableArn({ label, arn }: { label: string; arn: string }) {
+  return (
+    <Field label={label}>
+      {arn ? (
+        <CopyableValue label={label} value={arn}>
+          <ArnLink arn={arn} />
+        </CopyableValue>
+      ) : (
+        '-'
+      )}
+    </Field>
+  );
 }
 
 /** A metric stream (built without a capture): settings, metrics, statistics and tags. */
@@ -110,9 +121,9 @@ function MetricStreamDetails({ stream }: { stream: MetricStreamDetail }) {
               <Field label="Metrics to be streamed">{FILTER_MODE_TEXT[stream.filterMode]}</Field>
             </SpaceBetween>
             <SpaceBetween size="l">
-              <CopyableField label="Firehose stream ARN" value={stream.firehoseArn} />
-              <CopyableField label="Service role ARN" value={stream.roleArn} />
-              <CopyableField label="ARN" value={stream.arn} />
+              <CopyableArn label="Firehose stream ARN" arn={stream.firehoseArn} />
+              <CopyableArn label="Service role ARN" arn={stream.roleArn} />
+              <CopyableArn label="ARN" arn={stream.arn} />
             </SpaceBetween>
             <SpaceBetween size="l">
               <Field label="Created">{formatDateTime(stream.createdAt)}</Field>

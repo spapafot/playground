@@ -96,7 +96,7 @@ const DESCRIBERS = new Map<string, Describe>([
     (resource) => ({
       serviceName: 'Kinesis',
       name: afterFirst(resource, '/'),
-      icon: null,
+      icon: SERVICE_ICONS.kinesis,
     }),
   ],
   [

@@ -36,7 +36,10 @@ describe('MetricStreamDetailPage', () => {
     // Assert
     expect(await screen.findByRole('heading', { level: 1, name: STREAM_NAME })).toBeVisible();
     expect(screen.getByText('Running')).toBeInTheDocument();
-    expect(screen.getByText(FIREHOSE_ARN)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: FIREHOSE_ARN })).toHaveAttribute(
+      'href',
+      '/firehose/streams/details/lc-metrics',
+    );
     expect(screen.getByText(ROLE_ARN)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Included namespaces/ })).toBeInTheDocument();
     expect(screen.getByText('Errors, Duration')).toBeInTheDocument();
@@ -93,7 +96,7 @@ describe('MetricStreamDetailPage', () => {
     ]);
   });
 
-  it('should edit the settings and keep the existing role', async () => {
+  it('should edit the settings and keep a stream and a role that are in no list', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockApi({
@@ -102,11 +105,13 @@ describe('MetricStreamDetailPage', () => {
       [STREAMS_URL]: { body: { streams: [] } },
       [cloudwatchApiUrls.metrics]: { body: { metrics: [] } },
       [ROLES_URL]: { body: { roles: [] } },
+      '/api/firehose/streams': { body: { streams: [] } },
     });
     renderApp(`${DETAIL_PATH}/edit`);
 
     // Act
     await user.click(await screen.findByRole('radio', { name: /All metrics/ }));
+    expect(await screen.findByRole('button', { name: 'Refresh Firehose streams' })).toBeEnabled();
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     // Assert

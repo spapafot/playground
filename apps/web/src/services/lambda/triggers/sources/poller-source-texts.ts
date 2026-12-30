@@ -8,7 +8,7 @@ export interface PollerSourceTexts {
   description: string;
   arnPattern: RegExp;
   errorText: string;
-  /** Null for a service Playground has no list of; its ARN is typed. */
+  /** Null for a data stream, which has a field of its own, and where the ARN can only be typed. */
   optionType: ResourceOptionType | null;
 }
 
@@ -33,7 +33,7 @@ export const POLLER_SOURCE_TEXTS: Record<PollerSource, PollerSourceTexts> = {
   kinesis: {
     name: 'Kinesis',
     label: 'Kinesis stream',
-    description: 'Enter the ARN of a Kinesis stream.',
+    description: 'Choose a stream or enter its ARN.',
     arnPattern: /^arn:aws:kinesis:/,
     errorText: 'Enter the ARN of a Kinesis stream.',
     optionType: null,
