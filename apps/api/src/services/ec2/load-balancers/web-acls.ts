@@ -9,6 +9,8 @@ import {
 /** Of load balancers, user pools and stages; those of Amplify apps have the CloudFront scope. */
 const SCOPE = 'REGIONAL';
 const LIST_LIMIT = 100;
+/** "arn:...:regional/webacl/<name>/<id>" */
+const ARN_NAME_SEGMENT = 2;
 
 export interface WebAclSummary {
   name: string;
@@ -52,6 +54,13 @@ export async function getWebAcl(
   };
 }
 
+/** WAF says only that "your resource" doesn't exist. Every caller has just read the resource. */
+function nameMissingWebAcl(error: unknown, webAclArn: string): void {
+  if (!(error instanceof Error) || error.name !== 'WAFNonexistentItemException') return;
+  const name = webAclArn.split('/')[ARN_NAME_SEGMENT] ?? webAclArn;
+  error.message = `The web ACL ${name} doesn't exist any more. ${error.message}`;
+}
+
 /** Protects the resource with a web ACL, in place of the one it had; null takes it off. */
 export async function setWebAcl(
   client: WAFV2Client,
@@ -62,7 +71,14 @@ export async function setWebAcl(
     await client.send(new DisassociateWebACLCommand({ ResourceArn: resourceArn }));
     return;
   }
-  await client.send(new AssociateWebACLCommand({ ResourceArn: resourceArn, WebACLArn: webAclArn }));
+  try {
+    await client.send(
+      new AssociateWebACLCommand({ ResourceArn: resourceArn, WebACLArn: webAclArn }),
+    );
+  } catch (error) {
+    nameMissingWebAcl(error, webAclArn);
+    throw error;
+  }
 }
 
 /**

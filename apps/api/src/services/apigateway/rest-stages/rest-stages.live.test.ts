@@ -241,6 +241,21 @@ describeLive('REST API stages and deployments against the emulator', () => {
       await deleteWebAcl();
     }
   });
+
+  it('should name the web ACL when it was deleted before the save', async () => {
+    // Arrange
+    const name = uniqueName(LIVE_NAME_PREFIX);
+    const { webAclArn, deleteWebAcl } = await createBlockingWebAcl(name);
+    await deleteWebAcl();
+
+    // Act
+    const response = await sendJson(`${stagePath()}/settings`, 'PUT', { webAclArn });
+
+    // Assert
+    expect(response.status).toBe(404);
+    expect(await response.text()).toContain(`The web ACL ${name} doesn't exist any more.`);
+    expect((await readStage()).webAclArn).toBeNull();
+  });
 });
 
 describeLive('API Gateway account settings against the emulator', () => {

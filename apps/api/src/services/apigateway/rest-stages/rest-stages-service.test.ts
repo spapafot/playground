@@ -318,6 +318,30 @@ describe('REST stage web ACL', () => {
     });
   });
 
+  it('should name the web ACL when it is gone, and change nothing else', async () => {
+    // Arrange
+    apiGatewayMock.on(GetStageCommand).resolves(PLAIN_STAGE);
+    const gone = Object.assign(
+      new Error("The operation failed because your resource doesn't exist."),
+      {
+        name: 'WAFNonexistentItemException',
+      },
+    );
+    wafMock.on(AssociateWebACLCommand).rejects(gone);
+
+    // Act
+    const update = service.updateSettings(API_ID, 'prod', {
+      description: 'new',
+      webAclArn: WEB_ACL_ARN,
+    });
+
+    // Assert
+    await expect(update).rejects.toThrow(
+      "The web ACL shop doesn't exist any more. The operation failed because your resource doesn't exist.",
+    );
+    expect(patchesSent()).toBeUndefined();
+  });
+
   it('should put the old web ACL back when the other settings are refused', async () => {
     // Arrange
     const oldArn = `${WEB_ACL_ARN}-old`;
