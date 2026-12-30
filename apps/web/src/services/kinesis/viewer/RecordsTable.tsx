@@ -3,13 +3,13 @@ import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Header from '@cloudscape-design/components/header';
-import Link from '@cloudscape-design/components/link';
 import Pagination from '@cloudscape-design/components/pagination';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table, { type TableProps } from '@cloudscape-design/components/table';
 import TextFilter from '@cloudscape-design/components/text-filter';
 import { useMemo, useState } from 'react';
 
+import { ActionLink } from '../../../components/ActionLink';
 import { EmptyState } from '../../../components/EmptyState';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../components/TablePreferences';
 import { EMPTY_VALUE } from '../../../config';
@@ -20,6 +20,7 @@ import { decodeRecord } from './record-data';
 import { RecordDataModal } from './RecordDataModal';
 import { POSITION_LABELS } from './starting-position';
 import type { ReadSession, useRecordReader } from './use-record-reader';
+import './record-data.css';
 
 /** A record can have megabytes, and the dialog shows all of it. */
 const MAX_CELL_LENGTH = 200;
@@ -70,13 +71,12 @@ function columnDefinitions(
       id: 'data',
       header: 'Data',
       cell: (row) => (
-        <Link
-          variant="primary"
+        <ActionLink
           ariaLabel={`Open the data of record ${row.sequenceNumber}`}
-          onFollow={() => onOpen(row.record)}
+          onClick={() => onOpen(row.record)}
         >
-          {shorten(row.text)}
-        </Link>
+          <span className="kinesis-record-text">{shorten(row.text)}</span>
+        </ActionLink>
       ),
       width: 380,
     },

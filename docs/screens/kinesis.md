@@ -82,7 +82,7 @@ Tabs: `consumers`, `monitoring`, `configuration`, `data-viewer`, `sharing`.
 - A closed shard has "Closed" below its ID in the list (convention). Its records stay readable until they expire.
 - **Records (n):** "Next records", "Shard: `<id>`", "Starting position: `<name>`", search "Find records". Columns Partition key, Data, Approximate arrival timestamp, Sequence number.
 - "Get records" starts anew and "Next records" adds what came after the last read, up to 100 records at a time. When there is nothing new, the page says "No new records at `<time>`." At the end of a closed shard it says that this is the end, and "Next records" is off.
-- **Record data** (dialog): Sequence number, Shard ID, "Raw data" and "JSON", "Copy", "Close".
+- **Record data** (dialog): Sequence number and Shard ID with the labels beside the values, "Raw data" and "JSON", "Copy", "Close".
 - An iterator ends after 5 minutes. "Next records" then goes on after the last record that was read, or, when "Latest" has brought no record yet, at the time of the first read.
 - The records stay while another tab of the stream is open.
 - **Bytes that are no text** are shown as base64, and the dialog says so. "JSON" is off when the data is not JSON.

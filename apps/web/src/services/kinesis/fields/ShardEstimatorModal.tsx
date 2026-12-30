@@ -16,6 +16,7 @@ import {
   MAX_AVERAGE_SIZE_KIB,
   type ShardEstimateDraft,
 } from './shard-estimate';
+import './number-field.css';
 
 interface ShardEstimatorModalProps {
   onUse: (shards: number) => void;
@@ -33,13 +34,15 @@ export function ShardEstimatorModal({ onUse, onDismiss }: ShardEstimatorModalPro
   ) {
     return (
       <FormField label={label} {...hints} errorText={errors[field]}>
-        <Input
-          type="number"
-          inputMode="numeric"
-          value={draft[field]}
-          placeholder="Enter value"
-          onChange={({ detail }) => setDraft({ ...draft, [field]: detail.value })}
-        />
+        <div className="kinesis-number-field">
+          <Input
+            type="number"
+            inputMode="numeric"
+            value={draft[field]}
+            placeholder="Enter value"
+            onChange={({ detail }) => setDraft({ ...draft, [field]: detail.value })}
+          />
+        </div>
       </FormField>
     );
   }

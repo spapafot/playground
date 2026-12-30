@@ -26,10 +26,13 @@ import {
 import type { DataStreamDetails, StreamConsumer } from '../kinesis-types';
 import { StreamStatus } from '../StreamStatus';
 
+// The last one takes the rest. Without a width, Cloudscape measures the columns only once, and after
+// a page without the side navigation that is before the navigation takes its place again
 const COLUMNS: TableProps.ColumnDefinition<StreamConsumer>[] = [
   {
     id: 'name',
     header: 'Consumer name',
+    width: 420,
     minWidth: 180,
     cell: (consumer) => consumer.name,
     sortingField: 'name',
@@ -38,6 +41,7 @@ const COLUMNS: TableProps.ColumnDefinition<StreamConsumer>[] = [
   {
     id: 'status',
     header: 'Registration status',
+    width: 220,
     minWidth: 150,
     cell: (consumer) => <StreamStatus status={consumer.status} />,
     sortingField: 'status',
@@ -45,6 +49,7 @@ const COLUMNS: TableProps.ColumnDefinition<StreamConsumer>[] = [
   {
     id: 'sharingPolicy',
     header: 'Sharing policy',
+    width: 180,
     minWidth: 150,
     cell: (consumer) => (consumer.hasSharingPolicy ? 'Yes' : 'No'),
     sortingField: 'hasSharingPolicy',

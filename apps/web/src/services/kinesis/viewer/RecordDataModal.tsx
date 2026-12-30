@@ -3,15 +3,15 @@ import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import CopyToClipboard from '@cloudscape-design/components/copy-to-clipboard';
 import Grid from '@cloudscape-design/components/grid';
-import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import Modal from '@cloudscape-design/components/modal';
 import SegmentedControl from '@cloudscape-design/components/segmented-control';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import type { StreamRecord } from '../kinesis-types';
 import { decodeRecord, recordJson } from './record-data';
+import './record-data.css';
 
 const VISIBLE_ROWS = 10;
 
@@ -19,6 +19,16 @@ interface RecordDataModalProps {
   record: StreamRecord;
   shardId: string;
   onDismiss: () => void;
+}
+
+function FactLabel({ children }: { children: ReactNode }) {
+  return (
+    <dt>
+      <Box variant="span" color="text-body-secondary">
+        {children}
+      </Box>
+    </dt>
+  );
 }
 
 export function RecordDataModal({ record, shardId, onDismiss }: RecordDataModalProps) {
@@ -43,12 +53,12 @@ export function RecordDataModal({ record, shardId, onDismiss }: RecordDataModalP
       }
     >
       <SpaceBetween size="m">
-        <KeyValuePairs
-          items={[
-            { label: 'Sequence number', value: record.sequenceNumber },
-            { label: 'Shard ID', value: shardId },
-          ]}
-        />
+        <dl className="kinesis-record-facts">
+          <FactLabel>Sequence number</FactLabel>
+          <dd>{record.sequenceNumber}</dd>
+          <FactLabel>Shard ID</FactLabel>
+          <dd>{shardId}</dd>
+        </dl>
         {content.isBinary && (
           <Alert type="info">The data of this record is not text, so it is shown as base64.</Alert>
         )}

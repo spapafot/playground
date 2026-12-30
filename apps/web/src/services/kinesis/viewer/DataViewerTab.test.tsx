@@ -66,7 +66,7 @@ async function choosePosition(user: ReturnType<typeof userEvent.setup>, position
 
 const getRecords = () => screen.getByRole('button', { name: 'Get records' });
 const nextRecords = () => screen.getByRole('button', { name: 'Next records' });
-const dataLinks = () => screen.queryAllByRole('button', { name: /^Open the data/ });
+const dataLinks = () => screen.queryAllByRole('link', { name: /^Open the data/ });
 
 describe('the data viewer', () => {
   it('should need a shard first', async () => {
