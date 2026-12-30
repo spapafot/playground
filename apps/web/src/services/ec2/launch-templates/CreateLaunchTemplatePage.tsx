@@ -25,7 +25,7 @@ import {
   hasDraftErrors,
   toLaunchSettings,
 } from '../launch/launch-draft';
-import { ErrorOpenedSection } from '../launch/ErrorOpenedSection';
+import { ErrorOpenedSection } from '../../../components/ErrorOpenedSection';
 import { FormErrorAlert } from '../launch/FormErrorAlert';
 import { SourceTemplateFields } from '../launch/SourceTemplateFields';
 import { SummaryPanel } from '../launch/SummaryPanel';

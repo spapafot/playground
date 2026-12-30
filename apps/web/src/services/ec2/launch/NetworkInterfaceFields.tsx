@@ -12,7 +12,7 @@ import { DEFAULT_ENA_QUEUES, enaQueueOptions } from '../network-interfaces/ena-q
 import { useNetworkInterfaces } from '../network-interfaces/network-interfaces-queries';
 import type { InstanceTypeSummary } from '../shared/ec2-shared-types';
 import { useSubnets } from '../shared/network-queries';
-import { ErrorOpenedSection } from './ErrorOpenedSection';
+import { ErrorOpenedSection } from '../../../components/ErrorOpenedSection';
 import type { LaunchDraft, LaunchDraftErrors, LaunchFormMode } from './launch-draft';
 import { booleanValue, ChoiceField, ENABLE_OPTIONS, toBoolean } from './launch-fields';
 import {

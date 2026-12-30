@@ -4,6 +4,7 @@ import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { ReactNode } from 'react';
 
+import { ErrorOpenedSection } from '../../../components/ErrorOpenedSection';
 import type { ResponseBody, Scope } from '../waf-types';
 import { hasActionErrors } from './action-draft';
 import { ActionSelect } from './ActionSelect';
@@ -15,7 +16,6 @@ import { LabelsField } from './LabelsField';
 import type { NewAddresses } from './new-addresses';
 import { RateFields } from './RateFields';
 import type { RuleDraft, RuleErrors } from './rule-draft';
-import { RuleSection } from './RuleSection';
 import { GeoRuleFields, IpRuleFields, NewAddressesFields } from './SimpleRuleFields';
 
 /** The short forms of the console for a rule with one statement about addresses or countries. */
@@ -146,14 +146,15 @@ export function RuleContentFields(props: RuleContentFieldsProps) {
       </FormField>
       <ContentFields {...props} />
       {!isGroup && (
-        <RuleSection
+        <ErrorOpenedSection
+          defaultExpanded
           variant="container"
           headerText={
             <>
               Custom response - <i>optional</i>
             </>
           }
-          hasError={errors?.action !== undefined && hasActionErrors(errors.action)}
+          hasErrors={errors?.action !== undefined && hasActionErrors(errors.action)}
         >
           <CustomActionFields
             draft={action}
@@ -161,24 +162,25 @@ export function RuleContentFields(props: RuleContentFieldsProps) {
             responseBodies={responseBodies}
             onChange={(changed) => onChange({ action: changed })}
           />
-        </RuleSection>
+        </ErrorOpenedSection>
       )}
       {!isGroup && (
-        <RuleSection
+        <ErrorOpenedSection
+          defaultExpanded
           variant="container"
           headerText={
             <>
               Add labels - <i>optional</i>
             </>
           }
-          hasError={errors?.labels.some(Boolean) ?? false}
+          hasErrors={errors?.labels.some(Boolean) ?? false}
         >
           <LabelsField
             labels={labels}
             errors={errors?.labels ?? []}
             onChange={(changed) => onChange({ labels: changed })}
           />
-        </RuleSection>
+        </ErrorOpenedSection>
       )}
     </SpaceBetween>
   );
