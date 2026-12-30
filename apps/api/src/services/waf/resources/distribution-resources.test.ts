@@ -172,6 +172,17 @@ describe('distributions as resources of a web ACL', () => {
     expect(wafMock.commandCalls(DisassociateWebACLCommand)).toHaveLength(0);
   });
 
+  it('should be said to have no web ACL when they lost the one of the page', async () => {
+    const { status, body } = await send('POST', PATH, {
+      resources: [{ arn: SITE, webAclArn: OTHER }],
+    });
+
+    expect(status).toBe(409);
+    expect(body.error.message).toBe(
+      `${SITE} has no web ACL now, which changed since you opened this page. Nothing was saved.`,
+    );
+  });
+
   it('should keep a web ACL that CloudFront gave them meanwhile', async () => {
     const refusals = [
       await send('DELETE', `${PATH}?arn=${encodeURIComponent(DOCS)}`),

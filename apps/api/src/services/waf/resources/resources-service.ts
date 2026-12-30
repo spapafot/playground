@@ -72,6 +72,17 @@ async function getWebAclOf(
   return webAcl?.ARN ? { arn: webAcl.ARN, name: webAcl.Name ?? '' } : null;
 }
 
+/**
+ * As `changedSinceOpenedError`, with what the resource has now in place of the advice to open the
+ * page again: the pages show it too, and lose what the user entered when they are opened again.
+ */
+function changedWebAclError(resourceArn: string, now: ResourceWebAclDto | null): Error {
+  const error = changedSinceOpenedError(`The web ACL of ${resourceArn}`);
+  const state = now ? `the web ACL ${now.name}` : 'no web ACL';
+  error.message = `${resourceArn} has ${state} now, which changed since you opened this page. Nothing was saved.`;
+  return error;
+}
+
 /** `before` is the web ACL that the resource has now. */
 async function setWebAcl(
   context: WafContext,
@@ -127,9 +138,10 @@ export async function associateResources(
 ): Promise<void> {
   const current = await readEach(choices, ({ arn }) => getWebAclOf(context, arn));
   choices.forEach((choice, index) => {
-    const now = current[index]?.arn ?? null;
-    if (now === choice.webAclArn || now === webAclArn) return;
-    throw changedSinceOpenedError(`The web ACL of ${choice.arn}`);
+    const now = current[index] ?? null;
+    const nowArn = now?.arn ?? null;
+    if (nowArn === choice.webAclArn || nowArn === webAclArn) return;
+    throw changedWebAclError(choice.arn, now);
   });
   for (const [index, { arn }] of choices.entries()) {
     const before = current[index]?.arn ?? null;

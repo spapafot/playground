@@ -187,9 +187,11 @@ describe('POST /web-acls', () => {
   it('should change no resource when one got another web ACL meanwhile', async () => {
     const resources = input.resources.map(({ arn }) => ({ arn, webAclArn: null }));
 
-    const { status } = await send('POST', '/web-acls', { ...input, resources });
+    const { status, body } = await send('POST', '/web-acls', { ...input, resources });
 
     expect(status).toBe(409);
+    expect(body.error.code).toBe('ChangedSinceOpened');
+    expect(body.error.message).toMatch(/ has the web ACL \S+ now, which changed since .+ saved\.$/);
     expect(wafMock.commandCalls(AssociateWebACLCommand)).toHaveLength(0);
     expect(wafMock.commandCalls(DeleteWebACLCommand)).toHaveLength(1);
   });
