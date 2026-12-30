@@ -204,6 +204,16 @@ describe('CreateChangeSetPage', () => {
       'true',
     );
     expect(getRequestBodies(fetchMock, 'POST', CHANGE_SETS_API)).toHaveLength(0);
+
+    // The correction must not close the section below the cursor
+    const monitoringTime = screen.getByRole('textbox', { name: /^Monitoring time/ });
+    await user.type(monitoringTime, '{Backspace}');
+
+    expect(screen.queryByText(/must be .*from 0 to 180/)).toBeNull();
+    expect(screen.getByRole('button', { name: /^Additional settings/ })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
   });
 
   it('should keep the review open with the reason of a refusal', async () => {

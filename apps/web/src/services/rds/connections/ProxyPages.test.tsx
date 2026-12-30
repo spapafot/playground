@@ -297,6 +297,34 @@ describe('Proxies', () => {
       expect(getRequestBodies(fetchMock, 'PATCH', PROXY_API)).toHaveLength(0);
     });
 
+    it('should open the closed section with a wrong share, also while it is corrected', async () => {
+      const user = userEvent.setup();
+      const fetchMock = mockApi({
+        [PROXY_API]: { body: { proxy: createProxy('lc-proxy') } },
+        [`${PROXY_API}/target-groups`]: { body: { targetGroups: [createTargetGroup()] } },
+        [`${PROXY_API}/targets`]: { body: { targets: [] } },
+        [API.proxySecrets]: { body: { secrets: [SECRET] } },
+        [API.proxyRoles]: { body: { roles: [] } },
+      });
+      renderApp('/rds/proxies/lc-proxy/edit');
+      const section = await screen.findByRole('button', {
+        name: 'Additional target group configuration',
+      });
+      await user.click(section);
+      const idle = screen.getByRole('spinbutton', { name: /Maximum idle connections/ });
+      await user.clear(idle);
+      await user.type(idle, '500');
+      await user.click(section);
+      expect(section).toHaveAttribute('aria-expanded', 'false');
+
+      await user.click(screen.getByRole('button', { name: 'Modify proxy' }));
+      expect(section).toHaveAttribute('aria-expanded', 'true');
+      expect(getRequestBodies(fetchMock, 'PATCH', PROXY_API)).toHaveLength(0);
+
+      await user.type(idle, '{Backspace}');
+      expect(section).toHaveAttribute('aria-expanded', 'true');
+    });
+
     it('should modify a proxy that has no role and no secret', async () => {
       // Arrange
       const user = userEvent.setup();

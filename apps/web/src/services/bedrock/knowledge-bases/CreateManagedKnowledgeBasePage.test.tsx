@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -88,6 +88,26 @@ describe('CreateManagedKnowledgeBasePage', () => {
     expect(screen.getByText('Enter the S3 URI of your source files.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', KB_API)).toHaveLength(0);
     expect(getRequestBodies(fetchMock, 'POST', ROLES_API)).toHaveLength(0);
+  });
+
+  it('should keep the closed section open while a too long description is corrected', async () => {
+    const user = userEvent.setup();
+    mockApi({});
+    renderApp(CREATE_PATH);
+    const section = await screen.findByRole('button', {
+      name: 'Additional configurations - optional',
+    });
+    await user.click(section);
+    const description = screen.getByRole('textbox', { name: 'Data source description' });
+    fireEvent.change(description, { target: { value: 'x'.repeat(201) } });
+    await user.click(section);
+    expect(section).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(screen.getByRole('button', { name: 'Create Knowledge Base' }));
+    expect(section).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.change(description, { target: { value: 'Rules' } });
+    expect(section).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('should create the role, the Knowledge Base and its S3 data source, then open it', async () => {

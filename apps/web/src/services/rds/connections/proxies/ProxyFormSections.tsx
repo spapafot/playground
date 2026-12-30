@@ -1,6 +1,5 @@
 import Checkbox from '@cloudscape-design/components/checkbox';
 import Container from '@cloudscape-design/components/container';
-import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
@@ -9,9 +8,9 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
 
 import type { ApiError } from '../../../../api/client';
+import { ErrorOpenedSection } from '../../../../components/ErrorOpenedSection';
 import {
   listServiceRoleOptions,
   serviceRolesQueryKey,
@@ -172,7 +171,10 @@ export function TargetGroupSection({ values, change, errors, targets }: TargetGr
             onChange={({ detail }) => change({ maxConnectionsPercent: detail.value })}
           />
         </FormField>
-        <ExpandableSection headerText="Additional target group configuration">
+        <ErrorOpenedSection
+          headerText="Additional target group configuration"
+          hasErrors={Boolean(errors?.connectionBorrowTimeout ?? errors?.maxIdleConnectionsPercent)}
+        >
           <SpaceBetween size="l">
             <FormField
               label="Connection borrow timeout"
@@ -212,7 +214,7 @@ export function TargetGroupSection({ values, change, errors, targets }: TargetGr
               />
             </FormField>
           </SpaceBetween>
-        </ExpandableSection>
+        </ErrorOpenedSection>
       </SpaceBetween>
     </Container>
   );
@@ -370,7 +372,6 @@ interface ConnectivityProps extends SectionProps {
 }
 
 export function ConnectivitySection({ values, change, errors, vpcId, subnets }: ConnectivityProps) {
-  const [isExpanded, setExpanded] = useState(false);
   return (
     <Container header={<Header variant="h2">Connectivity</Header>}>
       <SpaceBetween size="l">
@@ -392,11 +393,9 @@ export function ConnectivitySection({ values, change, errors, vpcId, subnets }: 
             <SubnetMultiselect subnets={subnets} onChange={(subnetIds) => change({ subnetIds })} />
           </FormField>
         )}
-        <ExpandableSection
+        <ErrorOpenedSection
           headerText="Additional connectivity configuration"
-          // An error must not stay hidden in a closed section
-          expanded={isExpanded || Boolean(errors?.securityGroups)}
-          onChange={({ detail }) => setExpanded(detail.expanded)}
+          hasErrors={Boolean(errors?.securityGroups)}
         >
           <FormField
             label="VPC security group"
@@ -410,7 +409,7 @@ export function ConnectivitySection({ values, change, errors, vpcId, subnets }: 
               onChange={(securityGroupIds) => change({ securityGroupIds })}
             />
           </FormField>
-        </ExpandableSection>
+        </ErrorOpenedSection>
       </SpaceBetween>
     </Container>
   );
