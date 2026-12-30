@@ -1,4 +1,5 @@
 import { configDefaults, defineConfig } from 'vitest/config';
+import { NO_AWS_ACCOUNT, UNREACHABLE_ENDPOINT } from './vitest.aws-env.js';
 
 export default defineConfig({
   test: {
@@ -7,5 +8,6 @@ export default defineConfig({
     exclude: [...configDefaults.exclude, 'dist/**', '**/*.live.test.ts'],
     // One worker per CPU core, the default, slows down everything else on the computer
     maxWorkers: 4,
+    env: { ...NO_AWS_ACCOUNT, AWS_ENDPOINT_URL: UNREACHABLE_ENDPOINT },
   },
 });
