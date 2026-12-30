@@ -16,6 +16,7 @@ import {
   IAMClient,
   PutRolePolicyCommand,
 } from '@aws-sdk/client-iam';
+import { GetBucketEncryptionCommand, S3Client } from '@aws-sdk/client-s3';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -24,12 +25,14 @@ import {
   DESTINATION_ID,
   firehoseError,
   FUNCTION_ARN,
+  PLAYGROUND_ROLE,
   ROLE_ARN,
   STREAM_NAME,
 } from './test-routes.js';
 
 const firehoseMock = mockClient(FirehoseClient);
 const iamMock = mockClient(IAMClient);
+const s3Mock = mockClient(S3Client);
 const send = createTestRoutes();
 
 const LAMBDA: Processor = {
@@ -64,6 +67,8 @@ const updates = () =>
 beforeEach(() => {
   firehoseMock.reset();
   iamMock.reset();
+  s3Mock.reset();
+  s3Mock.on(GetBucketEncryptionCommand).resolves({});
   iamMock.on(GetRoleCommand).rejects(firehoseError('NoSuchEntityException'));
 });
 
@@ -171,16 +176,7 @@ describe('the destination settings', () => {
     mockStream();
     iamMock
       .on(GetRoleCommand)
-      .resolves({
-        Role: {
-          Path: '/',
-          RoleId: 'role-1',
-          CreateDate: new Date(0),
-          RoleName: 'delivery',
-          Arn: ROLE_ARN,
-          Description: 'Created by Playground as the service role of a Firehose stream',
-        },
-      })
+      .resolves({ Role: PLAYGROUND_ROLE })
       .on(GetRolePolicyCommand)
       .resolves({ RoleName: 'delivery', PolicyName: 'p', PolicyDocument: '%7B%7D' });
     firehoseMock.on(UpdateDestinationCommand).rejects(firehoseError('InvalidArgumentException'));

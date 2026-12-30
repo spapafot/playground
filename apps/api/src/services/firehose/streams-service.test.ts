@@ -14,6 +14,7 @@ import {
   IAMClient,
   PutRolePolicyCommand,
 } from '@aws-sdk/client-iam';
+import { GetBucketEncryptionCommand, S3Client } from '@aws-sdk/client-s3';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { CreateFirehoseStreamInput } from './create-stream-service.js';
@@ -22,24 +23,15 @@ import {
   describedStream,
   firehoseError,
   FUNCTION_ARN,
+  PLAYGROUND_ROLE,
   ROLE_ARN,
   STREAM_NAME,
 } from './test-routes.js';
 
 const firehoseMock = mockClient(FirehoseClient);
 const iamMock = mockClient(IAMClient);
+const s3Mock = mockClient(S3Client);
 const send = createTestRoutes();
-
-const PLAYGROUND_ROLE = {
-  Role: {
-    Path: '/',
-    RoleId: 'role-1',
-    CreateDate: new Date(0),
-    RoleName: 'delivery',
-    Arn: ROLE_ARN,
-    Description: 'Created by Playground as the service role of a Firehose stream',
-  },
-};
 
 const DELIVERY = {
   bucket: 'lake',
@@ -76,7 +68,9 @@ const createdInput = () => firehoseMock.commandCalls(CreateDeliveryStreamCommand
 beforeEach(() => {
   firehoseMock.reset();
   iamMock.reset();
-  iamMock.on(GetRoleCommand).resolves({ Role: { ...PLAYGROUND_ROLE.Role, Description: 'Own' } });
+  s3Mock.reset();
+  s3Mock.on(GetBucketEncryptionCommand).resolves({});
+  iamMock.on(GetRoleCommand).resolves({ Role: { ...PLAYGROUND_ROLE, Description: 'Own' } });
 });
 
 describe('the list of Firehose streams', () => {
@@ -252,7 +246,7 @@ describe('the creation of a stream', () => {
   it('should give the role of Playground its permissions first, and take them back', async () => {
     iamMock
       .on(GetRoleCommand)
-      .resolves(PLAYGROUND_ROLE)
+      .resolves({ Role: PLAYGROUND_ROLE })
       .on(GetRolePolicyCommand)
       .rejects(firehoseError('NoSuchEntityException'));
     firehoseMock
@@ -304,7 +298,7 @@ describe('the creation of a stream', () => {
 
 describe('the lookups and records', () => {
   it('should make a role that Firehose can assume and that has no permissions yet', async () => {
-    iamMock.on(CreateRoleCommand).resolves(PLAYGROUND_ROLE);
+    iamMock.on(CreateRoleCommand).resolves({ Role: PLAYGROUND_ROLE });
 
     const { status } = await send('POST', '/service-roles', { roleName: 'delivery' });
 

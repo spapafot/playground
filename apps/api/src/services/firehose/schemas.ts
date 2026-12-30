@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { editBody } from '../shared/edit-body.js';
 import { isReservedTagKey, RESERVED_TAG_PREFIX } from '../shared/tags.js';
 
 const NAME_PATTERN = /^[a-zA-Z0-9_.-]+$/;
@@ -146,12 +147,30 @@ export const createStreamSchema = z.object({
   tags: tagsSchema.optional(),
 });
 
+interface SectionBody<Section> {
+  value: Section;
+  loaded?: { value: Section };
+}
+
 /**
  * A section with the one that its form was opened with. That one comes from the page as it was
- * read, so it can have values that a form would not let through.
+ * read, so it can have values that a form would not let through. They pass in `value` too while
+ * they are the same, so a stored value doesn't block the change of another one.
  */
 function sectionSchema<Section extends z.ZodType>(section: Section) {
-  return z.object({ value: section, loaded: z.custom<z.infer<Section>>().optional() });
+  const body = editBody({ value: section }, z.object({ value: z.custom<z.infer<Section>>() }));
+  return z
+    .object({ value: z.unknown(), loaded: z.custom<z.infer<Section>>().optional() })
+    .transform(({ value, loaded }): z.input<typeof body> => ({
+      value,
+      loaded: loaded === undefined ? undefined : { value: loaded },
+    }))
+    .pipe(body)
+    .transform((checked) => {
+      // TypeScript can't resolve the fields of a schema that is a type parameter
+      const { value, loaded } = checked as unknown as SectionBody<z.infer<Section>>;
+      return { value, loaded: loaded?.value };
+    });
 }
 
 export const transformationChangeSchema = sectionSchema(transformationSchema);

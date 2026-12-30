@@ -13,8 +13,10 @@ import {
   type PermissionStatement,
   type ServiceRole,
 } from '../shared/service-role.js';
-import type { DestinationSettings } from './destination.js';
+import type { DestinationSettings, S3DeliveryDto } from './destination.js';
 import { bucketArn, type FirehoseContext } from './firehose-common.js';
+import { readStreamKeys, type StreamKeys } from './stream-keys.js';
+import type { FirehoseStreamDto } from './streams-service.js';
 
 const SERVICE_PRINCIPAL = 'firehose.amazonaws.com';
 /** Marks the roles that Playground made, so it changes the permissions of no other role. */
@@ -24,25 +26,33 @@ const POLICY_VERSION = '2012-10-17';
 
 /** What a stream needs its role for. */
 export interface StreamUsage {
-  buckets: string[];
+  deliveries: Array<Pick<S3DeliveryDto, 'bucket' | 'kmsKeyArn'>>;
   functionArns: string[];
-  kmsKeyArns: string[];
   sourceStreamArn: string | null;
 }
 
+/** Without the settings that are not there, and each value once. */
 const compact = (values: Array<string | null | undefined>) => [
   ...new Set(values.filter((value): value is string => Boolean(value))),
 ];
 
+/** Firehose also takes the name of a function, but a policy doesn't. */
+function toFunctionArn(functionArn: string, streamArn: string): string {
+  if (functionArn.startsWith('arn:')) return functionArn;
+  const [prefix, partition, , region, account] = streamArn.split(':');
+  const name = functionArn.split('function:').at(-1);
+  return [prefix, partition, 'lambda', region, account, 'function', name].join(':');
+}
+
 export function usageOf(
   { destination, transformation, backup }: DestinationSettings,
-  sourceStreamArn: string | null,
+  { sourceStreamArn, streamArn = '' }: { sourceStreamArn: string | null; streamArn?: string },
 ): StreamUsage {
+  const functionArn = transformation.lambda?.functionArn;
   const deliveries = [destination.type === 'S3' ? destination : null, backup?.settings];
   return {
-    buckets: compact(deliveries.map((delivery) => delivery?.bucket)),
-    functionArns: compact([transformation.lambda?.functionArn]),
-    kmsKeyArns: compact(deliveries.map((delivery) => delivery?.kmsKeyArn)),
+    deliveries: deliveries.filter((delivery) => delivery !== null && delivery !== undefined),
+    functionArns: functionArn ? [toFunctionArn(functionArn, streamArn)] : [],
     sourceStreamArn,
   };
 }
@@ -50,9 +60,8 @@ export function usageOf(
 /** Until the update is through, records still go to the old place, so it stays allowed. */
 export function joinUsages(first: StreamUsage, second: StreamUsage): StreamUsage {
   return {
-    buckets: compact([...first.buckets, ...second.buckets]),
+    deliveries: [...first.deliveries, ...second.deliveries],
     functionArns: compact([...first.functionArns, ...second.functionArns]),
-    kmsKeyArns: compact([...first.kmsKeyArns, ...second.kmsKeyArns]),
     sourceStreamArn: second.sourceStreamArn,
   };
 }
@@ -60,7 +69,10 @@ export function joinUsages(first: StreamUsage, second: StreamUsage): StreamUsage
 const allow = (actions: string[], resources: string[]): PermissionStatement[] =>
   resources.length === 0 ? [] : [{ Effect: 'Allow', Action: actions, Resource: resources }];
 
-export function toStatements(usage: StreamUsage): PermissionStatement[] {
+function toStatements(
+  { deliveries, functionArns, sourceStreamArn }: StreamUsage,
+  keys: StreamKeys,
+): PermissionStatement[] {
   return [
     ...allow(
       [
@@ -71,10 +83,13 @@ export function toStatements(usage: StreamUsage): PermissionStatement[] {
         's3:ListBucketMultipartUploads',
         's3:PutObject',
       ],
-      usage.buckets.flatMap((bucket) => [bucketArn(bucket), `${bucketArn(bucket)}/*`]),
+      compact(deliveries.map(({ bucket }) => bucket)).flatMap((bucket) => [
+        bucketArn(bucket),
+        `${bucketArn(bucket)}/*`,
+      ]),
     ),
-    ...allow(['lambda:InvokeFunction', 'lambda:GetFunctionConfiguration'], usage.functionArns),
-    ...allow(['kms:Decrypt', 'kms:GenerateDataKey'], usage.kmsKeyArns),
+    ...allow(['lambda:InvokeFunction', 'lambda:GetFunctionConfiguration'], functionArns),
+    ...allow(['kms:Decrypt', 'kms:GenerateDataKey'], keys.buckets),
     ...allow(
       [
         'kinesis:DescribeStream',
@@ -82,8 +97,9 @@ export function toStatements(usage: StreamUsage): PermissionStatement[] {
         'kinesis:GetRecords',
         'kinesis:ListShards',
       ],
-      compact([usage.sourceStreamArn]),
+      compact([sourceStreamArn]),
     ),
+    ...allow(['kms:Decrypt'], keys.source),
   ];
 }
 
@@ -114,6 +130,16 @@ async function readPolicyDocument(
   }
 }
 
+const policyOf = (roleArn: string, streamName: string) => ({
+  RoleName: roleArn.split('/').at(-1) ?? '',
+  PolicyName: `${POLICY_NAME_PREFIX}${streamName}`,
+});
+
+async function toPolicyDocument(context: FirehoseContext, usage: StreamUsage): Promise<string> {
+  const statements = toStatements(usage, await readStreamKeys(context, usage));
+  return JSON.stringify({ Version: POLICY_VERSION, Statement: statements });
+}
+
 /**
  * Runs `save` after the role may do what the stream needs. Only for a role that Playground made:
  * without a permission Firehose loses the records and tells nobody. The permissions of the role go
@@ -125,11 +151,10 @@ export async function withStreamPermissions<Result>(
   save: () => Promise<Result>,
 ): Promise<Result> {
   const iam = context.iam();
-  const roleName = roleArn.split('/').at(-1) ?? '';
-  if (!(await isPlaygroundRole(iam, roleName))) return save();
-  const policy = { RoleName: roleName, PolicyName: `${POLICY_NAME_PREFIX}${streamName}` };
+  const policy = policyOf(roleArn, streamName);
+  if (!(await isPlaygroundRole(iam, policy.RoleName))) return save();
   const before = await readPolicyDocument(iam, policy);
-  const document = JSON.stringify({ Version: POLICY_VERSION, Statement: toStatements(usage) });
+  const document = await toPolicyDocument(context, usage);
   return withReportedRollback('Check the policies of the role in IAM.', async (onFailure) => {
     await iam.send(new PutRolePolicyCommand({ ...policy, PolicyDocument: document }));
     onFailure(
@@ -137,10 +162,54 @@ export async function withStreamPermissions<Result>(
         before === null
           ? iam.send(new DeleteRolePolicyCommand(policy))
           : iam.send(new PutRolePolicyCommand({ ...policy, PolicyDocument: before })),
-      `The role ${roleName} kept its new permissions.`,
+      `The role ${policy.RoleName} kept its new permissions.`,
     );
     return save();
   });
+}
+
+async function withdrawFromRole(
+  context: FirehoseContext,
+  {
+    roleArn,
+    streamName,
+    usage,
+  }: { roleArn: string; streamName: string; usage: StreamUsage | null },
+): Promise<void> {
+  const iam = context.iam();
+  const policy = policyOf(roleArn, streamName);
+  if (!(await isPlaygroundRole(iam, policy.RoleName))) return;
+  if ((await readPolicyDocument(iam, policy)) === null) return;
+  if (usage === null) await iam.send(new DeleteRolePolicyCommand(policy));
+  else {
+    const document = await toPolicyDocument(context, usage);
+    await iam.send(new PutRolePolicyCommand({ ...policy, PolicyDocument: document }));
+  }
+}
+
+/**
+ * Takes back what Playground allowed the roles of a stream that is deleted, or its old roles when
+ * everything now goes through `newRoleArn`. The role that reads the source can't be changed, so it
+ * keeps that permission. Only the policy that Playground wrote for this stream is touched.
+ */
+export async function withdrawStreamPermissions(
+  context: FirehoseContext,
+  { name, kinesisSource, roleArn, backupRoleArn, functionRoleArn }: FirehoseStreamDto,
+  newRoleArn?: string,
+): Promise<void> {
+  const isDeleted = newRoleArn === undefined;
+  const roles = compact([roleArn, backupRoleArn, functionRoleArn, kinesisSource?.roleArn]);
+  for (const oldRoleArn of roles.filter((role) => role !== newRoleArn)) {
+    const isSourceRole = !isDeleted && kinesisSource?.roleArn === oldRoleArn;
+    await withdrawFromRole(context, {
+      roleArn: oldRoleArn,
+      streamName: name,
+      usage: isSourceRole
+        ? { deliveries: [], functionArns: [], sourceStreamArn: kinesisSource.streamArn }
+        : null,
+      // Clean-up is best effort: the change of the stream itself went through
+    }).catch(() => undefined);
+  }
 }
 
 export function listFirehoseRoles(context: FirehoseContext): Promise<ServiceRole[]> {

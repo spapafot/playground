@@ -36,6 +36,21 @@ function describeRole({ role }: RoleValues) {
   return { 'IAM role': name };
 }
 
+/** The roles that only other tools can set apart, for example "for-backup for the backup". */
+function describeSeparateRoles({
+  roleArn,
+  backupRoleArn,
+  functionRoleArn,
+}: FirehoseStreamDetails): string | null {
+  const descriptions = [
+    { arn: backupRoleArn, use: 'the backup' },
+    { arn: functionRoleArn, use: 'the Lambda function' },
+  ].flatMap(({ arn, use }) =>
+    arn === null || arn === roleArn ? [] : [`${resourceNameFromArn(arn)} for ${use}`],
+  );
+  return descriptions.length > 0 ? descriptions.join(' and ') : null;
+}
+
 function ServiceAccessForm({ openedWith }: { openedWith: FirehoseStreamDetails }) {
   const { name, kinesisSource } = openedWith;
   const navigate = useNavigate();
@@ -49,6 +64,7 @@ function ServiceAccessForm({ openedWith }: { openedWith: FirehoseStreamDetails }
   const [showErrors, setShowErrors] = useState(false);
   const { role } = form.values;
   const error = serviceRoleError(role);
+  const separateRoles = describeSeparateRoles(form.state);
 
   function submit(): void {
     setShowErrors(true);
@@ -105,6 +121,12 @@ function ServiceAccessForm({ openedWith }: { openedWith: FirehoseStreamDetails }
               If you choose an existing IAM role for Amazon Data Firehose, make sure the chosen IAM
               role has a proper trust policy and permissions required for your source and
               destination.
+            </Alert>
+          )}
+          {separateRoles && (
+            <Alert type="warning">
+              Other roles in use: {separateRoles}. Another service role also replaces them, so it
+              needs their permissions too.
             </Alert>
           )}
           {kinesisSource && (

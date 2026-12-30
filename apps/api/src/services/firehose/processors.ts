@@ -1,6 +1,8 @@
+import { isDeepStrictEqual } from 'node:util';
 import type {
   ProcessingConfiguration,
   Processor,
+  ProcessorParameter,
   ProcessorParameterName,
   ProcessorType,
 } from '@aws-sdk/client-firehose';
@@ -94,10 +96,10 @@ export function readRecordFormat(processors: Processor[]): RecordFormatDto {
   };
 }
 
-/** The parameters of the processors that a form shows, or null to take a processor out. */
-type ProcessorEdit = Partial<Record<ProcessorType, Parameters | null>>;
+/** The parameters that a form sets for each processor, or null when the form has it turned off. */
+type ProcessorSettings = Partial<Record<ProcessorType, Parameters | null>>;
 
-export function editTransformation(transformation: TransformationDto): ProcessorEdit {
+export function toTransformationProcessors(transformation: TransformationDto): ProcessorSettings {
   const { lambda, decompressesLogs, extractsMessages } = transformation;
   return {
     Lambda: lambda && {
@@ -117,7 +119,7 @@ function deaggregationParameters(deaggregation: DeaggregationDto): Parameters {
   return { SubRecordType: 'DELIMITED', Delimiter: delimiter };
 }
 
-export function editRecordFormat(format: RecordFormatDto): ProcessorEdit {
+export function toRecordFormatProcessors(format: RecordFormatDto): ProcessorSettings {
   return {
     AppendDelimiterToRecord: format.newLineDelimiter ? { Delimiter: NEW_LINE } : null,
     RecordDeAggregation: format.deaggregation && deaggregationParameters(format.deaggregation),
@@ -131,38 +133,69 @@ export function editRecordFormat(format: RecordFormatDto): ProcessorEdit {
   };
 }
 
-function toProcessor(type: ProcessorType, parameters: Parameters): Processor {
-  return {
-    Type: type,
-    Parameters: Object.entries(parameters).flatMap(([name, value]) =>
-      value === undefined
-        ? []
-        : [{ ParameterName: name as ProcessorParameterName, ParameterValue: value }],
-    ),
-  };
+function toParameterList(parameters: Parameters): ProcessorParameter[] {
+  return Object.entries(parameters).flatMap(([name, value]) =>
+    value === undefined
+      ? []
+      : [{ ParameterName: name as ProcessorParameterName, ParameterValue: value }],
+  );
+}
+
+/** Before the first one that Firehose runs later. */
+function insertProcessor(processors: Processor[], added: Processor): Processor[] {
+  const rankOf = ({ Type: type }: Processor) => PROCESSOR_ORDER.findIndex((name) => name === type);
+  const index = processors.findIndex((processor) => rankOf(processor) > rankOf(added));
+  return processors.toSpliced(index === -1 ? processors.length : index, 0, added);
+}
+
+function changeParameters(stored: Processor, before: Parameters, after: Parameters): Processor {
+  const names = Object.keys({ ...before, ...after }) as ProcessorParameterName[];
+  const parameters = new Map(
+    (stored.Parameters ?? []).map((parameter) => [parameter.ParameterName, parameter]),
+  );
+  for (const name of names.filter((candidate) => before[candidate] !== after[candidate])) {
+    const value = after[name];
+    if (value === undefined) parameters.delete(name);
+    else parameters.set(name, { ParameterName: name, ParameterValue: value });
+  }
+  return { ...stored, Parameters: [...parameters.values()] };
 }
 
 /**
- * Firehose replaces the processors as a whole, so the ones that a form doesn't show stay, and so do
- * the parameters that it doesn't show, such as the retries and the role of a Lambda function.
+ * Firehose replaces the processors as a whole. Only what differs between `before` and `after`, the
+ * settings of a form as stored and as edited, is changed in the current ones. All others stay as
+ * they are, also when a form can't show them right, such as a second delimiter or the retries of a
+ * Lambda function.
  */
-export function editProcessors(current: Processor[], edit: ProcessorEdit): ProcessingConfiguration {
-  const processors = PROCESSOR_ORDER.flatMap((type) => {
-    const stored = parametersOf(current, type);
-    const edited = edit[type];
-    if (edited === undefined) return stored ? [toProcessor(type, stored)] : [];
-    if (edited === null) return [];
-    const kept = type === 'Lambda' ? stored : null;
-    return [toProcessor(type, { ...kept, ...edited })];
-  });
-  return { Enabled: processors.length > 0, Processors: processors };
+export function changeProcessing(
+  current: Processor[],
+  before: ProcessorSettings,
+  after: ProcessorSettings,
+): ProcessingConfiguration {
+  const changed = PROCESSOR_ORDER.reduce((processors, type) => {
+    const [opened, edited] = [before[type] ?? null, after[type] ?? null];
+    if (isDeepStrictEqual(opened, edited)) return processors;
+    if (edited === null) return processors.filter((processor) => processor.Type !== type);
+    const stored = processors.find((processor) => processor.Type === type);
+    if (!stored) {
+      return insertProcessor(processors, { Type: type, Parameters: toParameterList(edited) });
+    }
+    const replacement = changeParameters(stored, opened ?? {}, edited);
+    return processors.map((processor) => (processor === stored ? replacement : processor));
+  }, current);
+  return { Enabled: changed.length > 0, Processors: changed };
+}
+
+/** The role that invokes the Lambda function. */
+export function readFunctionRole(processors: Processor[]): string | null {
+  return parametersOf(processors, 'Lambda')?.RoleArn ?? null;
 }
 
 /** The same processing with another role for the Lambda function, if a role is given there. */
-export function withLambdaRole(
+export function withFunctionRole(
   current: Processor[],
   roleArn: string,
 ): ProcessingConfiguration | undefined {
-  if (!parametersOf(current, 'Lambda')?.RoleArn) return undefined;
-  return editProcessors(current, { Lambda: { RoleArn: roleArn } });
+  if (readFunctionRole(current) === null) return undefined;
+  return changeProcessing(current, { Lambda: {} }, { Lambda: { RoleArn: roleArn } });
 }

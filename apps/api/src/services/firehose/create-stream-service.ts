@@ -21,10 +21,10 @@ import {
 } from './destination-input.js';
 import type { FirehoseContext } from './firehose-common.js';
 import {
-  editProcessors,
-  editRecordFormat,
-  editTransformation,
+  changeProcessing,
+  toRecordFormatProcessors,
   type TransformationDto,
+  toTransformationProcessors,
 } from './processors.js';
 import { usageOf, withStreamPermissions } from './stream-permissions.js';
 
@@ -65,7 +65,9 @@ const isRecordDelivery = (backup: BackupDto): backup is BackupDto & { settings: 
   backup.settings !== null;
 
 function toLogging({ name, hasErrorLogging }: CreateFirehoseStreamInput) {
-  return toLoggingOptions({ isEnabled: hasErrorLogging, ...defaultLogging(name) });
+  return hasErrorLogging
+    ? toLoggingOptions({ isEnabled: true, ...defaultLogging(name) })
+    : { Enabled: false };
 }
 
 function toS3Configuration(
@@ -79,10 +81,14 @@ function toS3Configuration(
     FileExtension: destination.fileExtension,
     CustomTimeZone: destination.timeZone,
     CloudWatchLoggingOptions: toLogging(input),
-    ProcessingConfiguration: editProcessors([], {
-      ...editTransformation(input.transformation),
-      ...editRecordFormat(destination),
-    }),
+    ProcessingConfiguration: changeProcessing(
+      [],
+      {},
+      {
+        ...toTransformationProcessors(input.transformation),
+        ...toRecordFormatProcessors(destination),
+      },
+    ),
     ...(destination.isPartitioned && {
       DynamicPartitioningConfiguration: {
         Enabled: true,
@@ -108,7 +114,11 @@ function toHttpConfiguration(
     RetryOptions: { DurationInSeconds: destination.retrySeconds },
     RoleARN: roleArn,
     CloudWatchLoggingOptions: toLogging(input),
-    ProcessingConfiguration: editProcessors([], editTransformation(input.transformation)),
+    ProcessingConfiguration: changeProcessing(
+      [],
+      {},
+      toTransformationProcessors(input.transformation),
+    ),
     S3BackupMode: backup.mode === 'AllData' ? 'AllData' : 'FailedDataOnly',
     // Firehose itself asks for the backup of an HTTP endpoint when it is missing
     S3Configuration: backup.settings
@@ -161,8 +171,10 @@ export async function createFirehoseStream(
     backup: input.backup,
     errorLogging: null,
     roleArn,
+    backupRoleArn: roleArn,
+    functionRoleArn: roleArn,
   };
-  const usage = usageOf(settings, sourceStreamArn);
+  const usage = usageOf(settings, { sourceStreamArn });
   await withStreamPermissions(context, { roleArn, streamName: name, usage }, () =>
     context.firehose().send(new CreateDeliveryStreamCommand(toCreateInput(input))),
   );

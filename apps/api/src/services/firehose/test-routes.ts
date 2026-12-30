@@ -6,6 +6,8 @@ import {
   type HttpEndpointDestinationDescription,
 } from '@aws-sdk/client-firehose';
 import { IAMClient } from '@aws-sdk/client-iam';
+import { KinesisClient } from '@aws-sdk/client-kinesis';
+import { KMSClient } from '@aws-sdk/client-kms';
 import { S3Client } from '@aws-sdk/client-s3';
 import { toApiError } from '../../emulator/errors.js';
 import { createFirehoseRoutes } from './routes.js';
@@ -42,6 +44,16 @@ export const HTTP_DESTINATION: HttpEndpointDestinationDescription = {
     CompressionFormat: 'UNCOMPRESSED',
     EncryptionConfiguration: { NoEncryptionConfig: 'NoEncryption' },
   },
+};
+
+/** Its description tells that Playground may change its permissions. */
+export const PLAYGROUND_ROLE = {
+  Path: '/',
+  RoleId: 'role-1',
+  CreateDate: new Date(0),
+  RoleName: 'delivery',
+  Arn: ROLE_ARN,
+  Description: 'Created by Playground as the service role of a Firehose stream',
 };
 
 interface Destinations {
@@ -85,6 +97,8 @@ export function createTestRoutes() {
     cloudwatch: () => new CloudWatchClient({}),
     iam: () => new IAMClient({}),
     s3: () => new S3Client({}),
+    kinesis: () => new KinesisClient({}),
+    kms: () => new KMSClient({}),
   });
   routes.onError((error, context) => {
     const { status, code, message } = toApiError(error);

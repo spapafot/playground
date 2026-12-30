@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
@@ -88,6 +88,26 @@ describe('the edit pages of a Firehose stream', () => {
           ...STREAM.transformation,
           lambda: { functionArn: FUNCTION_ARN, bufferSizeMb: 1, bufferIntervalSeconds: 60 },
         },
+        loaded: STREAM.transformation,
+      },
+    ]);
+  });
+
+  it('should turn on the decompression and the extraction of the messages', async () => {
+    const url = `${STREAM_URL}/transformation`;
+    const fetchMock = mockStream(STREAM, { [`PUT ${url}`]: { status: 204 } });
+    const user = open('edit-transformation');
+
+    const extraction = await screen.findByRole('checkbox', { name: /Turn on message extraction/ });
+    expect(extraction).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: /Turn on decompression/ }));
+    await user.click(extraction);
+    await save(user);
+
+    await expectSaved('The transformation settings of orders were saved.');
+    expect(getRequestBodies(fetchMock, 'PUT', url)).toEqual([
+      {
+        value: { ...STREAM.transformation, decompressesLogs: true, extractsMessages: true },
         loaded: STREAM.transformation,
       },
     ]);
@@ -253,6 +273,41 @@ describe('the edit pages of a Firehose stream', () => {
     expect(getRequestBodies(fetchMock, 'PUT', url)).toEqual([
       { value: OTHER_ROLE_ARN, loaded: ROLE_ARN },
     ]);
+  });
+
+  it('should name the other roles that a new one replaces', async () => {
+    mockStream({
+      ...STREAM,
+      backupRoleArn: 'arn:aws:iam::000000000000:role/for-backup',
+      functionRoleArn: ROLE_ARN,
+    });
+    open('edit-service-access');
+
+    const note = await screen.findByText(/also replaces/);
+    expect(note).toHaveTextContent('for-backup');
+    expect(note).not.toHaveTextContent('Lambda');
+  });
+
+  it('should not speak of other roles when there is one for everything', async () => {
+    const logError = vi.spyOn(console, 'error');
+    mockStream({ ...STREAM, backupRoleArn: ROLE_ARN, functionRoleArn: ROLE_ARN });
+    open('edit-service-access');
+
+    expect(await screen.findByRole('button', { name: /^Service role/ })).toBeInTheDocument();
+    expect(screen.queryByText(/also replaces/)).not.toBeInTheDocument();
+    // An empty text in its place would be an item of the layout without a key
+    expect(logError).not.toHaveBeenCalled();
+  });
+
+  it('should not offer an access key for an endpoint that takes it from a secret', async () => {
+    const secretArn = 'arn:aws:secretsmanager:us-east-1:000000000000:secret:collector-a1b2c3';
+    mockStream({ ...HTTP_STREAM, destination: { ...HTTP_DESTINATION, secretArn } });
+    open('edit-destination');
+
+    expect(await screen.findByPlaceholderText('Enter an access key')).toBeDisabled();
+    expect(screen.getByText(/takes its access key from the secret/)).toHaveTextContent('collector');
+    await fill('HTTP endpoint URL', 'https://second.example.com/in');
+    expect(screen.queryByText(/forgets the access key/)).not.toBeInTheDocument();
   });
 
   it('should save the tags', async () => {

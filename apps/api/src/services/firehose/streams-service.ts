@@ -10,6 +10,7 @@ import { readEach } from '../shared/read-each.js';
 import type { TagMap } from '../shared/save-tags.js';
 import { type DestinationSettings, readDestination } from './destination.js';
 import { type FirehoseContext, isGone } from './firehose-common.js';
+import { withdrawStreamPermissions } from './stream-permissions.js';
 
 export interface KinesisSourceDto {
   streamArn: string;
@@ -148,5 +149,7 @@ export async function getFirehoseStream(
 }
 
 export async function deleteFirehoseStream(context: FirehoseContext, name: string): Promise<void> {
+  const stream = toFirehoseStream(await describeStream(context, name));
   await context.firehose().send(new DeleteDeliveryStreamCommand({ DeliveryStreamName: name }));
+  await withdrawStreamPermissions(context, stream);
 }

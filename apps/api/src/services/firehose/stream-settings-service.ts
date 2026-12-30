@@ -36,13 +36,18 @@ import {
 import type { FirehoseContext } from './firehose-common.js';
 import {
   activeProcessors,
-  editProcessors,
-  editRecordFormat,
-  editTransformation,
+  changeProcessing,
+  toRecordFormatProcessors,
   type TransformationDto,
-  withLambdaRole,
+  toTransformationProcessors,
+  withFunctionRole,
 } from './processors.js';
-import { joinUsages, usageOf, withStreamPermissions } from './stream-permissions.js';
+import {
+  joinUsages,
+  usageOf,
+  withdrawStreamPermissions,
+  withStreamPermissions,
+} from './stream-permissions.js';
 import {
   describeStream,
   type FirehoseStreamDto,
@@ -149,16 +154,17 @@ async function saveSection<Section>(
   if (Object.keys(update.update).length === 0) return;
   const next: DestinationSettings = { ...stream, ...apply(value) };
   const roleArn = next.roleArn ?? '';
-  const sourceStreamArn = sourceOf(stream, roleArn);
+  const arns = { sourceStreamArn: sourceOf(stream, roleArn), streamArn: stream.arn };
   await withStreamPermissions(
     context,
     {
       roleArn,
       streamName: name,
-      usage: joinUsages(usageOf(stream, sourceStreamArn), usageOf(next, sourceStreamArn)),
+      usage: joinUsages(usageOf(stream, arns), usageOf(next, arns)),
     },
     () => sendUpdate(context, description, update, subject),
   );
+  if (roleArn !== stream.roleArn) await withdrawStreamPermissions(context, stream, roleArn);
 }
 
 function toSharedUpdate(destination: DestinationDto, update: SharedUpdate): DestinationUpdate {
@@ -177,12 +183,17 @@ export function saveTransformation(
     label: 'transformation settings',
     read: ({ transformation }) => transformation,
     apply: (transformation) => ({ transformation }),
-    toUpdate: ({ destination }, processors) => {
-      const before = editProcessors(processors, {});
-      const after = editProcessors(processors, editTransformation(change.value));
+    toUpdate: ({ destination, transformation: current }, processors) => {
+      const membersOf = (transformation: TransformationDto): SharedUpdate => ({
+        ProcessingConfiguration: changeProcessing(
+          processors,
+          toTransformationProcessors(current),
+          toTransformationProcessors(transformation),
+        ),
+      });
       return toSharedUpdate(
         destination,
-        changedMembers({ ProcessingConfiguration: before }, { ProcessingConfiguration: after }),
+        changedMembers(membersOf(current), membersOf(change.value)),
       );
     },
   });
@@ -203,7 +214,11 @@ function toS3Update(
         RetryOptions: { DurationInSeconds: settings.partitioningRetrySeconds },
       }),
     },
-    ProcessingConfiguration: editProcessors(processors, editRecordFormat(settings)),
+    ProcessingConfiguration: changeProcessing(
+      processors,
+      toRecordFormatProcessors(current),
+      toRecordFormatProcessors(settings),
+    ),
   });
   return changedMembers(membersOf(current), membersOf(value));
 }
@@ -212,6 +227,11 @@ function toHttpUpdate(
   current: HttpDestinationDto,
   value: HttpDestinationInput,
 ): HttpEndpointDestinationUpdate {
+  if (value.accessKey && current.secretArn) {
+    throw badRequest(
+      'The endpoint takes its access key from a secret in AWS Secrets Manager. Change it there.',
+    );
+  }
   const membersOf = (
     settings: HttpDestinationDto,
     accessKey?: string,
@@ -325,7 +345,7 @@ export function saveServiceRole(
     apply: () => ({ roleArn }),
     toUpdate: ({ destination, backup, roleArn: current }, processors) => {
       if (roleArn === current) return toSharedUpdate(destination, {});
-      const processing = withLambdaRole(processors, roleArn);
+      const processing = withFunctionRole(processors, roleArn);
       const shared: SharedUpdate = {
         RoleARN: roleArn,
         ...(processing && { ProcessingConfiguration: processing }),

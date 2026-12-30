@@ -59,6 +59,8 @@ export const STREAM: FirehoseStreamDetails = {
   backup: { mode: 'Disabled', settings: null },
   errorLogging: { isEnabled: false, logGroupName: '', logStreamName: '' },
   roleArn: ROLE_ARN,
+  backupRoleArn: null,
+  functionRoleArn: null,
   tags: {},
 };
 

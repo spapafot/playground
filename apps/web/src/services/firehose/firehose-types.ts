@@ -46,6 +46,8 @@ export interface HttpDestination {
   retrySeconds: number;
   bufferSizeMb: number;
   bufferIntervalSeconds: number;
+  /** The secret that holds the access key. Only for an endpoint that another tool set up so. */
+  secretArn?: string;
 }
 
 /** A stream that another tool made with a destination that Playground has no settings for. */
@@ -99,6 +101,9 @@ export interface FirehoseStream {
   backup: Backup | null;
   errorLogging: { isEnabled: boolean; logGroupName: string; logStreamName: string } | null;
   roleArn: string | null;
+  /** The console uses one role for everything, but other tools can give these a role of their own. */
+  backupRoleArn: string | null;
+  functionRoleArn: string | null;
 }
 
 export interface FirehoseStreamDetails extends FirehoseStream {

@@ -1,4 +1,3 @@
-import Alert from '@cloudscape-design/components/alert';
 import AttributeEditor from '@cloudscape-design/components/attribute-editor';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
@@ -8,6 +7,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { InfoLink } from '../../../components/InfoLink';
 import { NOT_ENABLED } from '../firehose-format';
 import type { HttpAttribute } from '../firehose-types';
+import { AccessKeyField } from './AccessKeyField';
 import {
   HTTP_LIMITS,
   type HttpDestinationErrors,
@@ -92,11 +92,6 @@ export function HttpDestinationFields({
   opened,
   onChange,
 }: HttpDestinationFieldsProps) {
-  const losesAccessKey =
-    opened !== undefined &&
-    !values.accessKey &&
-    (values.url.trim() !== opened.url || values.endpointName.trim() !== opened.endpointName);
-
   return (
     <SpaceBetween size="l">
       <FormField
@@ -130,32 +125,7 @@ export function HttpDestinationFields({
           onChange={({ detail }) => onChange({ url: detail.value })}
         />
       </FormField>
-      <FormField
-        label={
-          <>
-            Access key - <i>optional</i>
-          </>
-        }
-        description={
-          opened
-            ? 'Firehose does not show a stored access key, or whether there is one. Leave the field empty to keep it.'
-            : 'Amazon Data Firehose sends the key with each call, in the header X-Amz-Firehose-Access-Key.'
-        }
-      >
-        <Input
-          type="password"
-          value={values.accessKey}
-          placeholder="Enter an access key"
-          autoComplete={false}
-          onChange={({ detail }) => onChange({ accessKey: detail.value })}
-        />
-      </FormField>
-      {losesAccessKey && (
-        <Alert type="warning">
-          Firehose forgets the access key when the URL or the name of the endpoint changes. If the
-          endpoint needs one, enter it again.
-        </Alert>
-      )}
+      <AccessKeyField values={values} opened={opened} onChange={onChange} />
       <FormField
         label="Content encoding"
         description="Amazon Data Firehose can compress the body of a request before it sends it to the endpoint."

@@ -13,6 +13,7 @@ import type {
 import { bucketFromArn } from './firehose-common.js';
 import {
   activeProcessors,
+  readFunctionRole,
   readRecordFormat,
   readTransformation,
   type RecordFormatDto,
@@ -56,6 +57,8 @@ export interface HttpDestinationDto {
   retrySeconds: number;
   bufferSizeMb: number;
   bufferIntervalSeconds: number;
+  /** The secret that holds the access key. Only for an endpoint that another tool set up so. */
+  secretArn?: string;
 }
 
 /** A stream that another tool made with a destination that Playground has no settings for. */
@@ -87,6 +90,9 @@ export interface DestinationSettings {
   backup: BackupDto | null;
   errorLogging: ErrorLoggingDto | null;
   roleArn: string | null;
+  /** The console uses one role for everything, but other tools can give these a role of their own. */
+  backupRoleArn: string | null;
+  functionRoleArn: string | null;
 }
 
 const DEFAULT_TIME_ZONE = 'UTC';
@@ -127,8 +133,13 @@ function readErrorLogging(options: CloudWatchLoggingOptions | undefined): ErrorL
   };
 }
 
-const readProcessing = (processing: ProcessingConfiguration | undefined) =>
-  readTransformation(activeProcessors(processing));
+function readProcessing(processing: ProcessingConfiguration | undefined) {
+  const processors = activeProcessors(processing);
+  return {
+    transformation: readTransformation(processors),
+    functionRoleArn: readFunctionRole(processors),
+  };
+}
 
 function readS3Destination(s3: ExtendedS3DestinationDescription): DestinationSettings {
   const partitioning = s3.DynamicPartitioningConfiguration;
@@ -145,18 +156,20 @@ function readS3Destination(s3: ExtendedS3DestinationDescription): DestinationSet
         ? (partitioning?.RetryOptions?.DurationInSeconds ?? null)
         : null,
     },
-    transformation: readProcessing(s3.ProcessingConfiguration),
+    ...readProcessing(s3.ProcessingConfiguration),
     backup: {
       mode: s3.S3BackupMode ?? 'Disabled',
       settings: s3.S3BackupDescription ? readS3Delivery(s3.S3BackupDescription) : null,
     },
     errorLogging: readErrorLogging(s3.CloudWatchLoggingOptions),
     roleArn: s3.RoleARN ?? null,
+    backupRoleArn: s3.S3BackupDescription?.RoleARN ?? null,
   };
 }
 
 function readHttpDestination(http: HttpEndpointDestinationDescription): DestinationSettings {
   const attributes = http.RequestConfiguration?.CommonAttributes ?? [];
+  const secret = http.SecretsManagerConfiguration;
   return {
     destination: {
       type: 'HttpEndpoint',
@@ -170,8 +183,9 @@ function readHttpDestination(http: HttpEndpointDestinationDescription): Destinat
       retrySeconds: http.RetryOptions?.DurationInSeconds ?? 0,
       bufferSizeMb: http.BufferingHints?.SizeInMBs ?? 0,
       bufferIntervalSeconds: http.BufferingHints?.IntervalInSeconds ?? 0,
+      ...(secret?.Enabled && secret.SecretARN && { secretArn: secret.SecretARN }),
     },
-    transformation: readProcessing(http.ProcessingConfiguration),
+    ...readProcessing(http.ProcessingConfiguration),
     backup: {
       mode: http.S3BackupMode ?? 'FailedDataOnly',
       settings: http.S3DestinationDescription
@@ -180,6 +194,7 @@ function readHttpDestination(http: HttpEndpointDestinationDescription): Destinat
     },
     errorLogging: readErrorLogging(http.CloudWatchLoggingOptions),
     roleArn: http.RoleARN ?? null,
+    backupRoleArn: http.S3DestinationDescription?.RoleARN ?? null,
   };
 }
 
@@ -193,6 +208,8 @@ function readOtherDestination(description: DestinationDescription): DestinationS
     backup: null,
     errorLogging: null,
     roleArn: null,
+    backupRoleArn: null,
+    functionRoleArn: null,
   };
 }
 

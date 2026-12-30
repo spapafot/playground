@@ -91,17 +91,21 @@ The console's "How it works" with its picture is left out.
 
 ## Edit pages
 
-Each page has its title, one container, "Cancel" and "Save changes". After a save the Configuration tab opens with a message. A value that was changed elsewhere meanwhile is not overwritten: the page shows the new one and asks to save again. Firehose keeps what the page does not show, for example the number of retries of a Lambda function.
+Each page has its title, one container, "Cancel" and "Save changes". After a save the Configuration tab opens with a message. A value that was changed elsewhere meanwhile is not overwritten: the page shows the new one and asks to save again. Everything that the user leaves alone stays as another tool stored it, also what the page can't show: the retries of a Lambda function, an own delimiter between the records, a value outside the limits of the form.
 
-| Title                                | Fields                                                                                                                                                                |
-| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Edit transform and convert records   | As on the create page                                                                                                                                                 |
-| Edit destination settings            | As on the create page, without the choice of partitioning. The access key of an endpoint is never shown. When the URL or the name changes, it has to be entered again |
-| Edit backup settings                 | As on the create page. A backup of a delivery to Amazon S3 can't be turned off again                                                                                  |
-| Edit server-side encryption          | "Enable server-side encryption for source records in Firehose stream", then "Use AWS owned key" or "Use customer managed key" (convention)                            |
-| Edit Amazon CloudWatch error logging | "Not enabled", "Enabled"                                                                                                                                              |
-| Edit service access                  | A new or an existing role. For a stream that reads from Kinesis the page says that the role for the source stays                                                      |
-| Manage tags                          | Tags                                                                                                                                                                  |
+Firehose has one switch for all processors (the function, the decompression, the partition keys, the delimiters). While it is off, the pages show them as not enabled. Turning on one of them then removes the others that are stored, because they would start to run too.
+
+| Title                                | Fields                                                                                                                                                                                                                                                               |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Edit transform and convert records   | As on the create page                                                                                                                                                                                                                                                |
+| Edit destination settings            | As on the create page, without the choice of partitioning. The access key of an endpoint is never shown. When the URL or the name changes, it has to be entered again. When the endpoint takes the key from a secret, the page names the secret and the field is off |
+| Edit backup settings                 | As on the create page. A backup of a delivery to Amazon S3 can't be turned off again                                                                                                                                                                                 |
+| Edit server-side encryption          | "Enable server-side encryption for source records in Firehose stream", then "Use AWS owned key" or "Use customer managed key" (convention)                                                                                                                           |
+| Edit Amazon CloudWatch error logging | "Not enabled", "Enabled"                                                                                                                                                                                                                                             |
+| Edit service access                  | A new or an existing role. For a stream that reads from Kinesis the page says that the role for the source stays. When the backup or the Lambda function has another role, the page names it, because the new role replaces it too                                   |
+| Manage tags                          | Tags                                                                                                                                                                                                                                                                 |
+
+**Permissions of the roles:** for a role that Playground made, each save writes one inline policy "PlaygroundFirehose-`<stream>`" with what the stream needs: its buckets, its function, its source, and the keys of the account that encrypt the objects or the source. After a change of the role the old one loses this policy, or keeps only the right to read the source. When the stream is deleted, all of its roles lose it. Other roles and policies are never touched.
 
 "Cancel" is a link, as on the other forms of Playground. The console has a button.
 
@@ -116,13 +120,18 @@ Each page has its title, one container, "Cancel" and "Save changes". After a sav
 - An unknown time zone becomes UTC.
 - A prefix with expressions needs an error output prefix with `!{firehose:error-output-type}`.
 - With dynamic partitioning the buffer has at least 64 MB and 60 seconds. It can't be turned on or off later.
+- `CloudWatchLoggingOptions` are replaced as a whole too. The names of the log group and the log stream stay only when they are sent along, also with `Enabled: false`.
 - A backup of a delivery to S3 can't be turned off. Its buffer interval is 60 to 900 seconds, also for an HTTP endpoint. The backup of an HTTP endpoint can change between failed and all data.
 - The buffer of an HTTP endpoint has at most 64 MB.
 - Records that wait in the buffer are delivered with the settings of the moment when they go out.
+- Records that still wait when the stream is deleted are not delivered.
 - Even with an interval of 0 the records go out after about a second.
 - The new line delimiter comes between the records of an object, not after the last one.
 - JQ takes a key with a hyphen or with a digit in front only in quotation marks. A wrong JQ expression is not refused, and neither is a prefix with a key that the query does not make. The records go to `metadata-extraction-failed/`.
 - Records that a function returns as `ProcessingFailed` go to `processing-failed/`, and what an endpoint refused to `http-endpoint-failed/`, both below the error output prefix.
+- The delimiter of the deaggregation is sent as base64. Another text is kept, but then the records are not separated.
+- A function can be stored by its name instead of its ARN.
+- The emulator encrypts and delivers without the KMS permissions that AWS asks of the role.
 - When the function does not exist, or when the role may not write to the bucket, the records are lost: no object, no metric and no log.
 - Decompression works only with the records of a subscription filter of CloudWatch Logs. Other records are refused with `InvalidSourceException`. An HTTP endpoint gets the records still compressed.
 - The time zone counts for the date in the names of the objects too. A compression adds its file extension, for example `.gz`.

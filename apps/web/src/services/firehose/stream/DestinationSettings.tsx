@@ -12,6 +12,7 @@ import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
 import { ResourceLink } from '../../eventbridge/components/ResourceLink';
 import { s3Paths } from '../../s3/s3-paths';
+import { showDelimiter } from '../fields/delimiter-text';
 import {
   BACKUP_MODE_LABELS,
   COMPRESSION_LABELS,
@@ -69,7 +70,8 @@ function partitioningItems(destination: S3Destination): KeyValuePairsProps.Item[
     },
     {
       label: 'Deaggregation delimiter',
-      value: deaggregation?.type === 'DELIMITED' ? deaggregation.delimiter : EMPTY_VALUE,
+      value:
+        deaggregation?.type === 'DELIMITED' ? showDelimiter(deaggregation.delimiter) : EMPTY_VALUE,
     },
     { label: 'Inline parsing for JSON', value: partitionQuery ?? NOT_ENABLED },
   ];
@@ -148,6 +150,9 @@ function HttpSettings({ destination }: { destination: HttpDestination }) {
             value: destination.contentEncoding === 'GZIP' ? 'GZIP' : NOT_ENABLED,
           },
           { label: 'Retry duration', value: `${destination.retrySeconds} seconds` },
+          ...(destination.secretArn
+            ? [{ label: 'Access key', value: <ResourceLink arn={destination.secretArn} /> }]
+            : []),
           {
             label: 'Parameters',
             value:

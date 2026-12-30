@@ -38,13 +38,12 @@ export function toS3Delivery(settings: S3DeliveryDto) {
 }
 
 export function toLoggingOptions(logging: ErrorLoggingDto): CloudWatchLoggingOptions {
-  return logging.isEnabled
-    ? {
-        Enabled: true,
-        LogGroupName: logging.logGroupName,
-        LogStreamName: logging.logStreamName,
-      }
-    : { Enabled: false };
+  return {
+    Enabled: logging.isEnabled,
+    // Also while it is off: Firehose forgets the names that it doesn't get
+    ...(logging.logGroupName && { LogGroupName: logging.logGroupName }),
+    ...(logging.logStreamName && { LogStreamName: logging.logStreamName }),
+  };
 }
 
 /** Firehose replaces the endpoint as a whole: without the key, it forgets the one that it has. */
