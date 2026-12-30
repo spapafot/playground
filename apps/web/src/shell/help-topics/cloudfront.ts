@@ -290,7 +290,8 @@ export const help: ServiceHelp = {
       A new WAF configuration has three rule groups that AWS manages: the Amazon IP reputation list,
       the core rule set and the known bad inputs. You find it in AWS WAF under the name
       CreatedByCloudFront and can change its rules there. The core rule set also blocks requests
-      without a user agent.
+      without a user agent. The IP reputation list blocks nothing in the emulator, which has no such
+      list.
     `,
     'Security - Web Application Firewall (WAF)': `
       Which protections the rules of the protection pack (web ACL) give the distribution. Monitor mode

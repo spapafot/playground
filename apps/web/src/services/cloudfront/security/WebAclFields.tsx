@@ -43,7 +43,8 @@ function RecommendedFields({ values, onChange }: Omit<WebAclFieldsProps, 'errors
         </Box>
         <Box variant="small" color="text-body-secondary">
           One rule only counts here: Host_localhost_HEADER would block every request to 127.0.0.1,
-          where the distributions of the emulator answer.
+          where the distributions of the emulator answer. The list of IP addresses from Amazon
+          threat intelligence blocks nothing in the emulator.
         </Box>
       </ExpandableSection>
       <Checkbox
