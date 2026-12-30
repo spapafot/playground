@@ -1,5 +1,6 @@
 import type { PropertyFilterQuery } from '@cloudscape-design/collection-hooks';
 import Alert from '@cloudscape-design/components/alert';
+import Box from '@cloudscape-design/components/box';
 import Form from '@cloudscape-design/components/form';
 import Header from '@cloudscape-design/components/header';
 import Pagination from '@cloudscape-design/components/pagination';
@@ -26,6 +27,7 @@ import type { CertificateDetail, CertificateDomain } from '../acm-types';
 import { CertificateNotFound } from '../CertificateNotFound';
 import { PAGINATION_LABELS } from '../pagination-labels';
 import { ValidationStatus } from '../ValidationStatus';
+import { UnaskedZonesAlert } from './UnaskedZonesAlert';
 
 const TITLE = 'Create DNS records in Amazon Route 53';
 const YES = 'Yes';
@@ -100,8 +102,11 @@ function toRows(certificate: CertificateDetail, domains: readonly CertificateDom
     const domain = domains.find((entry) => entry.domainName === domainName);
     const isInRoute53 = (domain?.hostedZones.length ?? 0) > 0;
     let disabledReason: string | null = null;
-    if (!isInRoute53) disabledReason = 'Route 53 has no public hosted zone for this domain.';
-    else if (!record) disabledReason = 'ACM has made no record for this domain yet.';
+    if (!isInRoute53) {
+      disabledReason = domain?.unaskedZones.length
+        ? 'An NS record sends this domain to name servers outside of Route 53.'
+        : 'Route 53 has no public hosted zone for this domain.';
+    } else if (!record) disabledReason = 'ACM has made no record for this domain yet.';
     return {
       domainName,
       status,
@@ -112,29 +117,31 @@ function toRows(certificate: CertificateDetail, domains: readonly CertificateDom
   });
 }
 
-/** What keeps the records from helping. Nothing when they do what the user expects. */
-function RecordsAlert({
-  certificate,
-  rows,
-}: {
-  certificate: CertificateDetail;
-  rows: readonly DomainRow[];
-}) {
-  if (certificate.status === 'FAILED') {
-    return (
-      <Alert type="warning" header="Records don't change a failed request">
-        ACM doesn&apos;t look at the domains of this certificate again. Request a new certificate
-        now that the hosted zone is there.
-      </Alert>
-    );
-  }
-  if (rows.some(({ isInRoute53 }) => isInRoute53 === YES)) return null;
+function FailedRequestAlert({ hasEveryZone }: { hasEveryZone: boolean }) {
+  return (
+    <Alert type="warning" header="Records don't change a failed request">
+      ACM doesn&apos;t look at the domains of this certificate again.{' '}
+      {hasEveryZone
+        ? 'Request a new certificate now that the hosted zone is there.'
+        : 'Request a new certificate once every domain has a hosted zone.'}
+    </Alert>
+  );
+}
+
+function NoHostedZoneAlert() {
   return (
     <Alert type="info" header="No domain of this certificate is in Route 53">
       A record needs a public hosted zone for its domain.{' '}
       <RouterLink href={route53Paths.createHostedZone}>Create hosted zone</RouterLink>
     </Alert>
   );
+}
+
+/** What the button writes: the selection holds on to rows that the filter hides. */
+function selectionText(selectedCount: number, hiddenCount: number): string {
+  const selectedText = `${selectedCount} ${selectedCount === 1 ? 'domain' : 'domains'} selected`;
+  if (hiddenCount === 0) return selectedText;
+  return `${selectedText}. The filter hides ${hiddenCount} of them.`;
 }
 
 function CreateDnsRecordsForm({
@@ -148,7 +155,7 @@ function CreateDnsRecordsForm({
   const flash = useFormFlash('acm-create-dns-records-page');
   const createRecords = useCreateDnsRecords(certificate.id);
   const rows = useMemo(() => toRows(certificate, domains), [certificate, domains]);
-  const { items, collectionProps, propertyFilterProps, paginationProps } = useEc2Collection(rows, {
+  const collection = useEc2Collection(rows, {
     filteringProperties: FILTERING_PROPERTIES,
     filteringPlaceholder: 'Search domains',
     defaultQuery: DEFAULT_QUERY,
@@ -164,7 +171,12 @@ function CreateDnsRecordsForm({
     ),
     trackBy: 'domainName',
   });
+  const { items, allPageItems, collectionProps, propertyFilterProps, paginationProps } = collection;
   const selected = collectionProps.selectedItems;
+  const hiddenCount = selected.filter((row) => !allPageItems.includes(row)).length;
+  const hasUnaskedZones = domains.some(({ unaskedZones }) => unaskedZones.length > 0);
+  const isEveryInRoute53 = rows.every(({ isInRoute53 }) => isInRoute53 === YES);
+  const isNoneInRoute53 = rows.every(({ isInRoute53 }) => isInRoute53 === NO);
 
   function submit(): void {
     createRecords.mutate(
@@ -191,16 +203,23 @@ function CreateDnsRecordsForm({
     >
       <Form
         actions={
-          <FormActions
-            submitLabel="Create records"
-            isSubmitting={createRecords.isPending}
-            isSubmitDisabled={selected.length === 0}
-            onCancel={() => navigate(acmPaths.certificate(certificate.id))}
-          />
+          <SpaceBetween direction="horizontal" size="m" alignItems="center">
+            <Box color="text-body-secondary">{selectionText(selected.length, hiddenCount)}</Box>
+            <FormActions
+              submitLabel="Create records"
+              isSubmitting={createRecords.isPending}
+              isSubmitDisabled={selected.length === 0}
+              onCancel={() => navigate(acmPaths.certificate(certificate.id))}
+            />
+          </SpaceBetween>
         }
       >
         <SpaceBetween size="l">
-          <RecordsAlert certificate={certificate} rows={rows} />
+          {certificate.status === 'FAILED' && (
+            <FailedRequestAlert hasEveryZone={isEveryInRoute53} />
+          )}
+          {isNoneInRoute53 && !hasUnaskedZones && <NoHostedZoneAlert />}
+          {hasUnaskedZones && <UnaskedZonesAlert domains={domains} />}
           <Table
             {...collectionProps}
             items={items}

@@ -16,6 +16,7 @@ import { acmApi } from './acm-api';
 import type {
   CertificateDetail,
   CertificateDomain,
+  PublicZone,
   CertificateMaterial,
   CertificateRef,
   CertificateSummary,
@@ -163,9 +164,9 @@ export function useCertificateDomains(
 
 export function useCreateDnsRecords(
   certificateId: string,
-): UseMutationResult<CertificateDomain['hostedZones'], ApiError, readonly string[]> {
+): UseMutationResult<PublicZone[], ApiError, readonly string[]> {
   const queryClient = useQueryClient();
-  return useMutation<CertificateDomain['hostedZones'], ApiError, readonly string[]>({
+  return useMutation<PublicZone[], ApiError, readonly string[]>({
     mutationFn: (domainNames) => acmApi.createDnsRecords(certificateId, domainNames),
     onSuccess: () => {
       queryClient.setQueryData(acmKeys.recordsCreatedAt(certificateId), Date.now());

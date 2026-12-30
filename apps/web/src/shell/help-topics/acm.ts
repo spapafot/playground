@@ -26,9 +26,10 @@ export const help: ServiceHelp = {
       gives you a CNAME record for each name, and you add it to the DNS of the domain.
 
       The emulator does not look at the DNS of the internet, only at its own Route 53. It issues the
-      certificate a few seconds after the records are in a public hosted zone there. The domain also
-      has to be registered in the emulator's Route 53 Domains, unless it is a name that nobody can
-      own, such as example.com. The request ends after 72 hours without the records.
+      certificate a few seconds after the records are in the public hosted zone that answers for the
+      domain. That is the zone nearest the root, or one below it that an NS record leads to. The
+      domain also has to be registered in the emulator's Route 53 Domains, unless it is a name that
+      nobody can own, such as example.com. The request ends after 72 hours without the records.
     `,
     'Key algorithm': `
       The type of the key pair that ACM makes for the certificate. Every service takes RSA 2048. An

@@ -99,9 +99,12 @@ From a saved console page of 2026-12-29. Document title "Create DNS records | <c
 
 - **Table "Create DNS records in Amazon Route 53 (1/1)"** (selected / all domains), multi-select with every row ticked, pages of 10. Columns: "Domain" (280), "Validation status" (210, "Pending validation"), "Is domain in Route 53?" ("Yes" or "No").
 - **Property filter** "Search domains" with the match count, which starts with: "Validation status = Pending validation" or "Validation status = Failed", and "Is domain in Route 53? = Yes". "Clear filters" shows every domain. A domain without a public hosted zone can't be ticked (convention).
-- **Footer:** "Cancel" and "Create records". Both lead back to the certificate. The success flash "Successfully created DNS records in Amazon Route 53 for certificate with ID <certificate ID>." is a convention.
-- **Playground's own alerts:** a certificate without any domain in Route 53 gets a link to "Create hosted zone", and a failed request says that records don't change it.
-- **What it writes:** one CNAME record with a TTL of 300 seconds per validation record, in the most specific public hosted zone of the domain. A record that is there already is written again, which changes nothing. If several public hosted zones have the same name, each of them gets the record: the emulator reads only one of them.
+- **Footer:** the number of domains that get a record (Playground's own: "14 domains selected. The filter hides 11 of them.", because a filter leaves the selection as it is), "Cancel" and "Create records". Both lead back to the certificate. The success flash "Successfully created DNS records in Amazon Route 53 for certificate with ID <certificate ID>." is a convention.
+- **Playground's own alerts:**
+  - A certificate without any domain in Route 53 gets a link to "Create hosted zone".
+  - A failed request says that records don't change it, and to request a new certificate: now, or once every domain has a hosted zone.
+  - "ACM doesn't ask every hosted zone" names each more specific hosted zone of a domain that DNS doesn't get to, with the zone that gets the records instead. It also names a domain that an NS record sends to name servers outside of Route 53. Such a domain shows "No" and can't be ticked.
+- **What it writes:** one CNAME record with a TTL of 300 seconds per validation record, in the public hosted zone that ACM asks for the domain ("Emulator behaviour", "The hosted zone of a domain"). A record that is there already is written again, which changes nothing. If several public hosted zones have the same name, each of them gets the record: the emulator reads only one of them.
 
 ### Delete
 
@@ -124,7 +127,12 @@ From a saved console page of 2026-12-29. Document title "Create DNS records | <c
 - **A broken PEM stops the emulator.** Every PEM goes through `apps/api/src/services/shared/pem.ts`.
 - **Reimport** keeps the ARN, the creation date, the tags and the export option, and may change the domain name. ACM refuses tags with it, and refuses a new certificate with fewer key usages than the old one. It also works while a resource uses the certificate.
 - **Requests** get their CNAME records at once. A name and its wildcard share one record.
-- **Validation** looks only at the emulator's own Route 53. About 3 seconds after every record is in a public hosted zone there, the certificate is issued for 395 days. The domain also has to be registered in the emulator's Route 53 Domains. Reserved names (`example.com`, `.test`, `.local` and the like) need only their hosted zone, and it has to be there before the request.
+- **Validation** looks only at the emulator's own Route 53. About 3 seconds after every record is in the hosted zone that answers for its domain there, the certificate is issued for 395 days. The domain also has to be registered in the emulator's Route 53 Domains. Reserved names (`example.com`, `.test`, `.local` and the like) need only their hosted zone, and it has to be there before the request.
+- **The hosted zone of a domain:** ACM starts at the public hosted zone nearest the root and follows the NS records down, as DNS does.
+  - A zone below gets asked only when the zone above has an NS record with at least one of its name servers. The NS record can be several labels below its zone (`a.b.example.com` in `example.com`).
+  - Without that NS record, only a record in the zone above counts, even if a more specific zone exists.
+  - The NS record nearest the root counts. One below it in the same zone is never read.
+  - An NS record with name servers of no hosted zone leaves the domain without an answer: a record helps in none of its zones.
 - **Reserved names without a hosted zone** fail after about 3 seconds with `ADDITIONAL_VERIFICATION_REQUIRED`. Only the first such name shows "Failed" in the table; the others stay at "Pending validation".
 - **Without the records** a request stays pending for 72 hours and then times out.
 - **Export** works for an issued certificate that was requested with it.

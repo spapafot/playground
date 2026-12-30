@@ -2,6 +2,7 @@ import { request } from '../../api/client';
 import type {
   CertificateDetail,
   CertificateDomain,
+  PublicZone,
   CertificateMaterial,
   CertificateRef,
   CertificateSummary,
@@ -52,12 +53,12 @@ export const acmApi = {
   createDnsRecords: async (
     certificateId: string,
     domainNames: readonly string[],
-  ): Promise<CertificateDomain['hostedZones']> =>
+  ): Promise<PublicZone[]> =>
     (
-      await request<{ hostedZones: CertificateDomain['hostedZones'] }>(
-        certificatePath(certificateId, '/dns-records'),
-        { method: 'POST', body: { domainNames } },
-      )
+      await request<{ hostedZones: PublicZone[] }>(certificatePath(certificateId, '/dns-records'), {
+        method: 'POST',
+        body: { domainNames },
+      })
     ).hostedZones,
 
   deleteCertificate: (certificateId: string): Promise<void> =>

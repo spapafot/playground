@@ -1,43 +1,32 @@
 import {
   type Change,
   ChangeResourceRecordSetsCommand,
+  GetHostedZoneCommand,
   paginateListHostedZones,
   type Route53Client,
   type RRType,
 } from '@aws-sdk/client-route-53';
-import { toHostedZoneId, toNameKey, toReadableName } from '../route53/resource-names.js';
+import type { RecordsService } from '../route53/records/records-service.js';
+import { toHostedZoneId, toReadableName } from '../route53/resource-names.js';
 import { refusal, withReason } from '../route53/route53-errors.js';
 import { afterFinalStep } from '../shared/reported-rollback.js';
 import type { CertificateDetailDto, ValidationRecordDto } from './acm-service.js';
+import {
+  findZonesOfDomain,
+  type PublicZone,
+  type ZoneReader,
+  type ZonesOfDomain,
+} from './zones-of-domain.js';
 
 /** The lifetime that the console gives to a validation record. */
 const RECORD_TTL_SECONDS = 300;
-const WILDCARD_LABEL = '*.';
-
-export interface PublicZone {
-  id: string;
-  name: string;
-}
 
 export interface CertificateDomainDto {
   domainName: string;
-  /** The public hosted zones that answer for the domain; empty when Route 53 has none. */
+  /** The public hosted zones that ACM asks for the domain; empty when it asks none. */
   hostedZones: PublicZone[];
-}
-
-/**
- * The public zones that answer for a domain: those with the longest name that it ends with. ACM
- * asks the most specific zone only. Of several zones with the same name it reads one, and nothing
- * tells which, so all of them count.
- */
-export function zonesOfDomain(domainName: string, zones: readonly PublicZone[]): PublicZone[] {
-  const domain = toNameKey(domainName.replace(WILDCARD_LABEL, ''));
-  const matches = zones.filter((zone) => {
-    const zoneName = toNameKey(zone.name);
-    return domain === zoneName || domain.endsWith(`.${zoneName}`);
-  });
-  const longest = Math.max(...matches.map((zone) => toNameKey(zone.name).length));
-  return matches.filter((zone) => toNameKey(zone.name).length === longest);
+  /** Its more specific public hosted zones, to which no NS record leads. */
+  unaskedZones: PublicZone[];
 }
 
 function toChange(record: ValidationRecordDto): Change {
@@ -53,9 +42,20 @@ function toChange(record: ValidationRecordDto): Change {
   };
 }
 
+/** Reads each zone on its first use and keeps what it got for the next domain. */
+function oncePerZone<Result>(read: (zone: PublicZone) => Promise<Result>) {
+  const readings = new Map<string, Promise<Result>>();
+  return (zone: PublicZone): Promise<Result> => {
+    const reading = readings.get(zone.id) ?? read(zone);
+    readings.set(zone.id, reading);
+    return reading;
+  };
+}
+
 export function createDnsRecordsService(
   getClient: () => Route53Client,
   getCertificate: (certificateId: string) => Promise<CertificateDetailDto>,
+  listRecords: RecordsService['listRecords'],
 ) {
   async function listPublicZones(): Promise<PublicZone[]> {
     const zones: PublicZone[] = [];
@@ -68,15 +68,33 @@ export function createDnsRecordsService(
     return zones;
   }
 
+  async function createZoneFinder(): Promise<(domainName: string) => Promise<ZonesOfDomain>> {
+    const zones = await listPublicZones();
+    const reader: ZoneReader = {
+      listDelegations: oncePerZone(async ({ id }) =>
+        (await listRecords(id))
+          .filter(({ type }) => type === 'NS')
+          .map(({ name, values }) => ({ name, nameServers: values })),
+      ),
+      listNameServers: oncePerZone(async ({ id }) => {
+        const zone = await getClient().send(new GetHostedZoneCommand({ Id: id }));
+        return zone.DelegationSet?.NameServers ?? [];
+      }),
+    };
+    return (domainName) => findZonesOfDomain(domainName, zones, reader);
+  }
+
   async function listDomains(certificateId: string): Promise<CertificateDomainDto[]> {
-    const [{ domainValidations }, zones] = await Promise.all([
+    const [{ domainValidations }, findZones] = await Promise.all([
       getCertificate(certificateId),
-      listPublicZones(),
+      createZoneFinder(),
     ]);
-    return domainValidations.map(({ domainName }) => ({
-      domainName,
-      hostedZones: zonesOfDomain(domainName, zones),
-    }));
+    const domains: CertificateDomainDto[] = [];
+    for (const { domainName } of domainValidations) {
+      const { asked, unasked } = await findZones(domainName);
+      domains.push({ domainName, hostedZones: asked, unaskedZones: unasked });
+    }
+    return domains;
   }
 
   /** Writes the validation records of these domains and answers the zones that have them now. */
@@ -84,19 +102,23 @@ export function createDnsRecordsService(
     certificateId: string,
     domainNames: readonly string[],
   ): Promise<PublicZone[]> {
-    const [{ domainValidations }, zones] = await Promise.all([
+    const [{ domainValidations }, findZones] = await Promise.all([
       getCertificate(certificateId),
-      listPublicZones(),
+      createZoneFinder(),
     ]);
     const changes = new Map<PublicZone, Map<string, Change>>();
     for (const domainName of domainNames) {
       const record = domainValidations.find((entry) => entry.domainName === domainName)?.record;
       if (!record) throw refusal(`The certificate has no validation record for ${domainName}.`);
-      const zonesOfRecord = zonesOfDomain(domainName, zones);
-      if (zonesOfRecord.length === 0) {
-        throw refusal(`Route 53 has no public hosted zone for ${domainName}.`);
+      const { asked, unasked } = await findZones(domainName);
+      if (asked.length === 0) {
+        throw refusal(
+          unasked.length === 0
+            ? `Route 53 has no public hosted zone for ${domainName}.`
+            : `An NS record sends ${domainName} to name servers outside of Route 53, so ACM would not find the record.`,
+        );
       }
-      for (const zone of zonesOfRecord) {
+      for (const zone of asked) {
         // A name and its wildcard share one record, which Route 53 takes once per batch
         const changesOfZone = changes.get(zone) ?? new Map<string, Change>();
         changes.set(zone, changesOfZone.set(record.name, toChange(record)));

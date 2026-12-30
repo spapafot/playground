@@ -11,6 +11,7 @@ const DETAIL_URL = certificateUrl(FIRST_ID);
 const DOMAINS_URL = certificateUrl(FIRST_ID, '/domains');
 const RECORDS_URL = certificateUrl(FIRST_ID, '/dns-records');
 const ZONE = { id: 'Z1', name: 'example.net' };
+const CHILD_ZONE = { id: 'Z2', name: 'shop.example.net' };
 
 function validation(
   domainName: string,
@@ -35,7 +36,24 @@ const CERTIFICATE = createCertificateDetail({
   ],
 });
 
+const FAILED: CertificateDetail = {
+  ...CERTIFICATE,
+  status: 'FAILED',
+  failureReason: 'ADDITIONAL_VERIFICATION_REQUIRED',
+};
+
 type Routes = Parameters<typeof mockApi>[0];
+
+/** The answer about the zones of these domains, in place of the usual one. */
+function domainsRoute(
+  domains: ReadonlyArray<{
+    domainName: string;
+    hostedZones: Array<typeof ZONE>;
+    unaskedZones: Array<typeof ZONE>;
+  }>,
+): Routes {
+  return { [`GET ${DOMAINS_URL}`]: { body: { domains } } };
+}
 
 function mockPage(routes: Routes = {}, certificate: CertificateDetail = CERTIFICATE) {
   return mockApi({
@@ -45,6 +63,7 @@ function mockPage(routes: Routes = {}, certificate: CertificateDetail = CERTIFIC
         domains: certificate.domainValidations.map(({ domainName }) => ({
           domainName,
           hostedZones: domainName.endsWith('example.net') ? [ZONE] : [],
+          unaskedZones: [],
         })),
       },
     },
@@ -144,7 +163,7 @@ describe('CreateDnsRecordsPage', () => {
     // Arrange
     mockPage({
       [`GET ${DOMAINS_URL}`]: {
-        body: { domains: [{ domainName: 'www.example.org', hostedZones: [] }] },
+        body: { domains: [{ domainName: 'www.example.org', hostedZones: [], unaskedZones: [] }] },
       },
     });
 
@@ -160,18 +179,114 @@ describe('CreateDnsRecordsPage', () => {
     expect(screen.getByRole('button', { name: 'Create records' })).toBeDisabled();
   });
 
-  it('should say that records do not help a failed request', async () => {
+  it.each([
+    {
+      title: 'every domain is in Route 53',
+      domainNames: ['www.example.net'],
+      advice: /Request a new certificate now that the hosted zone is there\./,
+      hasZoneLink: false,
+    },
+    {
+      title: 'a domain is missing in Route 53',
+      domainNames: ['www.example.net', 'www.example.org'],
+      advice: /Request a new certificate once every domain has a hosted zone\./,
+      hasZoneLink: false,
+    },
+    {
+      title: 'no domain is in Route 53',
+      domainNames: ['www.example.org'],
+      advice: /Request a new certificate once every domain has a hosted zone\./,
+      hasZoneLink: true,
+    },
+  ])('should advise after a failed request when $title', async (testCase) => {
     // Arrange
-    mockPage(
-      {},
-      { ...CERTIFICATE, status: 'FAILED', failureReason: 'ADDITIONAL_VERIFICATION_REQUIRED' },
-    );
+    mockPage({}, { ...FAILED, domainValidations: testCase.domainNames.map((n) => validation(n)) });
 
     // Act
     renderApp(PAGE_PATH);
 
     // Assert
     expect(await screen.findByText("Records don't change a failed request")).toBeVisible();
+    expect(screen.getByText(testCase.advice)).toBeVisible();
+    expect(screen.queryAllByRole('link', { name: 'Create hosted zone' })).toHaveLength(
+      testCase.hasZoneLink ? 1 : 0,
+    );
+  });
+
+  it('should name the more specific hosted zone that ACM does not ask, once', async () => {
+    // Arrange
+    mockPage(
+      domainsRoute(
+        ['www.example.net', '*.example.net'].map((domainName) => ({
+          domainName,
+          hostedZones: [ZONE],
+          unaskedZones: [CHILD_ZONE],
+        })),
+      ),
+    );
+
+    // Act
+    renderApp(PAGE_PATH);
+
+    // Assert
+    expect(await screen.findByText("ACM doesn't ask every hosted zone")).toBeVisible();
+    expect(
+      screen.getByText(
+        'The records go to example.net, not to shop.example.net: example.net has no NS record with the name servers of shop.example.net.',
+      ),
+    ).toBeVisible();
+  });
+
+  it('should not offer a domain that an NS record gives to other name servers', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockPage(
+      domainsRoute([
+        { domainName: 'www.example.net', hostedZones: [], unaskedZones: [ZONE, CHILD_ZONE] },
+      ]),
+      { ...CERTIFICATE, domainValidations: [validation('www.example.net')] },
+    );
+
+    // Act
+    renderApp(PAGE_PATH);
+    const table = await findTable();
+    const [clearFilters] = screen.getAllByRole('button', { name: 'Clear filters' });
+    await user.click(clearFilters!);
+
+    // Assert
+    expect(
+      screen.getByText(
+        'www.example.net: an NS record sends it to name servers outside of Route 53, so ACM asks none of its hosted zones (example.net, shop.example.net).',
+      ),
+    ).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Create hosted zone' })).toBeNull();
+    expect(
+      await within(table).findByRole('checkbox', { name: /^Select www\.example\.net/ }),
+    ).toBeDisabled();
+  });
+
+  it('should tell next to the button how many domains get records, also hidden ones', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPage();
+    renderApp(PAGE_PATH);
+    await findTable();
+    expect(screen.getByText('2 domains selected')).toBeVisible();
+
+    // Act
+    await user.type(screen.getByRole('combobox', { name: 'Search domains' }), 'www');
+    await user.click(await screen.findByRole('option', { name: 'Use: "www"' }));
+
+    // Assert
+    expect(
+      await screen.findByText('2 domains selected. The filter hides 1 of them.'),
+    ).toBeVisible();
+    await create(user);
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'POST', RECORDS_URL)).toEqual([
+        { domainNames: ['www.example.net', '*.example.net'] },
+      ]),
+    );
   });
 
   it('should stay on the page with the reason when Route 53 refuses the records', async () => {
@@ -201,7 +316,11 @@ describe('CreateDnsRecordsPage', () => {
         attempts += 1;
         return attempts === 1
           ? { status: 503, body: errorBody('EMULATOR_UNREACHABLE', 'Gone.') }
-          : { body: { domains: [{ domainName: 'www.example.net', hostedZones: [ZONE] }] } };
+          : {
+              body: {
+                domains: [{ domainName: 'www.example.net', hostedZones: [ZONE], unaskedZones: [] }],
+              },
+            };
       },
     });
     renderApp(PAGE_PATH);

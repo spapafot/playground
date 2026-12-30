@@ -209,8 +209,9 @@ export function RequestCertificatePage() {
               <RadioGroup ariaLabel="Validation method" value="DNS" items={VALIDATION_ITEMS} />
               <Alert type="info" header="The emulator looks only at its own DNS">
                 It issues the certificate once the domain is registered in its Route 53 Domains and
-                the CNAME records are in a public hosted zone of its Route 53. You reach both with
-                the AWS CLI. The DNS of the internet plays no part. For a certificate that works at
+                the CNAME records are in the public hosted zone that answers for the domain.
+                Playground creates the records, but it can&apos;t register a domain: use the AWS CLI
+                for that. The DNS of the internet plays no part. For a certificate that works at
                 once,{' '}
                 <RouterLink href={acmPaths.importCertificate}>import a self-signed one</RouterLink>.
               </Alert>
