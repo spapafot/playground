@@ -1,7 +1,10 @@
 import type { DistributionConfig } from '@aws-sdk/client-cloudfront';
 import { z } from 'zod';
+import { changedSinceOpenedError } from '../../shared/loaded-state.js';
 import type { Edit } from '../../shared/merge-edit.js';
 import { mergeChanges } from '../merge-changes.js';
+
+const SUBJECT = 'The legacy logging of the distribution';
 
 export const legacyLoggingFields = {
   isEnabled: z.boolean(),
@@ -28,9 +31,14 @@ export function changeLegacyLogging(
   config: DistributionConfig,
   { edited, loaded }: Omit<Edit<LegacyLoggingSettings>, 'current'>,
 ): DistributionConfig {
+  const current = toLegacyLogging(config);
+  // Otherwise a change of the cookies alone would count as saved, for logs that nobody writes
+  if (loaded?.isEnabled && edited.isEnabled && !current.isEnabled) {
+    throw changedSinceOpenedError(SUBJECT);
+  }
   const { isEnabled, bucket, prefix, includesCookies } = mergeChanges(
-    'The legacy logging of the distribution',
-    { current: toLegacyLogging(config), edited, loaded },
+    SUBJECT,
+    { current, edited, loaded },
     { groups: [['isEnabled', 'bucket', 'prefix']] },
   );
   return {

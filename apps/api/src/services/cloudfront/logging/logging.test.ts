@@ -316,6 +316,23 @@ describe('the legacy logging of a distribution', () => {
     expect(savedConfigs(cloudFront)[0]?.Logging?.Bucket).toBe(fullConfig().Logging?.Bucket);
   });
 
+  it('should refuse a change of the cookies alone when it was switched off elsewhere', async () => {
+    const loaded = await opened();
+    const off = { Enabled: false, Bucket: '', Prefix: '', IncludeCookies: true };
+    mockDistribution(cloudFront, { ...fullConfig(), Logging: off });
+
+    const edit = { ...loaded, includesCookies: !loaded.includesCookies };
+
+    expect((await save({ ...edit, loaded })).status).toBe(409);
+    expect(savedConfigs(cloudFront)).toEqual([]);
+    const reopened = await opened();
+    expect((await save({ ...edit, loaded: reopened })).status).toBe(204);
+    expect(savedConfigs(cloudFront)[0]?.Logging).toMatchObject({
+      Enabled: true,
+      Bucket: fullConfig().Logging?.Bucket,
+    });
+  });
+
   it('should be off for a distribution without the setting', async () => {
     mockDistribution(cloudFront, { ...fullConfig(), Logging: undefined });
 

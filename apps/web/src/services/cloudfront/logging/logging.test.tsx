@@ -385,4 +385,76 @@ describe('the form of the legacy log destination', () => {
       loaded: { ...legacyOn, bucket },
     });
   });
+
+  it('should say that it was added elsewhere meanwhile, and replace that on a second save', async () => {
+    const theirs = { ...legacyOn, bucket: 'their-logs.s3.amazonaws.com', prefix: 'theirs/' };
+    const fetchMock = mockChangedElsewhere('/legacy-logging', {
+      ...sampleDistribution,
+      legacyLogging: theirs,
+    });
+    renderApp(`${DISTRIBUTION_PATH}/logging/legacy`);
+    await screen.findByRole('heading', { name: /^Add Amazon S3 \(Legacy\) destination/ });
+    await choose(/^S3 bucket/, 'shop-site');
+
+    await press('Add destination');
+    expect(await screen.findByText('S3 bucket: their-logs')).toBeInTheDocument();
+    expect(screen.getByText('Log prefix: theirs/')).toBeInTheDocument();
+    expect(screen.queryByText(/^Legacy logging: /)).not.toBeInTheDocument();
+    await press('Add destination');
+
+    await screen.findByText('Legacy log destination shop-site was created.');
+    expect(getRequestBodies(fetchMock, 'PUT', LEGACY)[1]).toEqual({
+      isEnabled: true,
+      bucket: 'shop-site.s3.amazonaws.com',
+      prefix: '',
+      // Not a field that the user changed
+      includesCookies: true,
+      loaded: theirs,
+    });
+  });
+
+  it.each([
+    ['the prefix', () => userEvent.type(field(/^Log prefix/), 'new/'), { prefix: 'shop/new/' }],
+    [
+      'the cookies',
+      () => userEvent.click(screen.getByRole('radio', { name: 'Off' })),
+      { includesCookies: false },
+    ],
+  ])('should be switched on again after a change of %s', async (_case, edit, changes) => {
+    const off = { isEnabled: false, bucket: '', prefix: '', includesCookies: true };
+    const fetchMock = mockChangedElsewhere(
+      '/legacy-logging',
+      { ...sampleDistribution, legacyLogging: off },
+      withLegacy,
+    );
+    renderApp(`${DISTRIBUTION_PATH}/logging/legacy`);
+    await screen.findByRole('heading', { name: /^Edit Amazon S3 \(Legacy\) destination/ });
+    await edit();
+
+    await press('Save changes');
+    expect(await screen.findByText('Legacy logging: Off')).toBeInTheDocument();
+    await press('Save changes');
+
+    await screen.findByText(/^Legacy log destination .* was updated\.$/);
+    expect(getRequestBodies(fetchMock, 'PUT', LEGACY)[1]).toEqual({
+      ...legacyOn,
+      ...changes,
+      loaded: off,
+    });
+  });
+
+  it('should be switched on also with the bucket that is still stored', async () => {
+    const off = { ...legacyOn, isEnabled: false };
+    const fetchMock = mockCloudFront(
+      { [`PUT ${LEGACY}`]: { status: 204 } },
+      { ...sampleDistribution, legacyLogging: off },
+    );
+    renderApp(`${DISTRIBUTION_PATH}/logging/legacy`);
+    await screen.findByRole('heading', { name: /^Add Amazon S3 \(Legacy\) destination/ });
+
+    await press('Add destination');
+
+    await screen.findByText('Legacy log destination old-logs/shop/ was created.');
+    expect(getRequestBodies(fetchMock, 'PUT', LEGACY)).toEqual([{ ...legacyOn, loaded: off }]);
+  });
 });

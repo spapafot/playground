@@ -32,11 +32,12 @@ function LegacyLoggingForm({ distribution }: { distribution: DistributionDetail 
     LegacyLoggingErrors
   >({
     distribution,
-    findPart: ({ legacyLogging: stored }) => (stored.isEnabled ? stored : undefined),
-    toValues: (settings) =>
-      // Cookie logging can be on while no logs are written
-      settings ?? { ...legacyLogging, isEnabled: true },
+    // Always there: another client can switch it on or off while the form is open
+    findPart: (state) => state.legacyLogging,
+    isNew: !legacyLogging.isEnabled,
+    toValues: (settings) => settings ?? legacyLogging,
     toSettings: (current) => current,
+    implied: { isEnabled: true },
     validate: validateLegacyLogging,
     save: (settings, loaded) =>
       updateLegacyLogging(id, { ...settings, loaded: loaded ?? legacyLogging }),

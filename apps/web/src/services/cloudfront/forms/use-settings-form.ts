@@ -1,9 +1,11 @@
-import type { QueryKey } from '@tanstack/react-query';
+import { type QueryKey, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import type { ApiError } from '../../../api/client';
 import { useEditForm } from '../../../api/use-edit-form';
 import { saveFailure } from '../../../api/use-loaded-state';
+import { dialogFailure } from '../../../components/dialog-failure';
 import { useNotifications } from '../../../shell/notifications';
 import { isSameValue } from '../../../utils/changed-fields';
 import { type FieldTexts, keepStored } from '../../../utils/edited-form';
@@ -20,9 +22,13 @@ export interface SettingsFormRules<
   queryKey: QueryKey;
   /** The stored settings. Nothing for a new resource. */
   settingsOf: (state: State) => Settings | undefined;
+  /** For stored settings that stand for nothing yet, such as logging that is switched off. */
+  isNew?: boolean;
   /** Fills the fields, also those of a new resource. */
   toValues: (settings: Settings | undefined) => Values;
   toSettings: (values: Values, stored: Settings | undefined) => Settings;
+  /** What every save sets, although no field shows it. */
+  implied?: Partial<Settings>;
   /** `opened` is missing for a new resource, whose defaults have to be valid too. */
   validate: (values: Values, opened: Values | undefined) => Errors;
   /** `loaded` is what the form was opened with, or missing for a new resource. */
@@ -50,10 +56,11 @@ export function useSettingsForm<
   Errors extends object,
 >(rules: SettingsFormRules<State, Settings, Values, Errors>) {
   const { settingsOf, toValues, toSettings, label, nameOf, backPath } = rules;
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const isNew = settingsOf(rules.state) === undefined;
+  const isNew = rules.isNew ?? settingsOf(rules.state) === undefined;
   const form = useEditForm(rules.queryKey, rules.state, (state) => toValues(settingsOf(state)), {
     reapply: rules.reapply,
     describe: rules.describe,
@@ -74,6 +81,13 @@ export function useSettingsForm<
     navigate(backPath);
   }
 
+  /** The form can't go on from a state without its resource. Then the message of the API stays. */
+  function reloadAfter(error: ApiError): void {
+    const newState = queryClient.getQueryData<State>(rules.queryKey);
+    const isGone = newState !== undefined && settingsOf(newState) === undefined;
+    if (!isGone) form.reloadAfter(error);
+  }
+
   function submit(): boolean {
     setHasSubmitted(true);
     if (Object.keys(errors).length > 0) return false;
@@ -83,18 +97,22 @@ export function useSettingsForm<
       save.mutate({ settings }, { onSuccess: () => finish(settings) });
       return true;
     }
-    const edited = keepStored(stored, toSettings(opened, stored), settings);
+    const edited = {
+      ...keepStored(stored, toSettings(opened, stored), settings),
+      ...rules.implied,
+    };
     if (isSameValue(edited, stored)) {
       navigate(backPath);
       return true;
     }
     save.mutate(
       { settings: edited, loaded: stored },
-      { onSuccess: () => finish(edited), onError: (error) => form.reloadAfter(error) },
+      { onSuccess: () => finish(edited), onError: reloadAfter },
     );
     return true;
   }
 
+  const failureHeader = `Failed to ${isNew ? 'create' : 'update'} ${label}`;
   return {
     values,
     /** The fields as they are stored. Nothing for a new resource. */
@@ -107,7 +125,10 @@ export function useSettingsForm<
       isSubmitting: save.isPending,
       onSubmit: submit,
       onCancel: () => navigate(backPath),
-      failure: saveFailure(save.error, `Failed to ${isNew ? 'create' : 'update'} ${label}`),
+      // Only where the alert about the change is shown, the error can go without a message
+      failure: hasChanged
+        ? saveFailure(save.error, failureHeader)
+        : dialogFailure(save.error, failureHeader),
       changed: hasChanged ? { setting: `The ${label}`, replaced } : undefined,
     },
   };

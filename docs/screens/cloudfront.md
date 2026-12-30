@@ -31,6 +31,7 @@ Built without a capture (from console conventions):
 - **Browser title:** the name of the page, followed by "| CloudFront | `<region>`". The console keeps "Distributions" on every page of a distribution.
 - **Breadcrumbs:** "CloudFront" > "Distributions" > `<distribution ID>` > the page.
 - **Side nav:** "Distributions", "Policies", "Functions", "Origin access" in the group "Security", and "Public keys" and "Key groups" in the group "Key management". The forms open with the nav closed, "Create origin" too, where the console leaves it open.
+- **Refused saves** (convention): when a resource was changed elsewhere while its form was open, the form shows the new values, keeps what the user typed, and names the stored values that the next save replaces. When it was deleted, or when a new name is taken by now, the form shows the reason and offers nothing to save over.
 - **Missing values** are "-".
 - **Address:** the emulator answers at `127.0.0.1:<port>`, by HTTP and HTTPS, and not at a cloudfront.net name. The address is text with a copy button and not a link: a click on a page of another address is a cross-site request, and the emulator refuses it with 403.
 
@@ -233,6 +234,7 @@ The container of the wizard's step "Enable security". Turning the protections of
 ### Add and edit Amazon S3 (Legacy) destination (built without a capture)
 
 - "S3 bucket" with "Create bucket", "Log prefix - optional" and "Cookie logging" (Off, On). A distribution has one legacy destination. Deleting it turns the setting off.
+- When another client switched the legacy logging on or off while the form was open, the first save is refused and the form names what is stored now. The next save replaces it, and switches the logging on again if it is off.
 
 ### Tags
 
