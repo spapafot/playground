@@ -39,13 +39,14 @@ export function parsePartitionQuery(query: string): PartitionKey[] | null {
   return keys?.every((key) => key !== null) ? keys : null;
 }
 
-const PLAIN_NAME_PATTERN = /^\w+$/;
+const PLAIN_NAME_PATTERN = /^[A-Za-z_]\w*$/;
 const QUERY_KEY_PATTERN = /!\{partitionKeyFromQuery:([^}]+)\}/g;
 
 export function buildPartitionQuery(keys: readonly PartitionKey[]): string {
   const parts = keys.map(({ name, expression }) => {
     const key = name.trim();
-    // jq takes a name with a hyphen only in quotation marks
+    // jq takes a name with a hyphen or a digit in front only in quotation marks. Without them
+    // Firehose keeps the query, but every record fails
     return `${PLAIN_NAME_PATTERN.test(key) ? key : `"${key}"`}:${expression.trim()}`;
   });
   return `{${parts.join(',')}}`;

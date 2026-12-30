@@ -8,6 +8,7 @@ import {
   findS3DestinationErrors,
   hasErrors,
   type S3DestinationValues,
+  toDestination,
   toEditedDestination,
   toHttpValues,
   toS3Values,
@@ -104,6 +105,25 @@ describe('the destination in Amazon S3', () => {
     const edited = toEditedDestination(stored, opened, { ...opened, compression: 'GZIP' });
 
     expect(edited).toEqual({ ...stored, compression: 'GZIP' });
+  });
+
+  it.each([
+    ['a new line', '\\n', '\n'],
+    ['a tab and a carriage return', '\\t\\r', '\t\r'],
+    ['a backslash before an n', '\\\\n', '\\n'],
+    ['a pipe', '|', '|'],
+  ])('should show %s in the delimiter as it is typed', (_case, typed, delimiter) => {
+    const stored: S3Destination = {
+      ...S3_DESTINATION,
+      isPartitioned: true,
+      deaggregation: { type: 'DELIMITED', delimiter },
+    };
+
+    const opened = toS3Values(stored);
+    const fromTyped = toDestination({ ...opened, delimiter: typed });
+
+    expect(opened.delimiter).toBe(typed);
+    expect(fromTyped).toMatchObject({ deaggregation: { type: 'DELIMITED', delimiter } });
   });
 
   it('should show a query that is no list of keys as it is', () => {

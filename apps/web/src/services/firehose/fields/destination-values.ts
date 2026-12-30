@@ -9,6 +9,7 @@ import type {
   HttpDestinationInput,
   S3Destination,
 } from '../firehose-types';
+import { readDelimiter, showDelimiter } from './delimiter-text';
 import { DEFAULT_RETRY_SECONDS, findNumberError, RETRY_RANGE } from './number-range';
 import {
   buildPartitionQuery,
@@ -61,6 +62,8 @@ export interface HttpDestinationValues {
   retrySeconds: string;
   bufferSizeMb: string;
   bufferIntervalSeconds: string;
+  /** Not a field: the secret that holds the access key, when the stream has one. */
+  secretArn?: string;
 }
 
 export type DestinationValues = S3DestinationValues | HttpDestinationValues;
@@ -140,7 +143,7 @@ export function toS3Values(destination: S3Destination): S3DestinationValues {
     newLineDelimiter: destination.newLineDelimiter,
     isPartitioned: destination.isPartitioned,
     deaggregation: deaggregation?.type ?? 'none',
-    delimiter: deaggregation?.type === 'DELIMITED' ? deaggregation.delimiter : '',
+    delimiter: deaggregation?.type === 'DELIMITED' ? showDelimiter(deaggregation.delimiter) : '',
     hasInlineParsing: partitionQuery !== null,
     partitionKeys: keys ?? [EMPTY_PARTITION_KEY],
     customQuery: keys ? null : partitionQuery,
@@ -162,7 +165,7 @@ function toDeaggregation(values: S3DestinationValues): Deaggregation | null {
   if (!values.isPartitioned || values.deaggregation === 'none') return null;
   return values.deaggregation === 'JSON'
     ? { type: 'JSON' }
-    : { type: 'DELIMITED', delimiter: values.delimiter };
+    : { type: 'DELIMITED', delimiter: readDelimiter(values.delimiter) };
 }
 
 function toPartitionQuery(values: S3DestinationValues): string | null {

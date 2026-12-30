@@ -49,7 +49,7 @@ function DeaggregationFields({ values, errors, onChange }: PartitioningFieldsPro
       {values.deaggregation === 'DELIMITED' && (
         <FormField
           label="Delimiter"
-          description="The characters between two records."
+          description="The characters between two records. Enter \n for a new line and \t for a tab."
           errorText={errors.delimiter}
         >
           <Input

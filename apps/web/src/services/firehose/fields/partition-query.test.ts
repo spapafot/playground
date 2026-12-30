@@ -48,6 +48,15 @@ describe('the texts made from the keys', () => {
   });
 
   it.each([
+    ['1st', '{"1st":.team}'],
+    ['day-of', '{"day-of":.team}'],
+    ['_team2', '{_team2:.team}'],
+  ])('should quote the key %s when jq takes it only as a text', (name, query) => {
+    expect(buildPartitionQuery([{ name, expression: '.team' }])).toBe(query);
+    expect(parsePartitionQuery(query)).toEqual([{ name, expression: '.team' }]);
+  });
+
+  it.each([
     ['', '!{partitionKeyFromQuery:team}/!{partitionKeyFromQuery:day-of}/'],
     [
       'data/team=!{partitionKeyFromQuery:team}',
