@@ -3,6 +3,11 @@ import {
   ApiGatewayV2Client,
   GetDomainNamesCommand as GetHttpDomainNamesCommand,
 } from '@aws-sdk/client-apigatewayv2';
+import {
+  CloudFrontClient,
+  type DistributionSummary,
+  ListDistributionsCommand,
+} from '@aws-sdk/client-cloudfront';
 import { DescribeVpcEndpointsCommand, EC2Client } from '@aws-sdk/client-ec2';
 import {
   DescribeLoadBalancersCommand as DescribeClassicLoadBalancersCommand,
@@ -23,6 +28,7 @@ const mocks = {
   classicLoadBalancing: mockClient(ElasticLoadBalancingClient),
   restApis: mockClient(APIGatewayClient),
   httpApis: mockClient(ApiGatewayV2Client),
+  cloudFront: mockClient(CloudFrontClient),
 };
 const service = createAliasTargetsService({
   route53: () => new Route53Client({}),
@@ -31,6 +37,7 @@ const service = createAliasTargetsService({
   classicLoadBalancing: () => new ElasticLoadBalancingClient({}),
   restApis: () => new APIGatewayClient({}),
   httpApis: () => new ApiGatewayV2Client({}),
+  cloudFront: () => new CloudFrontClient({}),
 });
 
 beforeEach(() => {
@@ -107,6 +114,39 @@ describe('listTargets', () => {
     // Assert
     expect(targets).toEqual([
       { hostedZoneId: 'ZAPI', dnsName: '127.0.0.1:9906', resourceName: 'api.shop.test' },
+    ]);
+  });
+
+  it('should offer every distribution with its ID and alternate domain names', async () => {
+    // Arrange
+    const list = (DomainName: string, Id: string, aliases: string[], NextMarker?: string) => ({
+      DistributionList: {
+        IsTruncated: NextMarker !== undefined,
+        NextMarker,
+        Marker: '',
+        MaxItems: 1,
+        Quantity: 1,
+        Items: [
+          { Id, DomainName, Aliases: { Quantity: aliases.length, Items: aliases } },
+        ] as DistributionSummary[],
+      },
+    });
+    mocks.cloudFront
+      .on(ListDistributionsCommand)
+      .resolvesOnce(list('127.0.0.1:9910', 'E1SHOP', ['shop.test', 'www.shop.test'], 'next'))
+      .resolves(list('127.0.0.1:9911', 'E1PLAIN', []));
+
+    // Act
+    const targets = await service.listTargets('cloudfront-distribution');
+
+    // Assert
+    expect(targets).toEqual([
+      {
+        hostedZoneId: 'Z2FDTNDATAQYW2',
+        dnsName: '127.0.0.1:9910',
+        resourceName: 'E1SHOP, shop.test, www.shop.test',
+      },
+      { hostedZoneId: 'Z2FDTNDATAQYW2', dnsName: '127.0.0.1:9911', resourceName: 'E1PLAIN' },
     ]);
   });
 

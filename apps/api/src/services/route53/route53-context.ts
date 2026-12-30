@@ -1,5 +1,6 @@
 import type { APIGatewayClient } from '@aws-sdk/client-api-gateway';
 import type { ApiGatewayV2Client } from '@aws-sdk/client-apigatewayv2';
+import type { CloudFrontClient } from '@aws-sdk/client-cloudfront';
 import type { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import type { EC2Client } from '@aws-sdk/client-ec2';
 import type { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balancing';
@@ -15,6 +16,7 @@ export interface Route53Context {
   classicLoadBalancing: () => ElasticLoadBalancingClient;
   restApis: () => APIGatewayClient;
   httpApis: () => ApiGatewayV2Client;
+  cloudFront: () => CloudFrontClient;
   kms: () => KMSClient;
   cloudWatch: () => CloudWatchClient;
 }

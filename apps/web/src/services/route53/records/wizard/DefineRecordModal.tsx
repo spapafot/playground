@@ -7,7 +7,12 @@ import { FormModal } from '../../../../components/FormModal';
 import { InfoLink } from '../../../../components/InfoLink';
 import type { DnsRecord, HostedZone } from '../../route53-types';
 import { type AliasEndpoint, endpointsFor } from '../alias-endpoints';
-import { aliasNote, AliasTargetSelects, toEndpointOption } from '../fields/AliasFields';
+import {
+  aliasNote,
+  AliasTargetSelects,
+  chooseAliasEndpoint,
+  toEndpointOption,
+} from '../fields/AliasFields';
 import {
   EvaluateTargetHealthField,
   RecordIdField,
@@ -47,8 +52,7 @@ function RouteTrafficField({
     } else if (option.value !== aliasEndpoint) {
       onChange({
         isAlias: true,
-        aliasEndpoint: option.value as AliasEndpoint,
-        aliasTarget: null,
+        ...chooseAliasEndpoint(option.value as AliasEndpoint),
       });
     }
   }

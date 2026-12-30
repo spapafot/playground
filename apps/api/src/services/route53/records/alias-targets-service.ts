@@ -8,11 +8,13 @@ import {
   paginateDescribeLoadBalancers,
 } from '@aws-sdk/client-elastic-load-balancing-v2';
 import { z } from 'zod';
+import { listDistributionSummaries } from '../../cloudfront/distributions/distribution-store.js';
 import type { Route53Context } from '../route53-context.js';
 
 /** The kinds of resources that an alias record can point to and Playground can list. */
 const ALIAS_KINDS = [
   'api-gateway',
+  'cloudfront-distribution',
   'application-load-balancer',
   'network-load-balancer',
   's3-website',
@@ -25,7 +27,7 @@ export const aliasKindSchema = z.object({ kind: z.enum(ALIAS_KINDS) });
 export interface AliasTargetOption {
   hostedZoneId: string;
   dnsName: string;
-  /** The name of the resource, where it has another one than its DNS name. */
+  /** What tells the resource apart, besides its DNS name. */
   resourceName: string | null;
 }
 
@@ -35,6 +37,9 @@ const S3_WEBSITE_TARGET: AliasTargetOption = {
   dnsName: 's3-website-us-east-1.amazonaws.com',
   resourceName: null,
 };
+
+/** Fixed by AWS for every distribution. */
+const CLOUDFRONT_ZONE_ID = 'Z2FDTNDATAQYW2';
 
 /** A target without both of its parts can't be saved, for example one that is still being made. */
 function toOption(
@@ -77,6 +82,14 @@ export function createAliasTargetsService(context: Omit<Route53Context, 'kms' | 
       );
     }
     return targets;
+  }
+
+  async function listDistributions(): Promise<AliasTargetOption[]> {
+    const distributions = await listDistributionSummaries(context.cloudFront());
+    return distributions.flatMap(({ Id = '', DomainName, Aliases }) =>
+      // The record needs the name of an alternate domain name, so that the user has to see them
+      toOption(CLOUDFRONT_ZONE_ID, DomainName, [Id, ...(Aliases?.Items ?? [])].join(', ')),
+    );
   }
 
   /** Custom domain names of both kinds of APIs. API Gateway lists some of them for both. */
@@ -130,6 +143,8 @@ export function createAliasTargetsService(context: Omit<Route53Context, 'kms' | 
     switch (kind) {
       case 'api-gateway':
         return listApiDomainNames();
+      case 'cloudfront-distribution':
+        return listDistributions();
       case 'application-load-balancer':
         return (
           await Promise.all([

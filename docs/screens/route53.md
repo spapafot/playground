@@ -103,7 +103,8 @@ The description, the tags, and for a private hosted zone its VPCs and "Public DN
 - The API compares the record with what the form was opened with, and refuses the change with the current state if it differs (409). The form then puts the change of the user on top of that state.
 - Another name, type or record ID replaces the record: the old one is deleted and the new one is created in one change, so a refused change leaves the old record.
 - The NS and SOA records of the hosted zone itself keep their name, type and routing.
-- An alias to a target that Playground has no list for, such as a distribution, shows as "Alias to another target" (convention) and stays as it is.
+- **Alias to CloudFront distribution** (for A and AAAA): the Region is fixed, with the note "An alias to a CloudFront distribution and another record in the same hosted zone are global and available only in US East (N. Virginia).", then "Choose distribution" (domain name, with the ID and the alternate domain names below). "Evaluate target health" is off and can't be turned on. Under the field (convention): "A distribution answers only for its alternate domain names, so the name of the record has to be one of them." It isn't offered for HTTPS records, because the emulator answers nothing for one.
+- An alias to a target that Playground has no list for, such as an Elastic Beanstalk environment, shows as "Alias to another target" (convention) and stays as it is.
 
 ### Delete record
 
@@ -241,7 +242,7 @@ In the side nav under "IP-based routing". Built without a capture.
 
 - "Automatic mode" of the search field.
 - "Configure query logging": the emulator keeps the setting but never writes a log.
-- Alias targets that Playground has no pages for: Elastic Beanstalk, Global Accelerator, App Runner, AppSync, OpenSearch Service, VPC Lattice, Lambda function URLs and others. An alias to a distribution of CloudFront can't be chosen yet.
+- Alias targets that Playground has no pages for: Elastic Beanstalk, Global Accelerator, App Runner, AppSync, OpenSearch Service, VPC Lattice, Lambda function URLs and others.
 - The chart and the setting of latency on the pages of a health check: the setting is kept, but nothing is measured.
 - Registered domains, traffic policies, profiles, the resolver and its DNS firewall.
 
@@ -256,7 +257,7 @@ In the side nav under "IP-based routing". Built without a capture.
 - **Policies:** the records of one name and type need the same policy, and weighted ones the same TTL. In AWS a record with another TTL changes that of all; the emulator refuses it. A weighted alias next to a weighted record with values is refused too, with the same reason, although an alias has no TTL. The primary record of a failover needs a health check, or an alias that evaluates its target.
 - **Answers:** weighted, failover, multivalue and IP-based records are answered as in AWS. Geolocation knows the place of only a few addresses (`8.8.8.8` is in the United States, `1.1.1.1` in Australia) and gives every other client the default record. For latency, geoproximity and Availability Zone affinity the place of the client doesn't count. Without a resolver IP, latency gives the record of `us-east-1` if there is one, otherwise the one whose record ID comes first, and geoproximity gives the record that is nearest to `us-east-1`, with its bias. With any resolver IP, both give the record whose record ID comes first. The fields of these policies say so in one line.
 - **Test record:** the client subnet IP counts more than the resolver IP. IP-based records look only at the client subnet IP. A name without a record answers `NXDOMAIN`, and a name without a record of the type answers `NOERROR` without values.
-- **Alias targets** are checked only inside of the hosted zone. A load balancer answers with `127.0.0.1`; an S3 website endpoint and a VPC endpoint answer with their name.
+- **Alias targets** are checked only inside of the hosted zone. A load balancer, a distribution and a custom domain name of API Gateway answer with `127.0.0.1` (their DNS names are `127.0.0.1:<port>`); an S3 website endpoint and a VPC endpoint answer with their name. A distribution answers 421 for a host name that isn't one of its alternate domain names. An alias of type HTTPS to a distribution is accepted, but its answer is empty.
 - **Coordinates** can have two decimals, but 90 and 180 none (`90.00` is refused). The emulator answers a wrong one with an XML error, so the form checks them.
 - **A hosted zone with records** can't be deleted (`HostedZoneNotEmpty`), with the reason of Route 53.
 - **Public DNS fallback** needs a private hosted zone of the advanced tier. Going back to the standard tier is refused while it is on. It has no effect: a Lambda function in the VPC gets the answer of a public hosted zone of the emulator for a name that the private one doesn't have, with the setting on and off. The form says so.
