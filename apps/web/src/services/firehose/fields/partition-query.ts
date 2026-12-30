@@ -39,14 +39,31 @@ export function parsePartitionQuery(query: string): PartitionKey[] | null {
   return keys?.every((key) => key !== null) ? keys : null;
 }
 
+const PLAIN_NAME_PATTERN = /^\w+$/;
+const QUERY_KEY_PATTERN = /!\{partitionKeyFromQuery:([^}]+)\}/g;
+
 export function buildPartitionQuery(keys: readonly PartitionKey[]): string {
-  return `{${keys.map(({ name, expression }) => `${name.trim()}:${expression.trim()}`).join(',')}}`;
+  const parts = keys.map(({ name, expression }) => {
+    const key = name.trim();
+    // jq takes a name with a hyphen only in quotation marks
+    return `${PLAIN_NAME_PATTERN.test(key) ? key : `"${key}"`}:${expression.trim()}`;
+  });
+  return `{${parts.join(',')}}`;
 }
 
-/** What "Apply dynamic partitioning keys" writes: one folder for each key. */
-export function buildPartitionPrefix(keys: readonly PartitionKey[]): string {
-  return keys
-    .filter(({ name }) => name.trim())
-    .map(({ name }) => `!{partitionKeyFromQuery:${name.trim()}}/`)
+/** The names of the keys that a prefix takes from the query, not those of a Lambda function. */
+export function queryKeysIn(prefix: string): string[] {
+  return [...prefix.matchAll(QUERY_KEY_PATTERN)].map(([, name = '']) => name);
+}
+
+/** What "Apply dynamic partitioning keys" does: a folder for each key that has none yet. */
+export function addPartitionFolders(prefix: string, keys: readonly PartitionKey[]): string {
+  const present = queryKeysIn(prefix);
+  const folders = keys
+    .map(({ name }) => name.trim())
+    .filter((name) => name && !present.includes(name))
+    .map((name) => `!{partitionKeyFromQuery:${name}}/`)
     .join('');
+  const separator = folders && prefix && !prefix.endsWith('/') ? '/' : '';
+  return `${prefix}${separator}${folders}`;
 }

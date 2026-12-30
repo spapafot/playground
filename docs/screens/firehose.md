@@ -73,9 +73,10 @@ The console's "How it works" with its picture is left out.
 
 - "S3 bucket" with "Browse", "Create", "Format: s3://bucket".
 - "New line delimiter", "Dynamic partitioning" with "Info", each "Not enabled" or "Enabled". On the edit page dynamic partitioning can't be changed, and the page says why.
-- With dynamic partitioning: "Multi record deaggregation" (then "Multi record deaggregation type" "JSON" or "Delimited" and "Delimiter", convention), "Inline parsing for JSON" (then "Dynamic partitioning keys" with "Key name" and "JQ expression", "Add dynamic partitioning key" and "Apply dynamic partitioning keys", which writes the prefix from them), "Retry duration" (300 seconds).
+- With dynamic partitioning: "Multi record deaggregation" (then "Multi record deaggregation type" "JSON" or "Delimited" and "Delimiter", convention), "Inline parsing for JSON" (then "Dynamic partitioning keys" with "Key name" and "JQ expression", "Add dynamic partitioning key" and "Apply dynamic partitioning keys", which adds a folder to the prefix for each key that has none yet), "Retry duration" (300 seconds).
 - "S3 bucket prefix - optional" ("S3 bucket prefix" with partitioning, where it is needed), "S3 bucket error output prefix - optional", "S3 bucket and S3 error output prefix time zone" with "Info".
 - "Buffer hints, compression, file extension and encryption" (closed at first): "Buffer size" (5 MiB, from 1 to 128; with partitioning 128, from 64), "Buffer interval" (300 seconds, from 0 to 900; with partitioning from 60), "Compression for data records" ("Not enabled", "GZIP", "Snappy", "Zip", "Hadoop-Compatible Snappy"), "File extension format - optional", "Encryption for data records" ("Use the encryption setting of the S3 bucket", "Use SSE-KMS").
+- The form refuses a prefix with a key that nobody makes: Firehose takes it, but then every record fails.
 - A query for the partition keys that another tool wrote and that is no plain list of keys is shown as it is, in one field.
 
 ## One Firehose stream
@@ -120,7 +121,7 @@ Each page has its title, one container, "Cancel" and "Save changes". After a sav
 - Records that wait in the buffer are delivered with the settings of the moment when they go out.
 - Even with an interval of 0 the records go out after about a second.
 - The new line delimiter comes between the records of an object, not after the last one.
-- A wrong JQ expression is not refused. The records go to `metadata-extraction-failed/`.
+- A wrong JQ expression is not refused, and neither is a prefix with a key that the query does not make. The records go to `metadata-extraction-failed/`.
 - Records that a function returns as `ProcessingFailed` go to `processing-failed/`, and what an endpoint refused to `http-endpoint-failed/`, both below the error output prefix.
 - When the function does not exist, or when the role may not write to the bucket, the records are lost: no object, no metric and no log.
 - Decompression works only with the records of a subscription filter of CloudWatch Logs. Other records are refused with `InvalidSourceException`. An HTTP endpoint gets the records still compressed.

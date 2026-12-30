@@ -10,7 +10,12 @@ import type {
   S3Destination,
 } from '../firehose-types';
 import { DEFAULT_RETRY_SECONDS, findNumberError, RETRY_RANGE } from './number-range';
-import { buildPartitionQuery, parsePartitionQuery, type PartitionKey } from './partition-query';
+import {
+  buildPartitionQuery,
+  parsePartitionQuery,
+  type PartitionKey,
+  queryKeysIn,
+} from './partition-query';
 import {
   type BufferLimits,
   DEFAULT_BUFFER_INTERVAL,
@@ -115,7 +120,7 @@ export const HTTP_LIMITS: BufferLimits = {
 
 const FILE_EXTENSION_PATTERN = /^\.[0-9a-z!\-_.*'()]+$/;
 const MAX_FILE_EXTENSION_LENGTH = 128;
-const PARTITION_KEY_NAME_PATTERN = /^\w+$/;
+const PARTITION_KEY_NAME_PATTERN = /^[\w-]+$/;
 const PARTITION_EXPRESSION = /!\{partitionKeyFrom(?:Query|Lambda):[^}]+\}/;
 const HTTPS_URL_PATTERN = /^https:\/\/[^\s/]+/;
 const MAX_ENDPOINT_NAME_LENGTH = 256;
@@ -235,18 +240,42 @@ function findPartitionKeyNameError(
   before: readonly PartitionKey[],
 ): string | undefined {
   if (!name) return 'Enter a key name.';
-  if (!PARTITION_KEY_NAME_PATTERN.test(name)) return 'Use only letters, numbers and underscores.';
+  if (!PARTITION_KEY_NAME_PATTERN.test(name))
+    return 'Use only letters, numbers, underscores and hyphens.';
   return before.some((key) => key.name.trim() === name) ? 'Enter each key only once.' : undefined;
+}
+
+/** A key that nobody makes: Firehose takes the prefix, but then every record fails. */
+function findPrefixKeyError({
+  prefix,
+  hasInlineParsing,
+  partitionKeys,
+  customQuery,
+}: S3DestinationValues): string | undefined {
+  if (!PARTITION_EXPRESSION.test(prefix)) {
+    return 'Enter a prefix with a partition key, for example !{partitionKeyFromQuery:team}/ or !{partitionKeyFromLambda:team}/.';
+  }
+  if (!hasInlineParsing) {
+    return queryKeysIn(prefix).length > 0
+      ? 'A prefix with partitionKeyFromQuery needs the inline parsing for JSON.'
+      : undefined;
+  }
+  // The keys of a query in another form are not known
+  if (customQuery !== null) return undefined;
+  const names = partitionKeys.map(({ name }) => name.trim());
+  const unknown = queryKeysIn(prefix).find((name) => !names.includes(name));
+  return unknown === undefined
+    ? undefined
+    : `The key "${unknown}" is not one of the dynamic partitioning keys.`;
 }
 
 function findPartitioningErrors(values: S3DestinationValues): S3DestinationErrors {
   if (!values.isPartitioned) return {};
   const usesKeys = values.hasInlineParsing && values.customQuery === null;
+  const prefix = findPrefixKeyError(values);
   return {
-    ...(!PARTITION_EXPRESSION.test(values.prefix) && {
-      prefix:
-        'Enter a prefix with a partition key, for example !{partitionKeyFromQuery:team}/ or !{partitionKeyFromLambda:team}/.',
-    }),
+    // Without one, the error of any other prefix stays
+    ...(prefix && { prefix }),
     delimiter:
       values.deaggregation === 'DELIMITED' && !values.delimiter
         ? 'Enter the delimiter.'
@@ -260,7 +289,7 @@ function findPartitioningErrors(values: S3DestinationValues): S3DestinationError
 
 const S3_ERROR_SOURCES = {
   ...S3_DELIVERY_ERROR_SOURCES,
-  prefix: ['prefix', 'isPartitioned'],
+  prefix: ['prefix', 'isPartitioned', 'hasInlineParsing', 'partitionKeys'],
   bufferSizeMb: ['bufferSizeMb', 'isPartitioned'],
   bufferIntervalSeconds: ['bufferIntervalSeconds', 'isPartitioned'],
   delimiter: ['delimiter', 'deaggregation', 'isPartitioned'],

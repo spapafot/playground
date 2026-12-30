@@ -12,7 +12,7 @@ import {
   type S3DestinationValues,
 } from './destination-values';
 import { EnabledField } from './EnabledField';
-import { buildPartitionPrefix, type PartitionKey } from './partition-query';
+import { addPartitionFolders, type PartitionKey } from './partition-query';
 
 const MAX_PARTITION_KEYS = 50;
 
@@ -126,7 +126,7 @@ function PartitionKeysEditor({ values, errors, onChange }: PartitioningFieldsPro
         <Button
           formAction="none"
           disabled={!partitionKeys.some(({ name }) => name.trim())}
-          onClick={() => onChange({ prefix: buildPartitionPrefix(partitionKeys) })}
+          onClick={() => onChange({ prefix: addPartitionFolders(values.prefix, partitionKeys) })}
         >
           Apply dynamic partitioning keys
         </Button>

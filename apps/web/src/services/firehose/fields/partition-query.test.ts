@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildPartitionPrefix, buildPartitionQuery, parsePartitionQuery } from './partition-query';
+import { addPartitionFolders, buildPartitionQuery, parsePartitionQuery } from './partition-query';
 
 describe('parsePartitionQuery', () => {
   it.each([
@@ -34,13 +34,27 @@ describe('parsePartitionQuery', () => {
 describe('the texts made from the keys', () => {
   const keys = [
     { name: ' team ', expression: ' .team ' },
-    { name: 'year', expression: '.date[0:4]' },
+    { name: 'day-of', expression: '.date[0:10]' },
   ];
 
-  it('should make the query and the prefix', () => {
-    expect(buildPartitionQuery(keys)).toBe('{team:.team,year:.date[0:4]}');
-    expect(buildPartitionPrefix(keys)).toBe(
-      '!{partitionKeyFromQuery:team}/!{partitionKeyFromQuery:year}/',
-    );
+  it('should make a query that reads as the same keys again', () => {
+    const query = buildPartitionQuery(keys);
+
+    expect(query).toBe('{team:.team,"day-of":.date[0:10]}');
+    expect(parsePartitionQuery(query)).toEqual([
+      { name: 'team', expression: '.team' },
+      { name: 'day-of', expression: '.date[0:10]' },
+    ]);
+  });
+
+  it.each([
+    ['', '!{partitionKeyFromQuery:team}/!{partitionKeyFromQuery:day-of}/'],
+    [
+      'data/team=!{partitionKeyFromQuery:team}',
+      'data/team=!{partitionKeyFromQuery:team}/!{partitionKeyFromQuery:day-of}/',
+    ],
+  ])('should add the folders that the prefix "%s" does not have yet', (prefix, result) => {
+    expect(addPartitionFolders(prefix, keys)).toBe(result);
+    expect(addPartitionFolders(result, keys)).toBe(result);
   });
 });

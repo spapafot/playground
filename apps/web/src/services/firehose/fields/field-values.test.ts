@@ -60,6 +60,27 @@ describe('the destination in Amazon S3', () => {
     expect(hasErrors(findS3DestinationErrors(values))).toBe(false);
   });
 
+  it.each([
+    [{ hasInlineParsing: false }, /needs the inline parsing/],
+    [{ partitionKeys: [{ name: 'group', expression: '.team' }] }, /"team" is not one of/],
+    [{ customQuery: '. as $r | {team:$r.team}' }, undefined],
+  ])('should name a key in the prefix that nobody makes, as with %j', (changes, message) => {
+    const { prefix } = findS3DestinationErrors(
+      s3Values({
+        isPartitioned: true,
+        hasInlineParsing: true,
+        partitionKeys: [{ name: 'team', expression: '.team' }],
+        prefix: '!{partitionKeyFromQuery:team}/!{partitionKeyFromLambda:day}/',
+        errorPrefix: 'failed/!{firehose:error-output-type}/',
+        bufferSizeMb: '64',
+        ...changes,
+      }),
+    );
+
+    if (message) expect(prefix).toMatch(message);
+    else expect(prefix).toBeUndefined();
+  });
+
   it('should not let a stored value block another change', () => {
     const opened = s3Values({ bufferIntervalSeconds: '1000', prefix: '!{timestamp:yyyy}/' });
 
