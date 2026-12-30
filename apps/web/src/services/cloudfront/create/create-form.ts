@@ -12,7 +12,7 @@ import {
 } from '../behaviors/behavior-form';
 import type { CreateDistributionInput, OriginOptionKind } from '../cloudfront-types';
 import {
-  canSignRequests,
+  controlTypeOf,
   fromOriginValues,
   NEW_ORIGIN_VALUES,
   type OriginErrors,
@@ -160,7 +160,7 @@ export function behaviorOf(values: CreateValues): BehaviorValues {
 }
 
 export function canGrantAccess({ origin }: CreateValues): boolean {
-  return canSignRequests(origin.domainName);
+  return controlTypeOf(origin.domainName, undefined) !== undefined;
 }
 
 export function validateGetStarted({ name, description, tags }: CreateValues): GetStartedErrors {

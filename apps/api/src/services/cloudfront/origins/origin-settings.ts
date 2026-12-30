@@ -128,6 +128,7 @@ function toCustomConfig(
 function applyKind(next: Origin, stored: Origin, settings: OriginSettings): void {
   if (settings.kind === 'custom') {
     delete next.S3OriginConfig;
+    delete next.VpcOriginConfig;
     next.CustomOriginConfig = toCustomConfig(stored.CustomOriginConfig, settings);
     return;
   }
@@ -141,6 +142,7 @@ function applyKind(next: Origin, stored: Origin, settings: OriginSettings): void
     return;
   }
   delete next.CustomOriginConfig;
+  delete next.VpcOriginConfig;
   next.S3OriginConfig = {
     ...stored.S3OriginConfig,
     OriginAccessIdentity: settings.originAccessIdentity ?? '',

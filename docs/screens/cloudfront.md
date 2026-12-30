@@ -122,12 +122,13 @@ Left out: the logging rows, "Cache tag header", "Continuous deployment" and the 
 ### Create origin
 
 - "Settings": "Origin domain" with "Enter a valid DNS domain name, such as an S3 bucket or HTTP server.", for a custom origin "Protocol" (HTTP only, HTTPS only, Match viewer), "HTTP port", "HTTPS port" and "Minimum Origin SSL protocol", then "Origin path - optional" and "Name".
-- "Origin access" for a bucket: Public ("Bucket must allow public access."), "Origin access control settings (recommended)" ("Bucket can restrict access to only CloudFront.") with "Origin access control" and "Create new OAC". "Legacy access identities" is shown only for an origin that has one. A function URL has the same choice.
+- "Origin access" for a bucket: Public ("Bucket must allow public access."), "Origin access control settings (recommended)" ("Bucket can restrict access to only CloudFront.") with "Origin access control" and "Create new OAC". "Legacy access identities" is shown only for an origin that has one. A function URL has the same choice. A new domain name of the other kind needs an access control of its own type, and one that CloudFront can't sign requests for has none.
 - "Add custom header - optional", "Enable Origin Shield".
-- "Additional settings", closed: "Connection attempts" (1 to 3), "Connection timeout" (1 to 10), "Response timeout" (1 to 120), "Response completion timeout", and for a custom origin "Keep-alive timeout" (1 to 300), "Origin IP address type" and "Origin HTTP version".
+- "Additional settings", closed: "Connection attempts" (1 to 3), "Connection timeout" (1 to 10), "Response timeout" (1 to 120), "Response completion timeout", and for a custom origin "Keep-alive timeout" (1 to 120), "Origin IP address type" and "Origin HTTP version".
 - A domain that no resource of the emulator answers for gets a warning (convention).
 - Left out: "Enable origin mutual TLS".
 - The name can't be changed later, because behaviors and origin groups use it.
+- A VPC origin that another client made stays one, also with another domain name. Its form has no protocol and no access.
 
 ### Create origin group (built without a capture)
 

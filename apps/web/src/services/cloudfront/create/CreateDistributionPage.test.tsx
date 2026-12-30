@@ -16,6 +16,7 @@ import {
 import type { CreateDistributionInput } from '../cloudfront-types';
 
 const LIST = '/api/cloudfront/distributions';
+const FUNCTION_DOMAIN = 'abc123.lambda-url.us-east-1.on.aws';
 const created = {
   [`POST ${LIST}`]: { status: 201, body: { distribution: { id: DISTRIBUTION_ID } } },
 };
@@ -111,6 +112,33 @@ describe('CreateDistributionPage', () => {
     expect(getRequestBodies(fetchMock, 'POST', LIST)[0]).toMatchObject({
       origin: { connectionAttempts: 3 },
       behavior: { viewerProtocolPolicy: 'https-only', cachePolicyId: CACHING_OPTIMIZED },
+    });
+  });
+
+  it('should make an access control only for a domain that can have one', async () => {
+    const fetchMock = mockCloudFront(created);
+    const user = await openOriginStep();
+    const enterDomain = async (label: RegExp, domainName: string) => {
+      await user.clear(screen.getByRole('combobox', { name: label }));
+      await user.click(screen.getByRole('combobox', { name: label }));
+      await user.paste(domainName);
+    };
+
+    await user.click(screen.getByRole('radio', { name: /^Lambda function URL/ }));
+    await enterDomain(/^Lambda function URL origin/, FUNCTION_DOMAIN);
+    expect(
+      screen.getByRole('checkbox', { name: /^Allow private Lambda function access/ }),
+    ).toBeChecked();
+    await user.click(screen.getByRole('radio', { name: /^Other/ }));
+    await enterDomain(/^Custom origin/, FUNCTION_DOMAIN);
+    await enterDomain(/^Custom origin/, LOAD_BALANCER_DOMAIN);
+    expect(screen.queryByRole('checkbox', { name: /^Allow private/ })).not.toBeInTheDocument();
+    await finish(user);
+
+    await waitFor(() => expect(getRequestBodies(fetchMock, 'POST', LIST)).toHaveLength(1));
+    expect(getRequestBodies(fetchMock, 'POST', LIST)[0]).toMatchObject({
+      grantsOriginAccess: false,
+      origin: { kind: 'custom', originAccessControlId: null },
     });
   });
 

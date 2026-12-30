@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, renderApp } from '../../../test/test-utils';
@@ -15,6 +15,7 @@ import {
   sampleControl,
   sampleDistribution,
 } from '../cloudfront-test-data';
+import type { Origin } from '../cloudfront-types';
 
 const ORIGINS = `${DISTRIBUTION_API}/origins`;
 const GROUPS = `${DISTRIBUTION_API}/origin-groups`;
@@ -26,6 +27,13 @@ async function openForm(path: string) {
   renderApp(path);
   await screen.findByRole('combobox', { name: /^Origin domain/ });
   return userEvent.setup();
+}
+
+async function changeDomain(user: UserEvent, domainName: string) {
+  const field = screen.getByRole('combobox', { name: /^Origin domain/ });
+  await user.clear(field);
+  await user.click(field);
+  await user.paste(domainName);
 }
 
 async function openOriginsTab() {
@@ -108,6 +116,32 @@ describe('the form of an origin', () => {
     expect(screen.getByText('Enter a whole number from 1 to 120.')).toBeInTheDocument();
   });
 
+  it('should take a port and a timeout that CloudFront takes, and no other', async () => {
+    const fetchMock = mockCloudFront({ [`PUT ${ORIGINS}`]: { status: 204 } });
+    const user = await openForm(EDIT_CUSTOM);
+    const enter = async (name: RegExp, value: string) => {
+      const field = screen.getByRole('textbox', { name });
+      await user.clear(field);
+      await user.type(field, value);
+    };
+    await user.click(screen.getByRole('button', { name: 'Additional settings' }));
+
+    await enter(/^HTTP port/, '81');
+    await enter(/^Keep-alive timeout/, '121');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(screen.getByText('Enter 80, 443 or a port from 1024 to 65535.')).toBeInTheDocument();
+    expect(screen.getByText('Enter a whole number from 1 to 120.')).toBeInTheDocument();
+    await enter(/^HTTP port/, '443');
+    await enter(/^Keep-alive timeout/, '120');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(getRequestBodies(fetchMock, 'PUT', ORIGINS)).toHaveLength(1));
+    expect(getRequestBodies(fetchMock, 'PUT', ORIGINS)[0]).toMatchObject({
+      httpPort: 443,
+      keepAliveTimeout: 120,
+    });
+  });
+
   it('should not undo a change that was made elsewhere', async () => {
     const changed = { ...customOrigin, protocolPolicy: 'http-only', keepAliveTimeout: 60 };
     const fetchMock = mockChangedElsewhere('/origins', {
@@ -160,6 +194,114 @@ describe('the form of an origin', () => {
     expect(getRequestBodies(fetchMock, 'PUT', ORIGINS)[0]).toMatchObject({
       path: '/site',
       originAccessIdentity: identity,
+    });
+  });
+});
+
+describe('a new domain of an origin', () => {
+  const FUNCTION_DOMAIN = 'abc123.lambda-url.us-east-1.on.aws';
+  const functionControl = {
+    ...sampleControl,
+    id: 'E0000000000008',
+    name: 'function-control',
+    originType: 'lambda',
+  };
+  const functionOrigin: Origin = {
+    ...customOrigin,
+    id: 'site',
+    domainName: FUNCTION_DOMAIN,
+    path: '',
+    originAccessControlId: functionControl.id,
+    customHeaders: [],
+    sslProtocols: ['TLSv1.2'],
+  };
+
+  async function openWith(origin: Origin) {
+    const fetchMock = mockCloudFront(
+      {
+        [`PUT ${ORIGINS}`]: { status: 204 },
+        '/api/cloudfront/origin-access-controls': {
+          body: { originAccessControls: [sampleControl, functionControl] },
+        },
+      },
+      { ...sampleDistribution, origins: [origin, customOrigin] },
+    );
+    const user = await openForm(`${DISTRIBUTION_PATH}/origins/edit?origin=site`);
+    return { user, sent: () => getRequestBodies(fetchMock, 'PUT', ORIGINS) };
+  }
+
+  it('should send no access control for a domain that cannot have one', async () => {
+    const { user, sent } = await openWith(functionOrigin);
+
+    await changeDomain(user, '127.0.0.1:9916');
+    expect(screen.queryByRole('radio', { name: 'Public' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toMatchObject({
+      kind: 'custom',
+      domainName: '127.0.0.1:9916',
+      originAccessControlId: null,
+    });
+  });
+
+  it('should ask for an access control of the new type, and still know the one of the old type', async () => {
+    const { user, sent } = await openWith(functionOrigin);
+    const control = () => screen.getByRole('button', { name: /^Origin access control/ });
+    expect(await screen.findByText('function-control')).toBeInTheDocument();
+
+    await changeDomain(user, BUCKET_DOMAIN);
+    expect(screen.queryByText('function-control')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(screen.getByText('Choose an origin access control, or create one.')).toBeInTheDocument();
+    expect(sent()).toHaveLength(0);
+    await user.click(control());
+    await user.click(await screen.findByRole('option', { name: /shop-control/ }));
+    await changeDomain(user, FUNCTION_DOMAIN);
+    expect(screen.getByText('function-control')).toBeInTheDocument();
+    await changeDomain(user, BUCKET_DOMAIN);
+    expect(screen.getByText('shop-control')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toMatchObject({ kind: 's3', originAccessControlId: ACCESS_CONTROL_ID });
+  });
+
+  it('should ask for an access control when a function takes the place of a bucket with an identity', async () => {
+    const { user, sent } = await openWith({
+      ...bucketOrigin,
+      originAccessControlId: null,
+      originAccessIdentity: 'origin-access-identity/cloudfront/E0000000000005',
+    });
+
+    await changeDomain(user, FUNCTION_DOMAIN);
+    expect(screen.getByRole('radio', { name: /^Origin access control settings/ })).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(screen.getByText('Choose an origin access control, or create one.')).toBeInTheDocument();
+    expect(sent()).toHaveLength(0);
+  });
+
+  it('should keep a VPC origin one, whatever its domain is', async () => {
+    const vpcOrigin: Origin = {
+      ...bucketOrigin,
+      kind: 'vpc',
+      domainName: 'internal.example.com',
+      originAccessControlId: null,
+    };
+    const { user, sent } = await openWith(vpcOrigin);
+
+    await changeDomain(user, BUCKET_DOMAIN);
+    expect(screen.queryByRole('radio', { name: 'Public' })).not.toBeInTheDocument();
+    await changeDomain(user, 'other.example.com');
+    expect(screen.queryByRole('radio', { name: 'HTTP only' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toEqual({
+      ...vpcOrigin,
+      domainName: 'other.example.com',
+      loaded: vpcOrigin,
     });
   });
 });

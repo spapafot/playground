@@ -17,6 +17,8 @@ const DEFAULT_REGION = 'us-east-1';
 export const SSL_PROTOCOLS = ['TLSv1.2', 'TLSv1.1', 'TLSv1', 'SSLv3'];
 
 export type OriginAccess = 'public' | 'control' | 'identity';
+/** The types of the origin access controls that a form of an origin offers. */
+export type ControlType = 's3' | 'lambda';
 /** What the domain name says about the origin. */
 export type OriginDomainKind = 's3' | 's3-website' | 'function-url' | 'api' | 'local' | 'other';
 
@@ -29,7 +31,8 @@ export interface OriginValues {
   httpsPort: string;
   sslProtocols: string[];
   access: OriginAccess;
-  originAccessControlId: string | null;
+  /** One of each type, because a new domain name can need the other type. */
+  accessControlIds: Readonly<Record<ControlType, string | null>>;
   customHeaders: CustomHeader[];
   hasShield: boolean;
   shieldRegion: string;
@@ -79,7 +82,7 @@ const RANGES: Readonly<Record<NumberField, [number, number]>> = {
   connectionAttempts: [1, 3],
   connectionTimeout: [1, 10],
   responseTimeout: [1, 120],
-  keepAliveTimeout: [1, 300],
+  keepAliveTimeout: [1, 120],
   responseCompletionTimeout: [1, 3600],
 };
 
@@ -99,19 +102,36 @@ export function protocolFor(domainName: string): string {
 
 /** An origin that another client made can have a kind that its domain name doesn't show. */
 export function originKindOf(domainName: string, stored: Origin | undefined): Origin['kind'] {
-  if (stored && stored.domainName === domainName.trim()) return stored.kind;
+  if (stored?.kind === 'vpc' || stored?.domainName === domainName.trim()) return stored.kind;
   return domainKindOf(domainName) === 's3' ? 's3' : 'custom';
 }
 
-/** CloudFront signs requests to buckets and to functions. */
-export function canSignRequests(domainName: string): boolean {
-  return ['s3', 'function-url'].includes(domainKindOf(domainName));
+/** CloudFront signs requests to buckets and to functions, each with a control of its own type. */
+export function controlTypeOf(
+  domainName: string,
+  stored: Origin | undefined,
+): ControlType | undefined {
+  if (stored?.kind === 'vpc') return undefined;
+  const domainKind = domainKindOf(domainName);
+  if (domainKind === 's3') return 's3';
+  return domainKind === 'function-url' ? 'lambda' : undefined;
 }
 
 function accessOf(origin: Origin): OriginAccess {
   if (origin.originAccessControlId) return 'control';
   return origin.originAccessIdentity ? 'identity' : 'public';
 }
+
+/** Only a bucket can have an access identity, so with another domain name the choice starts over. */
+export function accessFor(controlType: ControlType, { access }: OriginValues): OriginAccess {
+  return access === 'identity' && controlType !== 's3' ? 'control' : access;
+}
+
+export const ACCESS_LABELS: Readonly<Record<OriginAccess, string>> = {
+  public: 'Public',
+  control: 'Origin access control settings (recommended)',
+  identity: 'Legacy access identities',
+};
 
 export const PROTOCOL_LABELS: Readonly<Record<string, string>> = {
   'http-only': 'HTTP only',
@@ -128,7 +148,7 @@ export const NEW_ORIGIN_VALUES: OriginValues = {
   httpsPort: '443',
   sslProtocols: ['TLSv1.2'],
   access: 'control',
-  originAccessControlId: null,
+  accessControlIds: { s3: null, lambda: null },
   customHeaders: [],
   hasShield: false,
   shieldRegion: DEFAULT_REGION,
@@ -145,6 +165,7 @@ export const NEW_ORIGIN_VALUES: OriginValues = {
 export function toOriginValues(origin: Origin | undefined): OriginValues {
   if (!origin) return NEW_ORIGIN_VALUES;
   const defaults = NEW_ORIGIN_VALUES;
+  const controlType = controlTypeOf(origin.domainName, origin);
   return {
     domainName: origin.domainName,
     path: origin.path,
@@ -154,7 +175,10 @@ export function toOriginValues(origin: Origin | undefined): OriginValues {
     httpsPort: String(origin.httpsPort ?? defaults.httpsPort),
     sslProtocols: origin.sslProtocols.length > 0 ? origin.sslProtocols : defaults.sslProtocols,
     access: accessOf(origin),
-    originAccessControlId: origin.originAccessControlId,
+    accessControlIds: {
+      ...defaults.accessControlIds,
+      ...(controlType && { [controlType]: origin.originAccessControlId }),
+    },
     customHeaders: origin.customHeaders,
     hasShield: origin.shieldRegion !== null,
     shieldRegion: origin.shieldRegion ?? defaults.shieldRegion,
@@ -171,19 +195,35 @@ export function toOriginValues(origin: Origin | undefined): OriginValues {
   };
 }
 
+function accessSettings(
+  values: OriginValues,
+  stored: Origin | undefined,
+): Pick<Origin, 'originAccessControlId' | 'originAccessIdentity'> {
+  const controlType = controlTypeOf(values.domainName, stored);
+  if (!controlType) {
+    // The form doesn't show the access of such an origin, so it stays or goes with the domain
+    const kept = stored?.domainName === values.domainName.trim() ? stored : undefined;
+    return {
+      originAccessControlId: kept?.originAccessControlId ?? null,
+      originAccessIdentity: kept?.originAccessIdentity ?? null,
+    };
+  }
+  const access = accessFor(controlType, values);
+  return {
+    originAccessControlId: access === 'control' ? values.accessControlIds[controlType] : null,
+    originAccessIdentity: access === 'identity' ? (stored?.originAccessIdentity ?? null) : null,
+  };
+}
+
 export function fromOriginValues(values: OriginValues, stored: Origin | undefined): Origin {
   const kind = originKindOf(values.domainName, stored);
   const isCustom = kind === 'custom';
-  const access =
-    canSignRequests(values.domainName) || stored?.kind === kind ? values.access : 'public';
   return {
     id: values.name.trim(),
     kind,
     domainName: values.domainName.trim(),
     path: values.path.trim(),
-    originAccessControlId: access === 'control' ? values.originAccessControlId : null,
-    originAccessIdentity:
-      access === 'identity' && kind === 's3' ? (stored?.originAccessIdentity ?? null) : null,
+    ...accessSettings(values, stored),
     customHeaders: values.customHeaders.map(({ name, value }) => ({ name: name.trim(), value })),
     shieldRegion: values.hasShield ? values.shieldRegion : null,
     connectionAttempts: Number(values.connectionAttempts),
@@ -208,11 +248,11 @@ function rangeError(value: string, [min, max]: [number, number]): string | undef
   return isValid ? undefined : `Enter a whole number from ${min} to ${max}.`;
 }
 
-function portError(value: string, standardPort: number): string | undefined {
+function portError(value: string): string | undefined {
   const port = Number(value);
   const isValid =
-    port === standardPort || (Number.isInteger(port) && port >= 1024 && port <= 65535);
-  return isValid ? undefined : `Enter ${standardPort} or a port from 1024 to 65535.`;
+    port === 80 || port === 443 || (Number.isInteger(port) && port >= 1024 && port <= 65535);
+  return isValid ? undefined : 'Enter 80, 443 or a port from 1024 to 65535.';
 }
 
 function headerErrors(headers: readonly CustomHeader[]) {
@@ -249,6 +289,7 @@ export function validateOrigin(
   { takenNames, stored }: ValidationContext,
 ): OriginErrors {
   const isCustom = originKindOf(values.domainName, stored) === 'custom';
+  const controlType = controlTypeOf(values.domainName, stored);
   const path = values.path.trim();
   const name = values.name.trim();
   const headers = headerErrors(values.customHeaders);
@@ -273,12 +314,12 @@ export function validateOrigin(
         ? 'Enter a path that starts with a slash and has none at its end, such as /images.'
         : undefined,
     name: nameError,
-    httpPort: isCustom ? portError(values.httpPort, 80) : undefined,
-    httpsPort: isCustom ? portError(values.httpsPort, 443) : undefined,
+    httpPort: isCustom ? portError(values.httpPort) : undefined,
+    httpsPort: isCustom ? portError(values.httpsPort) : undefined,
     originAccessControlId:
-      canSignRequests(values.domainName) &&
-      values.access === 'control' &&
-      !values.originAccessControlId
+      controlType &&
+      accessFor(controlType, values) === 'control' &&
+      !values.accessControlIds[controlType]
         ? 'Choose an origin access control, or create one.'
         : undefined,
     ...Object.fromEntries(
@@ -293,7 +334,7 @@ export function validateOrigin(
     Object.entries(all).filter(([, error]) => error !== undefined),
   ) as OriginErrors;
   return errorsOfChanges(errors, values, opened, {
-    originAccessControlId: ['originAccessControlId', 'access', 'domainName'],
+    originAccessControlId: ['accessControlIds', 'access', 'domainName'],
     responseCompletionTimeout: [
       'responseCompletionTimeout',
       'hasCompletionTimeout',
@@ -305,7 +346,7 @@ export function validateOrigin(
 /** Fields that make sense only together, as the API groups them too. */
 export function reapplyOrigin(opened: OriginValues, current: OriginValues, reopened: OriginValues) {
   return reapplyFields(opened, current, reopened, [
-    ['domainName', 'protocolPolicy', 'httpPort', 'httpsPort', 'access', 'originAccessControlId'],
+    ['domainName', 'protocolPolicy', 'httpPort', 'httpsPort', 'access', 'accessControlIds'],
     ['hasShield', 'shieldRegion'],
     ['responseTimeout', 'hasCompletionTimeout', 'responseCompletionTimeout'],
   ]);

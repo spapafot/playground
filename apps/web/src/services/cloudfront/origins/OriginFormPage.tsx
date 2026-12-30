@@ -14,14 +14,17 @@ import { FormPage } from '../distribution/FormPage';
 import { LoadedDistribution, PartNotFound } from '../distribution/LoadedDistribution';
 import { usePartForm } from '../distribution/use-part-form';
 import {
+  ACCESS_LABELS,
   ADDITIONAL_FIELDS,
-  canSignRequests,
+  controlTypeOf,
   fromOriginValues,
   type OriginErrors,
   originKindOf,
   type OriginValues,
+  PROTOCOL_LABELS,
   protocolFor,
   reapplyOrigin,
+  SSL_PROTOCOLS,
   toOriginValues,
   validateOrigin,
 } from './origin-form';
@@ -36,16 +39,19 @@ import {
 } from './OriginFields';
 
 /** What a message says that the next save replaces. */
-function describeOrigin(values: OriginValues) {
+function describeOrigin(values: OriginValues, stored: Origin | undefined) {
+  const controlType = controlTypeOf(values.domainName, stored);
   return {
     'Origin domain': values.domainName,
     'Origin path': values.path,
-    Protocol: values.protocolPolicy,
+    Protocol: PROTOCOL_LABELS[values.protocolPolicy] ?? values.protocolPolicy,
     'HTTP port': values.httpPort,
     'HTTPS port': values.httpsPort,
-    'Minimum Origin SSL protocol': values.sslProtocols.at(-1) ?? '',
-    'Origin access': values.access,
-    'Origin access control': values.originAccessControlId ?? '',
+    'Minimum Origin SSL protocol': SSL_PROTOCOLS.filter((protocol) =>
+      values.sslProtocols.includes(protocol),
+    ).join(', '),
+    'Origin access': ACCESS_LABELS[values.access],
+    'Origin access control': (controlType && values.accessControlIds[controlType]) ?? '',
     'Custom headers': values.customHeaders.map(({ name, value }) => `${name}: ${value}`).join(', '),
     'Origin Shield region': values.hasShield ? values.shieldRegion : '',
     'Connection attempts': values.connectionAttempts,
@@ -88,9 +94,10 @@ function OriginForm({ distribution, originId }: OriginFormProps) {
     nameOf: (origin) => origin.id,
     backPath: cloudFrontPaths.distribution(distributionId, 'origins'),
     reapply: reapplyOrigin,
-    describe: describeOrigin,
+    describe: (shown) => describeOrigin(shown, stored),
   });
   const isCustom = originKindOf(values.domainName, stored) === 'custom';
+  const controlType = controlTypeOf(values.domainName, stored);
   const fields = { values, errors, onChange: change };
 
   function changeDomain(domainName: string): void {
@@ -145,10 +152,11 @@ function OriginForm({ distribution, originId }: OriginFormProps) {
               {orEmpty(values.name)}
             </FormField>
           )}
-          {canSignRequests(values.domainName) && (
+          {controlType && (
             <OriginAccessField
               {...fields}
-              hasIdentity={Boolean(stored?.originAccessIdentity) && !isCustom}
+              controlType={controlType}
+              hasIdentity={Boolean(stored?.originAccessIdentity) && controlType === 's3'}
             />
           )}
           <OriginHeaderFields {...fields} />

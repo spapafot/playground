@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { InfoLink } from '../../../components/InfoLink';
 import { useAccessControls } from '../cloudfront-queries';
 import { CreateAccessControlModal } from '../origin-access/CreateAccessControlModal';
-import { domainKindOf, type OriginAccess } from './origin-form';
+import { ACCESS_LABELS, accessFor, type ControlType, type OriginAccess } from './origin-form';
 import type { OriginFieldsProps } from './OriginFields';
 
 const MAX_NAME_LENGTH = 64;
@@ -23,8 +23,8 @@ const CONTROL_DESCRIPTIONS = {
     'CloudFront signs the requests, so the function URL can have the authorization type AWS_IAM.',
 };
 
-function accessControlHint(originType: 's3' | 'lambda'): string {
-  return originType === 's3'
+function accessControlHint(controlType: ControlType): string {
+  return controlType === 's3'
     ? 'After the save, the page of the distribution has the policy that the bucket needs.'
     : '';
 }
@@ -34,37 +34,48 @@ export function OriginAccessField({
   values,
   errors,
   onChange,
+  controlType,
   hasIdentity,
 }: OriginFieldsProps & {
+  /** What CloudFront can sign the requests to the domain with. */
+  controlType: ControlType;
   /** The origin has an origin access identity, which the form can only keep. */
   hasIdentity: boolean;
 }) {
   const controls = useAccessControls();
   const [isCreating, setIsCreating] = useState(false);
-  const originType = domainKindOf(values.domainName) === 'function-url' ? 'lambda' : 's3';
   const options = (controls.data ?? [])
-    .filter((control) => control.originType === originType)
+    .filter((control) => control.originType === controlType)
     .map(({ id, name, description }) => ({ value: id, label: name, description }));
-  const selected = values.originAccessControlId;
+  const access = accessFor(controlType, values);
+  const selected = values.accessControlIds[controlType];
+
+  function selectControl(id: string | null): void {
+    onChange({ access, accessControlIds: { ...values.accessControlIds, [controlType]: id } });
+  }
 
   return (
     <>
       <SpaceBetween size="l">
         <FormField label="Origin access" info={<InfoLink topic="Origin access" />}>
           <RadioGroup
-            value={values.access}
+            value={access}
             items={[
-              { value: 'public', label: 'Public', description: PUBLIC_DESCRIPTIONS[originType] },
+              {
+                value: 'public',
+                label: ACCESS_LABELS.public,
+                description: PUBLIC_DESCRIPTIONS[controlType],
+              },
               {
                 value: 'control',
-                label: 'Origin access control settings (recommended)',
-                description: CONTROL_DESCRIPTIONS[originType],
+                label: ACCESS_LABELS.control,
+                description: CONTROL_DESCRIPTIONS[controlType],
               },
               ...(hasIdentity
                 ? [
                     {
                       value: 'identity',
-                      label: 'Legacy access identities',
+                      label: ACCESS_LABELS.identity,
                       description:
                         'Use a CloudFront origin access identity (OAI) to access the S3 bucket.',
                     },
@@ -74,11 +85,11 @@ export function OriginAccessField({
             onChange={({ detail }) => onChange({ access: detail.value as OriginAccess })}
           />
         </FormField>
-        {values.access === 'control' && (
+        {access === 'control' && (
           <FormField
             label="Origin access control"
             description="Select an existing origin access control (recommended) or create a new control."
-            constraintText={accessControlHint(originType)}
+            constraintText={accessControlHint(controlType)}
             errorText={errors.originAccessControlId}
             stretch
           >
@@ -100,9 +111,7 @@ export function OriginAccessField({
                 recoveryText="Retry"
                 onLoadItems={() => controls.isError && void controls.refetch()}
                 empty="No origin access controls"
-                onChange={({ detail }) =>
-                  onChange({ originAccessControlId: detail.selectedOption.value ?? null })
-                }
+                onChange={({ detail }) => selectControl(detail.selectedOption.value ?? null)}
               />
               <Button formAction="none" onClick={() => setIsCreating(true)}>
                 Create new OAC
@@ -114,11 +123,11 @@ export function OriginAccessField({
       {isCreating && (
         <CreateAccessControlModal
           origin={{
-            type: originType,
+            type: controlType,
             suggestedName: values.domainName.trim().slice(0, MAX_NAME_LENGTH),
           }}
           onDismiss={() => setIsCreating(false)}
-          onCreated={(id) => onChange({ originAccessControlId: id })}
+          onCreated={selectControl}
         />
       )}
     </>

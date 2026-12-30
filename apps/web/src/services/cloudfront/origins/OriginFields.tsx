@@ -290,7 +290,7 @@ const NUMBER_FIELDS: readonly {
     field: 'keepAliveTimeout',
     label: 'Keep-alive timeout',
     description:
-      'The number of seconds that CloudFront maintains an idle connection with the origin, from 1 to 300. The default is 5.',
+      'The number of seconds that CloudFront maintains an idle connection with the origin, from 1 to 120. The default is 5.',
     isCustomOnly: true,
   },
 ];

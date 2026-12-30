@@ -1,4 +1,4 @@
-import { CloudFrontClient } from '@aws-sdk/client-cloudfront';
+import { CloudFrontClient, type Origin } from '@aws-sdk/client-cloudfront';
 import { GetBucketPolicyCommand, PutBucketPolicyCommand, S3Client } from '@aws-sdk/client-s3';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -10,6 +10,7 @@ import {
   fullConfig,
   mockDistribution,
   savedConfigs,
+  without,
 } from '../test-distribution.js';
 import { applyOrigin, newOrigin, toOrigin, toOriginGroup } from './origin-settings.js';
 
@@ -18,10 +19,7 @@ const s3 = mockClient(S3Client);
 const send = createTestRoutes();
 const PATH = `/distributions/${DISTRIBUTION_ID}`;
 const config = fullConfig();
-const [bucket, api] = config.Origins!.Items as [
-  NonNullable<NonNullable<typeof config.Origins>['Items']>[number],
-  NonNullable<NonNullable<typeof config.Origins>['Items']>[number],
-];
+const [bucket, api] = config.Origins!.Items as [Origin, Origin];
 
 beforeEach(() => {
   cloudFront.reset();
@@ -103,6 +101,24 @@ describe('settings of an origin', () => {
       IpAddressType: 'ipv4',
       OriginHttpVersion: 'http1.1',
     });
+  });
+
+  it('should keep the VPC origin of an origin, and nothing beside it', () => {
+    // Arrange
+    const stored: Origin = {
+      ...without(bucket, 'S3OriginConfig'),
+      VpcOriginConfig: { VpcOriginId: 'vo_1', OriginReadTimeout: 30, OriginKeepaliveTimeout: 5 },
+    };
+    const settings = toOrigin(stored);
+
+    // Act
+    const moved = applyOrigin(stored, { ...settings, domainName: 'other.example.com' });
+    const replaced = applyOrigin(stored, { ...settings, kind: 'custom' });
+
+    // Assert
+    expect(moved).toEqual({ ...stored, DomainName: 'other.example.com' });
+    expect(replaced.CustomOriginConfig).toBeDefined();
+    expect(replaced.VpcOriginConfig).toBeUndefined();
   });
 
   it('should refuse the save of an origin whose domain was changed elsewhere', async () => {
