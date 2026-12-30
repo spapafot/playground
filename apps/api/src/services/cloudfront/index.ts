@@ -1,16 +1,30 @@
+import { APIGatewayClient } from '@aws-sdk/client-api-gateway';
+import { ApiGatewayV2Client } from '@aws-sdk/client-apigatewayv2';
 import { CloudFrontClient } from '@aws-sdk/client-cloudfront';
+import { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balancing';
+import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
+import { LambdaClient } from '@aws-sdk/client-lambda';
 import type { ServiceModule } from '../service-module.js';
 import { createCloudFrontRoutes } from './routes.js';
-import { createCloudFrontService } from './cloudfront-service.js';
 
 export const cloudFrontModule: ServiceModule = {
   id: 'cloudfront',
   name: 'CloudFront',
   resourceLabel: 'Distributions',
-  create: ({ clients }) => {
-    const service = createCloudFrontService(
-      clients.provider('cloudfront', (baseConfig) => new CloudFrontClient(baseConfig)),
-    );
-    return { routes: createCloudFrontRoutes(service), countResources: service.countDistributions };
-  },
+  create: ({ clients }) =>
+    createCloudFrontRoutes({
+      cloudFront: clients.provider('cloudfront', (base) => new CloudFrontClient(base)),
+      s3: clients.s3,
+      loadBalancing: clients.provider(
+        'cloudfront-elbv2',
+        (base) => new ElasticLoadBalancingV2Client(base),
+      ),
+      classicLoadBalancing: clients.provider(
+        'cloudfront-elb',
+        (base) => new ElasticLoadBalancingClient(base),
+      ),
+      restApis: clients.provider('cloudfront-apigateway', (base) => new APIGatewayClient(base)),
+      httpApis: clients.provider('cloudfront-apigatewayv2', (base) => new ApiGatewayV2Client(base)),
+      lambda: clients.provider('cloudfront-lambda', (base) => new LambdaClient(base)),
+    }),
 };
