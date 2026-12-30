@@ -5,6 +5,7 @@ import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
+import { isNotFound } from '../../../api/client';
 import { dialogFailure } from '../../../components/dialog-failure';
 import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
@@ -14,6 +15,7 @@ import { cloudFrontPaths } from '../cloudfront-paths';
 import { useCreateInvalidation, useInvalidation } from '../cloudfront-queries';
 import { FormPage } from '../distribution/FormPage';
 import { LoadedDistribution } from '../distribution/LoadedDistribution';
+import { InvalidationNotFound } from './InvalidationNotFound';
 
 const MAX_PATHS = 3000;
 const ROWS = 8;
@@ -112,6 +114,9 @@ function CopiedInvalidation({
   invalidationId: string;
 }) {
   const { data, error, refetch } = useInvalidation(distributionId, invalidationId);
+  if (isNotFound(error)) {
+    return <InvalidationNotFound distributionId={distributionId} invalidationId={invalidationId} />;
+  }
   if (error && !data) {
     return (
       <ResourceErrorAlert
