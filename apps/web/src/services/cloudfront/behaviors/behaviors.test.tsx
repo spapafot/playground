@@ -264,6 +264,35 @@ describe('the form of a behavior', () => {
     });
   });
 
+  it('should check the names and the times of the legacy cache settings', async () => {
+    const fetchMock = mockCloudFront({ [`PUT ${BEHAVIORS}`]: { status: 204 } });
+    renderApp(`${DISTRIBUTION_PATH}/behaviors/edit?pattern=%2Fold%2F*`);
+    const user = userEvent.setup();
+    const cookies = await screen.findByRole('textbox', { name: /^Cookie names/ });
+    const headers = screen.getByRole('textbox', { name: /^Header names/ });
+    const maximum = screen.getByRole('textbox', { name: /^Maximum TTL/ });
+    const enter = async (field: HTMLElement, text: string) => {
+      await user.clear(field);
+      await user.type(field, text);
+    };
+
+    await enter(cookies, 'theme{enter}theme');
+    await enter(maximum, '9'.repeat(20));
+    for (const [text, error] of [
+      ['Accept: x', /^Enter only names, such as Accept-Language/],
+      ['Accept{enter}accept', /^Enter each header only once/],
+      ['Accept{enter}*', /^An asterisk alone is no name/],
+    ] as const) {
+      await enter(headers, text);
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      expect(screen.getByText(error)).toBeInTheDocument();
+    }
+
+    expect(screen.getByText('Enter each cookie only once.')).toBeInTheDocument();
+    expect(screen.getByText(/^Enter a whole number of seconds up to/)).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', BEHAVIORS)).toEqual([]);
+  });
+
   it('should edit the default behavior, which has no pattern to change', async () => {
     const fetchMock = mockCloudFront({ [`PUT ${BEHAVIORS}`]: { status: 204 } });
     renderApp(`${DISTRIBUTION_PATH}/behaviors/edit`);

@@ -1,6 +1,7 @@
 import { errorsOfChanges, reapplyFields } from '../../../utils/edited-form';
 import type { CustomHeader, Origin } from '../cloudfront-types';
 import { headerNameErrors } from '../header-names';
+import { HEADER_VALUE_ERROR, isHeaderValue } from '../header-values';
 
 const BUCKET_DOMAIN_PATTERN = /^.+\.s3(?:\.[a-z0-9-]+)?\.amazonaws\.com$/;
 const WEBSITE_DOMAIN_PATTERN = /^.+\.s3-website[.-][a-z0-9-]+\.amazonaws\.com$/;
@@ -66,7 +67,7 @@ export type OriginErrors = Partial<
   >
 > & {
   /** By the index of the row. */
-  customHeaders?: Record<number, { name?: string }>;
+  customHeaders?: Record<number, { name?: string; value?: string }>;
 };
 
 /** Errors of these fields are in the closed section "Additional settings". */
@@ -273,9 +274,22 @@ function portError(value: string): string | undefined {
   return isValid ? undefined : 'Enter 80, 443 or a port from 1024 to 65535.';
 }
 
-function headerErrors(headers: readonly CustomHeader[]) {
-  const errors = headerNameErrors(headers.map((header) => header.name));
-  return Object.fromEntries(Object.entries(errors).map(([index, name]) => [index, { name }]));
+function headerErrors(headers: readonly CustomHeader[], stored: readonly CustomHeader[] = []) {
+  const nameErrors = headerNameErrors(
+    headers.map(({ name }) => name),
+    stored.map(({ name }) => name),
+  );
+  const storedValues = stored.map(({ value }) => value);
+  return Object.fromEntries(
+    headers.flatMap(({ value }, index) => {
+      const hasValueError = !isHeaderValue(value) && !storedValues.includes(value);
+      const errors = {
+        ...(nameErrors[index] && { name: nameErrors[index] }),
+        ...(hasValueError && { value: HEADER_VALUE_ERROR }),
+      };
+      return Object.keys(errors).length > 0 ? [[index, errors]] : [];
+    }),
+  );
 }
 
 export function domainError(domainName: string): string | undefined {
@@ -300,7 +314,7 @@ export function validateOrigin(
   const controlType = controlTypeOf(values.domainName, stored);
   const path = values.path.trim();
   const name = values.name.trim();
-  const headers = headerErrors(values.customHeaders);
+  const headers = headerErrors(values.customHeaders, opened?.customHeaders);
   const numberFields = ADDITIONAL_FIELDS.filter((field) => {
     if (field === 'keepAliveTimeout') return isCustom;
     return field !== 'responseCompletionTimeout' || values.hasCompletionTimeout;

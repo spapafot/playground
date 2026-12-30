@@ -147,7 +147,7 @@ const ORIGIN_ACCESS_BREADCRUMB: Breadcrumb = {
   href: cloudFrontPaths.originAccess,
 };
 const DISTRIBUTION_PATTERN = `${cloudFrontPaths.distributions}/:distributionId`;
-const POLICIES_PATTERN = `${CLOUDFRONT_BASE_PATH}/policies/:policyKind`;
+const POLICIES_PATTERN = `${cloudFrontPaths.allPolicies}/:policyKind`;
 
 function distributionIdOf(params: RouteParams): string {
   return params.distributionId ?? '';
@@ -211,7 +211,7 @@ export const cloudFrontService: ServiceDefinition = {
   homePath: cloudFrontPaths.distributions,
   navItems: [
     { type: 'link', text: DISTRIBUTIONS_TITLE, href: cloudFrontPaths.distributions },
-    { type: 'link', text: POLICIES_TITLE, href: cloudFrontPaths.policies() },
+    { type: 'link', text: POLICIES_TITLE, href: cloudFrontPaths.allPolicies },
     { type: 'link', text: FUNCTIONS_TITLE, href: cloudFrontPaths.functions },
     {
       type: 'section',
@@ -279,7 +279,7 @@ export const cloudFrontService: ServiceDefinition = {
       },
     },
     {
-      path: POLICIES_PATTERN,
+      path: `${POLICIES_PATTERN}?`,
       component: PoliciesPage,
       pageTitle: () => POLICIES_TITLE,
       breadcrumbs: policiesBreadcrumbs,

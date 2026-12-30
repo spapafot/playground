@@ -461,6 +461,96 @@ describe('edit a policy', () => {
     });
   });
 
+  describe('header values that CloudFront takes and then fails with', () => {
+    const PATH = '/response-headers-policies/headers';
+    const contentPolicy = { policy: "default-src 'self';\nimg-src *;", overridesOrigin: true };
+    const team = { name: 'X-Team', value: 'Gr\u00fcn', overridesOrigin: true };
+
+    it.each([
+      ['a line break in the content security policy', { contentSecurityPolicy: contentPolicy }],
+      ['a letter with an accent in a custom header', { customHeaders: [team] }],
+      [
+        'a letter with an accent in the report URI',
+        {
+          xssProtection: {
+            isEnabled: true,
+            blocks: false,
+            reportUri: 'https://www.example.com/\u00fc',
+            overridesOrigin: true,
+          },
+        },
+      ],
+      [
+        'a letter with an accent in an origin',
+        { cors: { ...headersSettings.cors, allowedOrigins: ['https://gr\u00fcn.example.com'] } },
+      ],
+    ])('should refuse %s', async (_case, change) => {
+      const edited = { ...headersSettings, ...change };
+
+      const response = await send('PUT', PATH, { ...edited, loaded: headersSettings });
+      const created = await send('POST', '/response-headers-policies', edited);
+
+      expect(response.status).toBe(400);
+      expect(response.body.error.message).toMatch(/can have only ASCII characters/);
+      expect(created.status).toBe(400);
+      expect(inputsOf(UpdateResponseHeadersPolicyCommand)).toEqual([]);
+      expect(inputsOf(CreateResponseHeadersPolicyCommand)).toEqual([]);
+    });
+
+    it('should keep a stored one, and save another change of the same list', async () => {
+      // Arrange
+      const stored = {
+        ...headersConfig,
+        CustomHeadersConfig: {
+          Quantity: 1,
+          Items: [{ Header: 'X-Team', Value: team.value, Override: true }],
+        },
+        SecurityHeadersConfig: {
+          ContentSecurityPolicy: { Override: true, ContentSecurityPolicy: contentPolicy.policy },
+        },
+      };
+      cloudFront.on(GetResponseHeadersPolicyCommand).resolves({
+        ResponseHeadersPolicy: {
+          Id: 'headers',
+          LastModifiedTime: CHANGED_AT,
+          ResponseHeadersPolicyConfig: stored,
+        },
+        ETag: 'tag',
+      });
+      cloudFront.on(UpdateResponseHeadersPolicyCommand).resolves({});
+      const loaded = {
+        ...headersSettings,
+        frameOptions: null,
+        contentSecurityPolicy: contentPolicy,
+        customHeaders: [team],
+      };
+
+      // Act
+      const response = await send('PUT', PATH, {
+        ...loaded,
+        contentSecurityPolicy: { ...contentPolicy, overridesOrigin: false },
+        customHeaders: [team, { name: 'X-Shop', value: 'a\tb', overridesOrigin: true }],
+        loaded,
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(savedHeadersPolicy()).toEqual({
+        ...stored,
+        CustomHeadersConfig: {
+          Quantity: 2,
+          Items: [
+            { Header: 'X-Team', Value: team.value, Override: true },
+            { Header: 'X-Shop', Value: 'a\tb', Override: true },
+          ],
+        },
+        SecurityHeadersConfig: {
+          ContentSecurityPolicy: { Override: false, ContentSecurityPolicy: contentPolicy.policy },
+        },
+      });
+    });
+  });
+
   it('should write nothing when nothing changed', async () => {
     const response = await send('PUT', '/response-headers-policies/headers', {
       ...headersSettings,

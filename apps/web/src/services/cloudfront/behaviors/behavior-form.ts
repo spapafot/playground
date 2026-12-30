@@ -7,6 +7,14 @@ import type {
   PolicyOptions,
 } from '../cloudfront-types';
 import {
+  COOKIES_PART,
+  HEADERS_PART,
+  linesOf,
+  namesError,
+  QUERY_STRINGS_PART,
+} from '../policies/name-choice';
+import { withoutEmpty } from '../policies/policy-form';
+import {
   describeFunctions,
   type FunctionChoice,
   fromFunctionChoices,
@@ -15,6 +23,7 @@ import {
   toFunctionChoices,
   VIEWER_FUNCTION_FIELDS,
 } from './function-choice';
+import { TTL_FIELDS, ttlErrors } from './ttl-errors';
 import {
   describeViewerAccess,
   EVERYBODY,
@@ -116,13 +125,6 @@ export const NEW_BEHAVIOR_VALUES: BehaviorValues = {
   ...EVERYBODY,
   ...NO_FUNCTIONS,
 };
-
-function linesOf(text: string): string[] {
-  return text
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean);
-}
 
 function toLegacyValues(legacy: LegacyCacheSettings) {
   const { minTtl, defaultTtl, maxTtl } = legacy;
@@ -279,27 +281,14 @@ function patternError(pathPattern: string, takenPatterns: readonly string[]): st
 }
 
 function legacyErrors(values: BehaviorValues): BehaviorErrors {
-  const errors: BehaviorErrors = {};
-  if (values.headers === 'some' && linesOf(values.headerNames).length === 0) {
-    errors.headerNames = 'Enter at least one header.';
-  }
-  if (values.queryStrings === 'some' && linesOf(values.queryStringNames).length === 0) {
-    errors.queryStringNames = 'Enter at least one query string.';
-  }
-  if (values.cookies === 'some' && linesOf(values.cookieNames).length === 0) {
-    errors.cookieNames = 'Enter at least one cookie.';
-  }
-  if (values.usesOriginTtls) return errors;
-  for (const field of ['minTtl', 'maxTtl', 'defaultTtl'] as const) {
-    if (!/^\d+$/.test(values[field].trim())) errors[field] = 'Enter a whole number of seconds.';
-  }
-  const [min, max, usual] = [values.minTtl, values.maxTtl, values.defaultTtl].map(Number);
-  if (min === undefined || max === undefined || usual === undefined) return errors;
-  if (min > max) errors.maxTtl ??= "The maximum TTL can't be less than the minimum TTL.";
-  else if (usual < min || usual > max) {
-    errors.defaultTtl ??= 'Enter a value from the minimum to the maximum TTL.';
-  }
-  return errors;
+  const { headers, queryStrings, cookies } = values;
+  return withoutEmpty({
+    headerNames: headers === 'some' ? namesError(values.headerNames, HEADERS_PART) : undefined,
+    queryStringNames:
+      queryStrings === 'some' ? namesError(values.queryStringNames, QUERY_STRINGS_PART) : undefined,
+    cookieNames: cookies === 'some' ? namesError(values.cookieNames, COOKIES_PART) : undefined,
+    ...(!values.usesOriginTtls && ttlErrors(values)),
+  });
 }
 
 export function validateBehavior(
@@ -318,7 +307,7 @@ export function validateBehavior(
     ...(groupsError && { trustedKeyGroupIds: groupsError }),
     ...functionErrors(values),
   };
-  const ttlFields = ['minTtl', 'maxTtl', 'defaultTtl', 'usesOriginTtls', 'usesPolicies'] as const;
+  const ttlFields = [...TTL_FIELDS, 'usesOriginTtls', 'usesPolicies'] as const;
   return errorsOfChanges(errors, values, opened, {
     cachePolicyId: ['cachePolicyId', 'usesPolicies'],
     headerNames: ['headerNames', 'headers', 'usesPolicies'],

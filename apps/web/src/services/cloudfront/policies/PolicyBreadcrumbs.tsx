@@ -20,7 +20,9 @@ export function PolicyBreadcrumbs({ params, defaultItems, render }: RouteChromeP
   const href = cloudFrontPaths.policy(kind, policyId);
   return render(
     defaultItems.map((item) =>
-      item.href === href && data ? { ...item, text: policyLabel(data.settings.name) } : item,
+      item.href === href && data
+        ? { ...item, text: policyLabel(data.settings.name, data.isManaged) }
+        : item,
     ),
   );
 }

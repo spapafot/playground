@@ -12,9 +12,11 @@ import type { ReactNode } from 'react';
 import { InfoLink } from '../../../components/InfoLink';
 import type { PolicyFieldsProps } from './PolicyDetailsFields';
 import {
+  changeXssMode,
   FRAME_OPTIONS,
   REFERRER_POLICIES,
   type ResponseHeadersPolicyValues,
+  storedHeaderWarnings,
   XSS_MODE_LABELS,
   type XssMode,
 } from './response-headers-policy-form';
@@ -64,15 +66,17 @@ function ValueSelect({
   label,
   value,
   options,
+  hint,
   onChange,
 }: {
   label: string;
   value: string;
+  hint?: string;
   options: readonly { value: string; label?: string }[];
   onChange: (value: string) => void;
 }) {
   return (
-    <FormField label={label}>
+    <FormField label={label} constraintText={hint}>
       <Select
         selectedOption={options.find((option) => option.value === value) ?? { value }}
         options={options}
@@ -84,6 +88,7 @@ function ValueSelect({
 
 export function SecurityHeadersFields({
   values,
+  opened,
   errors,
   onChange,
 }: PolicyFieldsProps<ResponseHeadersPolicyValues>) {
@@ -101,6 +106,7 @@ export function SecurityHeadersFields({
   }
   const changeTransport = changeHeader('strictTransportSecurity');
   const changeXss = changeHeader('xssProtection');
+  const warnings = storedHeaderWarnings(values, opened);
 
   return (
     <Container
@@ -158,10 +164,20 @@ export function SecurityHeadersFields({
             label="Protection"
             value={xss.mode}
             options={Object.entries(XSS_MODE_LABELS).map(([value, label]) => ({ value, label }))}
-            onChange={(mode) => changeXss({ mode: mode as XssMode })}
+            // A policy of another client can have both, and the form changes neither by itself
+            hint={
+              xss.mode !== 'report' && xss.reportUri
+                ? `The header also has the report URI ${xss.reportUri}. Another choice removes it.`
+                : undefined
+            }
+            onChange={(mode) => changeXss(changeXssMode(xss, mode as XssMode))}
           />
           {xss.mode === 'report' && (
-            <FormField label="Report URI" errorText={errors.reportUri}>
+            <FormField
+              label="Report URI"
+              errorText={errors.reportUri}
+              warningText={warnings.reportUri}
+            >
               <Input
                 value={xss.reportUri}
                 placeholder="https://www.example.com/reports"
@@ -187,7 +203,12 @@ export function SecurityHeadersFields({
           header={contentSecurityPolicy}
           onChange={changeHeader('contentSecurityPolicy')}
         >
-          <FormField label="Content security policy" errorText={errors.contentPolicy}>
+          <FormField
+            label="Content security policy"
+            constraintText="Line breaks become blanks when you save."
+            errorText={errors.contentPolicy}
+            warningText={warnings.contentPolicy}
+          >
             <Textarea
               value={contentSecurityPolicy.policy}
               rows={3}

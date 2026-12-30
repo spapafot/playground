@@ -58,7 +58,7 @@ Built without a capture (from console conventions):
 | `/cloudfront/distributions/:id/logging/create`             | Add Amazon S3 destination                                                                          |
 | `/cloudfront/distributions/:id/logging/:id/edit`           | Edit Amazon S3 destination                                                                         |
 | `/cloudfront/distributions/:id/logging/legacy`             | Add or edit Amazon S3 (Legacy) destination                                                         |
-| `/cloudfront/policies/:kind`                               | Policies, `:kind` is cache, origin-request or response-headers                                     |
+| `/cloudfront/policies/:kind?`                              | Policies, `:kind` is cache (also without it), origin-request or response-headers                   |
 | `/cloudfront/policies/:kind/create`                        | Create policy                                                                                      |
 | `/cloudfront/policies/:kind/:id`                           | Page of a policy                                                                                   |
 | `/cloudfront/policies/:kind/:id/edit`                      | Edit policy                                                                                        |
@@ -178,7 +178,7 @@ The container of the wizard's step "Enable security". Turning the protections of
 
 - "Settings": "Origin domain" with "Enter a valid DNS domain name, such as an S3 bucket or HTTP server.", for a custom origin "Protocol" (HTTP only, HTTPS only, Match viewer), "HTTP port", "HTTPS port" and "Minimum Origin SSL protocol", then "Origin path - optional" and "Name".
 - "Origin access" for a bucket: Public ("Bucket must allow public access."), "Origin access control settings (recommended)" ("Bucket can restrict access to only CloudFront.") with "Origin access control" and "Create new OAC". "Legacy access identities" is shown only for an origin that has one. A function URL has the same choice. A new domain name of the other kind needs an access control of its own type, and one that CloudFront can't sign requests for has none.
-- "Add custom header - optional", "Enable Origin Shield".
+- "Add custom header - optional", "Enable Origin Shield". The value of a header can have only ASCII characters. A stored value with others stays, and the form and the tab "Origins" say what it does (convention).
 - "Additional settings", closed: "Connection attempts" (1 to 3), "Connection timeout" (1 to 10), "Response timeout" (1 to 120), "Response completion timeout", and for a custom origin "Keep-alive timeout" (1 to 120), "Origin IP address type" and "Origin HTTP version".
 - A domain that no resource of the emulator answers for gets a warning (convention).
 - Left out: "Enable origin mutual TLS".
@@ -201,7 +201,7 @@ The container of the wizard's step "Enable security". Turning the protections of
 - "Settings": "Path pattern", "Origin and origin groups", "Compress objects automatically".
 - "Viewer": "Viewer protocol policy" (HTTP and HTTPS, Redirect HTTP to HTTPS, HTTPS only), "Allowed HTTP methods" (GET, HEAD; GET, HEAD, OPTIONS; GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE), and "Cache HTTP methods" with OPTIONS when it is allowed. "Restrict viewer access" ("If you restrict viewer access, viewers must use CloudFront signed URLs or signed cookies to access your content.") with No and Yes. With Yes, "Trusted key groups" takes from one to four groups, with a refresh button and the link "Create key group".
 - "Trusted authorization type" with "Trusted key groups (recommended)" and "Trusted signer" is there only for a behavior that already has a trusted signer. The console always shows it. A signer is kept and can be replaced, but not entered, because the emulator doesn't check it. The form says so, and it names the signers that a behavior has beside its key groups.
-- "Cache key and origin requests": "Cache policy and origin request policy (recommended)" with "Cache policy" (`CachingDisabled` at first), "Origin request policy - optional", or "Legacy cache settings" with "Headers", "Query strings", "Cookies" and "Object caching" (Use origin cache headers, Customize). Then "Response headers policy - optional". Each policy has a refresh button at its right, and below it "Create cache policy" (or the other kind), which opens a new tab, and "View policy" once one is chosen. Managed policies are listed without "Managed-".
+- "Cache key and origin requests": "Cache policy and origin request policy (recommended)" with "Cache policy" (`CachingDisabled` at first), "Origin request policy - optional", or "Legacy cache settings" with "Headers", "Query strings", "Cookies" and "Object caching" (Use origin cache headers, Customize), whose lists and times have the same rules as those of a cache policy. Then "Response headers policy - optional". Each policy has a refresh button at its right, and below it "Create cache policy" (or the other kind), which opens a new tab, and "View policy" once one is chosen. Managed policies are listed without "Managed-".
 - "Additional settings", closed: "Smooth streaming".
 - "Function associations - optional": "Choose an edge function to associate with this cache behavior, and the CloudFront event that invokes the function." A row for each of Viewer request, Viewer response, Origin request and Origin response, with the columns "Function type" (No association, CloudFront Functions for the viewer events only, Lambda@Edge), "Function ARN / Name" ("Choose a function", or a field "Lambda function ARN") and "Include body" for a Lambda@Edge function at a request event. The list has only published functions.
 - Left out: field-level encryption, real-time logs and gRPC. A save keeps them as they are.
@@ -248,7 +248,7 @@ Title "Policies" with the tabs "Cache", "Origin request" and "Response headers".
 ### Create cache policy
 
 - "Details": "Name" ("Enter a name for the cache policy."), "Description - optional" ("Enter a description for the cache policy.").
-- "TTL settings", side by side: "Minimum TTL" ("Minimum time to live in seconds.", 1), "Maximum TTL" ("Maximum time to live in seconds.", 31536000), "Default TTL" ("Default time to live in seconds.", 86400).
+- "TTL settings", side by side: "Minimum TTL" ("Minimum time to live in seconds.", 1), "Maximum TTL" ("Maximum time to live in seconds.", 31536000), "Default TTL" ("Default time to live in seconds.", 86400). With 0 in all three and a cache key or a compression format, a hint says that AWS may refuse the policy (convention).
 - "Cache key settings": "Headers", "Query strings" and "Cookies", each with "Choose which headers to include in the cache key." and None at first. The names of a list go into a text field, one in each line (convention; the console has a field for each name).
   - Headers: None, "Include the following headers".
   - Query strings: None, All, "Include specified query strings", "Include all query strings except".
@@ -267,15 +267,15 @@ Title "Policies" with the tabs "Cache", "Origin request" and "Response headers".
 ### Create response headers policy (built without a capture)
 
 - "Details".
-- "Cross-origin resource sharing (CORS) - optional" with the switch "Configure CORS": "Access-Control-Allow-Origin" (All origins, Customize), "Access-Control-Allow-Headers" and "Access-Control-Expose-Headers" (None, All headers, Customize), "Access-Control-Allow-Methods" (None, All HTTP methods, Customize), "Access-Control-Max-Age (seconds)", "Access-Control-Allow-Credentials", "Origin override".
-- "Security headers - optional", each with a switch and "Origin override": Strict-Transport-Security, X-Content-Type-Options, X-Frame-Options, X-XSS-Protection, Referrer-Policy, Content-Security-Policy.
-- "Custom headers - optional" with "Add header": Name, Value, Origin override.
-- "Remove headers - optional", one in each line.
+- "Cross-origin resource sharing (CORS) - optional" with the switch "Configure CORS": "Access-Control-Allow-Origin" (All origins, Customize), "Access-Control-Allow-Headers" and "Access-Control-Expose-Headers" (None, All headers, Customize), "Access-Control-Allow-Methods" (None, All HTTP methods, Customize), "Access-Control-Max-Age (seconds)", "Access-Control-Allow-Credentials" ("Browsers accept it only when you name the origins, headers and methods, and not with all of them."), "Origin override".
+- "Security headers - optional", each with a switch and "Origin override": Strict-Transport-Security, X-Content-Type-Options, X-Frame-Options, X-XSS-Protection, Referrer-Policy, Content-Security-Policy. The last one can be typed in several lines, which a save joins with blanks. X-XSS-Protection has "Protection": Disabled, Enabled, "Enabled, mode=block" and "Enabled, with a report URI".
+- "Custom headers - optional" with "Add header", up to 10: Name, Value, Origin override.
+- "Remove headers - optional", one in each line. The form refuses the headers that CloudFront lets no policy remove, such as Content-Length.
 - "Server-Timing header - optional": "Enable", "Sampling rate" (0 to 100).
 
 ### Page of a policy (built without a capture)
 
-The name, "Edit" and "Delete" for an own policy, "Details" (ID, Description, Type, Last modified), the settings, and "Distributions that use this policy" with the behaviors.
+Header values that aren't sent or that make requests fail have an alert at the top. Then the name, "Edit" and "Delete" for an own policy, "Details" (ID, Description, Type, Last modified), the settings, and "Distributions that use this policy" with the behaviors.
 
 ## Functions
 
@@ -341,6 +341,9 @@ The name, "Edit" and "Delete" for an own policy, "Details" (ID, Description, Typ
 - The name of a policy can have letters, digits, hyphens and underscores, and upper and lower case count. The emulator takes more than 128 characters, the form doesn't.
 - A policy that a behavior uses can't be deleted (409), and a managed one can't be changed or deleted (400). The emulator gives managed policies the date 1970, which Playground doesn't show.
 - The emulator stores these without a complaint, and the forms refuse them: a list without names, a header twice in another case, a header name with blanks, `*` as a name, a custom header twice and an origin that is none.
+- The emulator stores any text as the value of a header. In a response headers policy, a line break or another control character makes the header disappear, and a character outside of ASCII makes every request to a behavior with the policy fail with 500. In a custom header of an origin, both make every request to that origin fail with 502. The forms and the API refuse such a value when it is new. One that is stored already doesn't stop another change.
+- A response headers policy can have an X-XSS-Protection with block and a report URI, and the distribution sends both. The page of the policy shows both, and another choice in the form clears what it hides.
+- The emulator takes a cache policy with 0 for all three TTLs together with a cache key and compression. The documentation of AWS says only that such a policy turns caching off.
 - The emulator compares whole names. A cookie such as `user_*` matches nothing, and neither does an allowed origin with an asterisk or without its protocol. AWS takes them, so the forms only warn.
 - Of the headers that CloudFront adds for the origin, the emulator sends `CloudFront-Viewer-Country` (US, or what the viewer sent in this header), `CloudFront-Viewer-Address` and `CloudFront-Forwarded-Proto`, and not those about the device, the city and TLS.
 - CORS headers go only to a request that has an Origin header. A function URL refuses every request with that header (403), so CORS can't be tried in front of one whose origin request policy sends it on.

@@ -31,7 +31,10 @@ export function isPolicyKind(text: string | undefined): text is PolicyKind {
 
 const MANAGED_PREFIX = 'Managed-';
 
-/** The console's forms and its page of policies show the managed ones without their prefix. */
-export function policyLabel(name: string): string {
-  return name.startsWith(MANAGED_PREFIX) ? name.slice(MANAGED_PREFIX.length) : name;
+/**
+ * The console's forms and its page of policies show the managed ones without their prefix. A
+ * custom policy can have a name that begins like that too.
+ */
+export function policyLabel(name: string, isManaged: boolean): string {
+  return isManaged && name.startsWith(MANAGED_PREFIX) ? name.slice(MANAGED_PREFIX.length) : name;
 }

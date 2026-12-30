@@ -10,6 +10,8 @@ import { POLICY_KINDS } from './policy-kinds';
 
 export interface PolicyFieldsProps<Values> {
   values: Values;
+  /** The stored values. Nothing for a new policy. */
+  opened?: Values;
   errors: PolicyErrors;
   onChange: (changes: Partial<Values>) => void;
 }

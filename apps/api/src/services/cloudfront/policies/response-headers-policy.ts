@@ -12,6 +12,7 @@ import {
   type ResponseHeadersPolicySecurityHeadersConfig,
   UpdateResponseHeadersPolicyCommand,
 } from '@aws-sdk/client-cloudfront';
+import { assertCustomHeaders, assertHeaderValues } from '../header-values.js';
 import { forChangedFields } from '../merge-changes.js';
 import type { PolicyAnswer, PolicyBase, PolicyKind } from './policy-kind.js';
 
@@ -70,7 +71,13 @@ function toCors(config: ResponseHeadersPolicyCorsConfig | undefined): CorsSettin
   };
 }
 
-function toCorsConfig(cors: CorsSettings): ResponseHeadersPolicyCorsConfig {
+function toCorsConfig(
+  cors: CorsSettings,
+  before: CorsSettings | null,
+): ResponseHeadersPolicyCorsConfig {
+  assertHeaderValues('Access-Control-Allow-Origin', cors.allowedOrigins, before?.allowedOrigins);
+  assertHeaderValues('Access-Control-Allow-Headers', cors.allowedHeaders, before?.allowedHeaders);
+  assertHeaderValues('Access-Control-Expose-Headers', cors.exposedHeaders, before?.exposedHeaders);
   return {
     AccessControlAllowOrigins: toFullList(cors.allowedOrigins),
     AccessControlAllowHeaders: toFullList(cors.allowedHeaders),
@@ -157,7 +164,8 @@ function applySecurityHeaders(
     referrerPolicy: referrer,
     contentSecurityPolicy: content,
   } = settings;
-  forChangedFields(toSettings(stored), settings, {
+  const before = toSettings(stored);
+  forChangedFields(before, settings, {
     strictTransportSecurity: () =>
       (next.StrictTransportSecurity = transport
         ? {
@@ -175,15 +183,21 @@ function applySecurityHeaders(
       (next.FrameOptions = frame
         ? { Override: frame.overridesOrigin, FrameOption: frame.option as FrameOptionsList }
         : undefined),
-    xssProtection: () =>
-      (next.XSSProtection = xss
+    xssProtection: () => {
+      assertHeaderValues(
+        'X-XSS-Protection',
+        [xss?.reportUri ?? ''],
+        [before.xssProtection?.reportUri ?? ''],
+      );
+      next.XSSProtection = xss
         ? {
             Override: xss.overridesOrigin,
             Protection: xss.isEnabled,
             ModeBlock: xss.blocks,
             ...(xss.reportUri && { ReportUri: xss.reportUri }),
           }
-        : undefined),
+        : undefined;
+    },
     referrerPolicy: () =>
       (next.ReferrerPolicy = referrer
         ? {
@@ -191,10 +205,16 @@ function applySecurityHeaders(
             ReferrerPolicy: referrer.policy as ReferrerPolicyList,
           }
         : undefined),
-    contentSecurityPolicy: () =>
-      (next.ContentSecurityPolicy = content
+    contentSecurityPolicy: () => {
+      assertHeaderValues(
+        'Content-Security-Policy',
+        [content?.policy ?? ''],
+        [before.contentSecurityPolicy?.policy ?? ''],
+      );
+      next.ContentSecurityPolicy = content
         ? { Override: content.overridesOrigin, ContentSecurityPolicy: content.policy }
-        : undefined),
+        : undefined;
+    },
   });
   return next;
 }
@@ -208,24 +228,27 @@ function applySettings(
   const setSecurityHeaders = () => {
     next.SecurityHeadersConfig = applySecurityHeaders(stored, settings);
   };
-  forChangedFields(toSettings(stored), settings, {
+  const before = toSettings(stored);
+  forChangedFields(before, settings, {
     name: () => (next.Name = settings.name),
     description: () => (next.Comment = settings.description),
-    cors: () => (next.CorsConfig = cors ? toCorsConfig(cors) : undefined),
+    cors: () => (next.CorsConfig = cors ? toCorsConfig(cors, before.cors) : undefined),
     strictTransportSecurity: setSecurityHeaders,
     contentTypeOptions: setSecurityHeaders,
     frameOptions: setSecurityHeaders,
     xssProtection: setSecurityHeaders,
     referrerPolicy: setSecurityHeaders,
     contentSecurityPolicy: setSecurityHeaders,
-    customHeaders: () =>
-      (next.CustomHeadersConfig = toFullList(
+    customHeaders: () => {
+      assertCustomHeaders(customHeaders, before.customHeaders);
+      next.CustomHeadersConfig = toFullList(
         customHeaders.map(({ name, value, overridesOrigin }) => ({
           Header: name,
           Value: value,
           Override: overridesOrigin,
         })),
-      )),
+      );
+    },
     removedHeaders: () =>
       (next.RemoveHeadersConfig = toFullList(removedHeaders.map((name) => ({ Header: name })))),
     serverTiming: () =>

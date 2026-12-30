@@ -14,7 +14,10 @@ import { CorsFields } from './CorsFields';
 import type { PolicyFieldsProps } from './PolicyDetailsFields';
 import {
   customHeaderErrorName,
+  customHeaderValueName,
+  MAX_CUSTOM_HEADERS,
   type ResponseHeadersPolicyValues,
+  storedHeaderWarnings,
 } from './response-headers-policy-form';
 import { SecurityHeadersFields } from './SecurityHeadersFields';
 
@@ -22,8 +25,9 @@ type FieldsProps = PolicyFieldsProps<ResponseHeadersPolicyValues>;
 
 const NEW_HEADER: PolicyHeader = { name: '', value: '', overridesOrigin: true };
 
-function CustomHeadersFields({ values, errors, onChange }: FieldsProps) {
+function CustomHeadersFields({ values, opened, errors, onChange }: FieldsProps) {
   const { customHeaders } = values;
+  const warnings = storedHeaderWarnings(values, opened);
   const update = (index: number, change: Partial<PolicyHeader>) =>
     onChange({
       customHeaders: customHeaders.map((header, position) =>
@@ -47,6 +51,8 @@ function CustomHeadersFields({ values, errors, onChange }: FieldsProps) {
         addButtonText="Add header"
         removeButtonText="Remove"
         empty="No custom headers"
+        disableAddButton={customHeaders.length >= MAX_CUSTOM_HEADERS}
+        additionalInfo={`A policy can have up to ${MAX_CUSTOM_HEADERS} custom headers.`}
         onAddButtonClick={() => onChange({ customHeaders: [...customHeaders, NEW_HEADER] })}
         onRemoveButtonClick={({ detail }) =>
           onChange({
@@ -78,6 +84,8 @@ function CustomHeadersFields({ values, errors, onChange }: FieldsProps) {
                 onChange={({ detail }) => update(index, { value: detail.value })}
               />
             ),
+            errorText: (_header, index) => errors[customHeaderValueName(index)],
+            warningText: (_header, index) => warnings[customHeaderValueName(index)],
           },
           {
             label: 'Origin override',

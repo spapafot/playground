@@ -205,6 +205,25 @@ describe('the list of policies', () => {
     expect(await screen.findByRole('link', { name: 'CachingOptimized' })).toBeInTheDocument();
   });
 
+  it('should mark the item of the side navigation for every kind', async () => {
+    mockApi({
+      [CACHE_API]: { body: { cachePolicies: [managedRow] } },
+      [REQUEST_API]: { body: { originRequestPolicies: [] } },
+    });
+    renderApp('/cloudfront/policies');
+    const user = userEvent.setup();
+    const isMarked = () =>
+      screen
+        .getAllByRole('link', { name: 'Policies' })
+        .some((link) => link.getAttribute('aria-current') === 'page');
+
+    expect(await screen.findByRole('link', { name: 'CachingOptimized' })).toBeInTheDocument();
+    expect(isMarked()).toBe(true);
+    await user.click(screen.getByRole('tab', { name: 'Origin request' }));
+    expect(await screen.findByText('No custom origin request policies')).toBeInTheDocument();
+    expect(isMarked()).toBe(true);
+  });
+
   it('should say that there is no such kind of policy', async () => {
     mockApi({});
     renderApp('/cloudfront/policies/other');
@@ -247,6 +266,40 @@ describe('the page of a policy', () => {
     expect(screen.getByText('No distribution uses this cache policy.')).toBeInTheDocument();
   });
 
+  it('should keep the whole name of a custom policy that begins like a managed one', async () => {
+    const policy = detailOf({ ...cacheSettings, name: 'Managed-shop' });
+    mockApi({ [`${CACHE_API}/${OWN_ID}`]: { body: { cachePolicy: policy } } });
+    renderApp(`${CACHE_PAGE}/${OWN_ID}`);
+
+    expect(await screen.findByRole('heading', { name: 'Managed-shop' })).toBeInTheDocument();
+    const breadcrumbs = screen.getByRole('navigation', { name: 'Breadcrumbs' });
+    expect(await within(breadcrumbs).findAllByText('Managed-shop')).not.toHaveLength(0);
+  });
+
+  it('should say what stored header values do that CloudFront fails with', async () => {
+    const policy = detailOf({
+      ...headersSettings,
+      contentSecurityPolicy: { policy: "default-src 'self';\nimg-src *;", overridesOrigin: true },
+      customHeaders: [{ name: 'X-Team', value: 'Gr\u00fcn', overridesOrigin: true }],
+      xssProtection: {
+        isEnabled: true,
+        blocks: true,
+        reportUri: 'https://www.example.com/r',
+        overridesOrigin: false,
+      },
+    });
+    mockApi({ [`${HEADERS_API}/${OWN_ID}`]: { body: { responseHeadersPolicy: policy } } });
+    renderApp(`${HEADERS_PAGE}/${OWN_ID}`);
+
+    expect(
+      await screen.findByText(/^The value of Content-Security-Policy has a line break/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^The value of X-Team has characters.* the status 500/)).toBeVisible();
+    expect(
+      screen.getByText('Enabled, mode=block, with a report URI: https://www.example.com/r'),
+    ).toBeInTheDocument();
+  });
+
   it('should say that a managed policy has no form', async () => {
     const managed = { ...detailOf(cacheSettings), isManaged: true };
     mockApi({ [`${CACHE_API}/${CACHING_OPTIMIZED}`]: { body: { cachePolicy: managed } } });
@@ -279,6 +332,24 @@ describe('the page of a policy', () => {
 });
 
 describe('the form of a cache policy', () => {
+  it('should say that a policy without a cache has settings for one', async () => {
+    mockApi({});
+    renderApp(`${CACHE_PAGE}/create`);
+    const user = userEvent.setup();
+    const hint = /^With 0 for all three, CloudFront doesn't cache/;
+
+    for (const name of [/^Minimum TTL/, /^Maximum TTL/, /^Default TTL/]) {
+      const field = await screen.findByRole('textbox', { name });
+      await user.clear(field);
+      await user.type(field, '0');
+    }
+    expect(screen.getByText(hint)).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'Gzip' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Brotli' }));
+
+    expect(screen.queryByText(hint)).not.toBeInTheDocument();
+  });
+
   it('should create a policy with the defaults of the console', async () => {
     const fetchMock = mockApi({
       [CACHE_API]: { body: { cachePolicies: [] } },
@@ -521,6 +592,138 @@ describe('the form of a response headers policy', () => {
     expect(getRequestBodies(fetchMock, 'PUT', path)).toEqual([
       { ...stored, frameOptions: null, loaded: stored },
     ]);
+  });
+});
+
+describe('header values in the form of a response headers policy', () => {
+  const path = `${HEADERS_API}/${OWN_ID}`;
+  const brokenHeader = { name: 'X-Team', value: 'Gr\u00fcn', overridesOrigin: false };
+
+  async function openForm(settings: ResponseHeadersPolicySettings) {
+    const fetchMock = mockApi({
+      [path]: { body: { responseHeadersPolicy: detailOf(settings) } },
+      [`PUT ${path}`]: { status: 204 },
+    });
+    renderApp(`${HEADERS_PAGE}/${OWN_ID}/edit`);
+    await screen.findByRole('heading', { name: 'Edit response headers policy' });
+    return { fetchMock, user: userEvent.setup() };
+  }
+
+  async function save(user: UserEvent): Promise<void> {
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+  }
+
+  it('should send a content security policy of several lines on one line', async () => {
+    const { fetchMock, user } = await openForm(headersSettings);
+
+    await user.click(screen.getByRole('checkbox', { name: 'Content-Security-Policy' }));
+    const field = screen.getByRole('textbox', { name: /^Content security policy/ });
+    await user.type(field, "default-src 'self';{enter}  img-src *;{enter}");
+    await save(user);
+
+    await screen.findByText('Response headers policy shop-headers was updated.');
+    expect(getRequestBodies(fetchMock, 'PUT', path)).toEqual([
+      expect.objectContaining({
+        contentSecurityPolicy: {
+          policy: "default-src 'self'; img-src *;",
+          overridesOrigin: true,
+        },
+      }),
+    ]);
+  });
+
+  it('should refuse characters that a header can not have', async () => {
+    const { fetchMock, user } = await openForm(headersSettings);
+
+    await user.click(screen.getByRole('checkbox', { name: 'Content-Security-Policy' }));
+    const field = screen.getByRole('textbox', { name: /^Content security policy/ });
+    await user.type(field, 'img-src caf\u00e9.example.com');
+    await user.type(screen.getByRole('textbox', { name: /^Header value 1/ }), '\u00e9');
+    await save(user);
+
+    expect(screen.getAllByText(/^A header can have only ASCII characters/)).toHaveLength(2);
+    expect(getRequestBodies(fetchMock, 'PUT', path)).toEqual([]);
+  });
+
+  it('should save another change next to stored values that it would refuse', async () => {
+    const stored: ResponseHeadersPolicySettings = {
+      ...headersSettings,
+      cors: { ...headersSettings.cors!, allowedOrigins: ['https://www.example.com/path'] },
+      contentSecurityPolicy: { policy: "default-src 'self';\nimg-src *;", overridesOrigin: true },
+      customHeaders: [brokenHeader],
+    };
+    const { fetchMock, user } = await openForm(stored);
+    expect(screen.getByText(/^The value of X-Team has characters/)).toBeInTheDocument();
+    expect(screen.getByText(/^The value of Content-Security-Policy has a line/)).toBeVisible();
+
+    await user.click(screen.getByRole('checkbox', { name: 'Access-Control-Allow-Credentials' }));
+    await user.click(
+      screen.getByRole('checkbox', { name: 'Origin override for Content-Security-Policy' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Add header' }));
+    await user.type(screen.getByRole('textbox', { name: /^Header name 2/ }), 'X-Shop');
+    await save(user);
+
+    await screen.findByText('Response headers policy shop-headers was updated.');
+    expect(getRequestBodies(fetchMock, 'PUT', path)).toEqual([
+      {
+        ...stored,
+        cors: { ...stored.cors, allowsCredentials: true },
+        contentSecurityPolicy: { ...stored.contentSecurityPolicy, overridesOrigin: false },
+        customHeaders: [brokenHeader, { name: 'X-Shop', value: '', overridesOrigin: true }],
+        loaded: stored,
+      },
+    ]);
+  });
+
+  it('should clear what a change of the protection hides', async () => {
+    const stored: ResponseHeadersPolicySettings = {
+      ...headersSettings,
+      xssProtection: {
+        isEnabled: true,
+        blocks: true,
+        reportUri: 'https://www.example.com/r',
+        overridesOrigin: true,
+      },
+    };
+    const { fetchMock, user } = await openForm(stored);
+    expect(screen.getByText(/^The header also has the report URI/)).toBeInTheDocument();
+
+    await choose(user, /^Protection/, /^Enabled$/);
+    await save(user);
+
+    await screen.findByText('Response headers policy shop-headers was updated.');
+    expect(getRequestBodies(fetchMock, 'PUT', path)).toEqual([
+      expect.objectContaining({
+        xssProtection: { isEnabled: true, blocks: false, reportUri: null, overridesOrigin: true },
+      }),
+    ]);
+  });
+
+  it('should check the limits of CloudFront', async () => {
+    const customHeaders = Array.from({ length: 10 }, (_item, index) => ({
+      name: `X-Shop-${index}`,
+      value: '',
+      overridesOrigin: true,
+    }));
+    const { user } = await openForm({ ...headersSettings, customHeaders });
+
+    expect(screen.getByRole('button', { name: 'Add header' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    await user.type(
+      screen.getByRole('textbox', { name: /^Headers to remove/ }),
+      '{enter}content-length',
+    );
+    await user.click(screen.getByRole('checkbox', { name: 'Strict-Transport-Security' }));
+    await user.type(screen.getByRole('textbox', { name: /^Max age/ }), '00');
+    await save(user);
+
+    expect(
+      screen.getByText("CloudFront doesn't let a policy remove content-length."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^Enter a whole number of seconds up to 2147483647/)).toBeVisible();
   });
 });
 

@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import Checkbox from '@cloudscape-design/components/checkbox';
 import ColumnLayout from '@cloudscape-design/components/column-layout';
 import Container from '@cloudscape-design/components/container';
@@ -7,7 +8,11 @@ import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { InfoLink } from '../../../components/InfoLink';
-import { CACHE_KEY_OPTIONS, type CachePolicyValues } from './cache-policy-form';
+import {
+  CACHE_KEY_OPTIONS,
+  type CachePolicyValues,
+  hasSettingsWithoutCache,
+} from './cache-policy-form';
 import { COOKIES_PART, HEADERS_PART, QUERY_STRINGS_PART } from './name-choice';
 import { NameChoiceField } from './NameChoiceField';
 import { wildcardWarning } from './policy-form';
@@ -39,23 +44,32 @@ export function CachePolicyFields({
           </Header>
         }
       >
-        <ColumnLayout columns={3}>
-          {TTL_FIELDS.map(({ field, label, description }) => (
-            <FormField
-              key={field}
-              label={label}
-              description={description}
-              errorText={errors[field]}
-              stretch
-            >
-              <Input
-                value={values[field]}
-                inputMode="numeric"
-                onChange={({ detail }) => onChange({ [field]: detail.value })}
-              />
-            </FormField>
-          ))}
-        </ColumnLayout>
+        <SpaceBetween size="m">
+          <ColumnLayout columns={3}>
+            {TTL_FIELDS.map(({ field, label, description }) => (
+              <FormField
+                key={field}
+                label={label}
+                description={description}
+                errorText={errors[field]}
+                stretch
+              >
+                <Input
+                  value={values[field]}
+                  inputMode="numeric"
+                  onChange={({ detail }) => onChange({ [field]: detail.value })}
+                />
+              </FormField>
+            ))}
+          </ColumnLayout>
+          {hasSettingsWithoutCache(values) && (
+            <Alert type="info">
+              With 0 for all three, CloudFront doesn&apos;t cache. The emulator takes cache key
+              settings and compression formats then too, but AWS may refuse them. The managed policy
+              CachingDisabled has none.
+            </Alert>
+          )}
+        </SpaceBetween>
       </Container>
       <Container
         header={

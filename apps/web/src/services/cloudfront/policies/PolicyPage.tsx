@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
@@ -29,22 +30,28 @@ import type { PolicyForm, PolicySection } from './policy-form';
 import { isPolicyKind, POLICY_KINDS, policyLabel } from './policy-kinds';
 import { responseHeadersPolicyForm } from './response-headers-policy-form';
 
-function sectionsOf<Settings extends PolicyBase, Values extends PolicyBase>(
+interface PolicyTexts {
+  sections: PolicySection[];
+  problems: string[];
+}
+
+function textsOf<Settings extends PolicyBase, Values extends PolicyBase>(
   form: PolicyForm<Settings, Values>,
   settings: Settings,
-): PolicySection[] {
-  return form.sectionsOf(form.toValues(settings));
+): PolicyTexts {
+  const values = form.toValues(settings);
+  return { sections: form.sectionsOf(values), problems: form.problemsOf?.(values) ?? [] };
 }
 
 /** The API answers the settings of the kind that it was asked for. */
-function settingsSections(kind: PolicyKind, settings: PolicyBase): PolicySection[] {
+function policyTexts(kind: PolicyKind, settings: PolicyBase): PolicyTexts {
   switch (kind) {
     case 'cache':
-      return sectionsOf(cachePolicyForm, settings as CachePolicySettings);
+      return textsOf(cachePolicyForm, settings as CachePolicySettings);
     case 'origin-request':
-      return sectionsOf(originRequestPolicyForm, settings as OriginRequestPolicySettings);
+      return textsOf(originRequestPolicyForm, settings as OriginRequestPolicySettings);
     case 'response-headers':
-      return sectionsOf(responseHeadersPolicyForm, settings as ResponseHeadersPolicySettings);
+      return textsOf(responseHeadersPolicyForm, settings as ResponseHeadersPolicySettings);
   }
 }
 
@@ -52,6 +59,7 @@ function PolicyView({ kind, policy }: { kind: PolicyKind; policy: PolicyDetail<P
   const navigate = useNavigate();
   const [isDeleting, setIsDeleting] = useState(false);
   const { id, isManaged, settings } = policy;
+  const { sections, problems } = policyTexts(kind, settings);
 
   return (
     <ContentLayout
@@ -67,11 +75,16 @@ function PolicyView({ kind, policy }: { kind: PolicyKind; policy: PolicyDetail<P
             )
           }
         >
-          {isManaged ? policyLabel(settings.name) : settings.name}
+          {policyLabel(settings.name, isManaged)}
         </Header>
       }
     >
       <SpaceBetween size="l">
+        {problems.map((problem) => (
+          <Alert key={problem} type="warning">
+            {problem}
+          </Alert>
+        ))}
         <Container header={<Header variant="h2">Details</Header>}>
           <KeyValuePairs
             columns={4}
@@ -83,7 +96,7 @@ function PolicyView({ kind, policy }: { kind: PolicyKind; policy: PolicyDetail<P
             ]}
           />
         </Container>
-        {settingsSections(kind, settings).map(({ title, texts }) => (
+        {sections.map(({ title, texts }) => (
           <Container key={title} header={<Header variant="h2">{title}</Header>}>
             <KeyValuePairs
               columns={3}

@@ -60,6 +60,7 @@ export const cloudFrontPaths = {
   editLogDelivery: (id: string, deliveryId: string) =>
     distributionPath(id, `/logging/${encodeURIComponent(deliveryId)}/edit`),
   legacyLogging: (id: string) => distributionPath(id, '/logging/legacy'),
+  allPolicies: POLICIES,
   policies: (kind: PolicyKind = 'cache') => `${POLICIES}/${kind}`,
   createPolicy: (kind: PolicyKind) => `${POLICIES}/${kind}/create`,
   policy: (kind: PolicyKind, id: string) => `${POLICIES}/${kind}/${encodeURIComponent(id)}`,

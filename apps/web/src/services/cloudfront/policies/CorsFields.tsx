@@ -192,7 +192,7 @@ export function CorsFields({ cors, errors, onChange }: CorsFieldsProps) {
             </FormField>
             <Checkbox
               checked={cors.allowsCredentials}
-              description="Browsers accept it only together with single origins, not with all of them."
+              description="Browsers accept it only when you name the origins, headers and methods, and not with all of them."
               onChange={({ detail }) => onChange({ allowsCredentials: detail.checked })}
             >
               {CORS_LABELS.credentials}

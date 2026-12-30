@@ -97,6 +97,8 @@ export function useSettingsForm<
 
   return {
     values,
+    /** The fields as they are stored. Nothing for a new resource. */
+    opened: isNew ? undefined : opened,
     change: form.change,
     /** Empty until the first submit. */
     errors: hasSubmitted ? errors : ({} as Errors),

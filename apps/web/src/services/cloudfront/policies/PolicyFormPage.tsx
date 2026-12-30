@@ -43,7 +43,7 @@ function PolicyEditor<Settings extends PolicyBase, Values extends PolicyBase>({
 }: PolicyEditorProps<Settings, Values>) {
   const { label } = POLICY_KINDS[kind];
   const id = policy?.id ?? '';
-  const { values, change, errors, isNew, pageProps } = useSettingsForm<
+  const { values, opened, change, errors, isNew, pageProps } = useSettingsForm<
     PolicyDetail<Settings> | undefined,
     Settings,
     Values,
@@ -64,7 +64,7 @@ function PolicyEditor<Settings extends PolicyBase, Values extends PolicyBase>({
     reapply: form.reapply,
     describe: (shown) => describePolicy(form, shown),
   });
-  const fields = { values, errors, onChange: change };
+  const fields = { values, opened, errors, onChange: change };
 
   return (
     <FormPage
@@ -141,7 +141,7 @@ export function EditPolicyPage() {
           <Alert type="info" header="Managed by AWS">
             A managed policy can&apos;t be changed.{' '}
             <RouterLink href={cloudFrontPaths.policy(policyKind, policyId)}>
-              View {policyLabel(policy.settings.name)}
+              View {policyLabel(policy.settings.name, policy.isManaged)}
             </RouterLink>
           </Alert>
         ) : (

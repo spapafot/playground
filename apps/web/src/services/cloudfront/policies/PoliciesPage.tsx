@@ -29,7 +29,7 @@ function columnsOf(kind: PolicyKind): TableProps.ColumnDefinition<PolicySummary>
       header: 'Name',
       cell: ({ id, name, isManaged }) => (
         <RouterLink href={cloudFrontPaths.policy(kind, id)}>
-          {isManaged ? policyLabel(name) : name}
+          {policyLabel(name, isManaged)}
         </RouterLink>
       ),
       sortingField: 'name',
@@ -151,7 +151,8 @@ function PoliciesOfKind({ kind }: { kind: PolicyKind }) {
 }
 
 export function PoliciesPage() {
-  const { policyKind } = useParams();
+  // The side navigation leads here without a kind, so that it marks all of them
+  const { policyKind = 'cache' } = useParams();
   const navigate = useNavigate();
   if (!isPolicyKind(policyKind)) return <UnknownPolicyKind />;
   return (

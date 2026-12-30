@@ -22,8 +22,8 @@ interface PolicySelectProps {
   onChange: (policyId: string | null) => void;
 }
 
-function toOption({ id, name, description }: PolicyOption) {
-  return { value: id, label: policyLabel(name), description: description ?? undefined };
+function toOption({ id, name, description, isManaged }: PolicyOption) {
+  return { value: id, label: policyLabel(name, isManaged), description: description ?? undefined };
 }
 
 /** The name of a policy, or its ID while the names aren't there. */
@@ -35,7 +35,7 @@ export function usePolicyName({ keepsPrefix = false } = {}): (
   return (kind, id) => {
     const policy = data?.[kind].find((option) => option.id === id);
     if (!policy) return id;
-    return keepsPrefix ? policy.name : policyLabel(policy.name);
+    return keepsPrefix ? policy.name : policyLabel(policy.name, policy.isManaged);
   };
 }
 

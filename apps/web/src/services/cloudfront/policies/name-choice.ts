@@ -76,15 +76,10 @@ export function describeNameChoice(
   return option?.takesNames ? `${label}: ${linesOf(names).join(', ') || 'none'}` : label;
 }
 
-export function nameChoiceError(
-  values: NameChoiceValues,
-  options: readonly NameChoiceOption[],
-  { noun, singular }: NameChoicePart,
-): string | undefined {
-  if (!optionOf(options, values.behavior)?.takesNames) return undefined;
-  const names = linesOf(values.names);
+/** What is wrong with a list of names, which has one in each line. */
+export function namesError(text: string, { singular }: NameChoicePart): string | undefined {
+  const names = linesOf(text);
   if (names.length === 0) return `Enter at least one ${singular}.`;
-  if (names.length > MAX_NAMES) return `Enter up to ${MAX_NAMES} ${noun}.`;
   const isHeader = singular === HEADERS_PART.singular;
   const compared = isHeader ? names.map((name) => name.toLowerCase()) : names;
   if (new Set(compared).size < compared.length) return `Enter each ${singular} only once.`;
@@ -94,4 +89,15 @@ export function nameChoiceError(
   return names.some((name) => /^\*+$/.test(name))
     ? 'An asterisk alone is no name. Choose the setting for all of them.'
     : undefined;
+}
+
+export function nameChoiceError(
+  values: NameChoiceValues,
+  options: readonly NameChoiceOption[],
+  part: NameChoicePart,
+): string | undefined {
+  if (!optionOf(options, values.behavior)?.takesNames) return undefined;
+  return linesOf(values.names).length > MAX_NAMES
+    ? `Enter up to ${MAX_NAMES} ${part.noun}.`
+    : namesError(values.names, part);
 }

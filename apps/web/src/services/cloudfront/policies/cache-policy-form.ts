@@ -1,4 +1,5 @@
 import { errorsOfChanges, reapplyFields } from '../../../utils/edited-form';
+import { TTL_FIELDS, ttlErrors } from '../behaviors/ttl-errors';
 import type { CachePolicySettings } from '../cloudfront-types';
 import {
   COOKIES_PART,
@@ -14,7 +15,6 @@ import {
 import {
   baseErrors,
   NONE_OPTION,
-  type PolicyErrors,
   type PolicyForm,
   type PolicySection,
   withoutEmpty,
@@ -56,23 +56,13 @@ export const CACHE_KEY_OPTIONS: Readonly<
 };
 
 const NO_NAMES: NameChoiceValues = { behavior: NONE_OPTION.value, names: '' };
-const TTL_FIELDS = ['minTtl', 'maxTtl', 'defaultTtl'] as const;
-
-function ttlErrors(values: CachePolicyValues): PolicyErrors {
-  const errors: PolicyErrors = {};
-  for (const field of TTL_FIELDS) {
-    if (!/^\d+$/.test(values[field].trim())) errors[field] = 'Enter a whole number of seconds.';
-  }
-  if (Object.keys(errors).length > 0) return errors;
-  const [min, max, usual] = [
-    Number(values.minTtl),
-    Number(values.maxTtl),
-    Number(values.defaultTtl),
-  ];
-  if (min > max) return { maxTtl: "The maximum TTL can't be less than the minimum TTL." };
-  return usual < min || usual > max
-    ? { defaultTtl: 'Enter a value from the minimum to the maximum TTL.' }
-    : {};
+/** Whether the policy turns the cache off and still has settings for what is in it. */
+export function hasSettingsWithoutCache(values: CachePolicyValues): boolean {
+  const isOff = TTL_FIELDS.every((field) => /^0+$/.test(values[field].trim()));
+  const hasKeys = [values.headers, values.queryStrings, values.cookies].some(
+    ({ behavior }) => behavior !== NONE_OPTION.value,
+  );
+  return isOff && (hasKeys || values.supportsGzip || values.supportsBrotli);
 }
 
 export const cachePolicyForm: PolicyForm<CachePolicySettings, CachePolicyValues> = {

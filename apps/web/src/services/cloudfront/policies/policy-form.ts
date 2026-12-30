@@ -19,6 +19,8 @@ export interface PolicyForm<Settings extends PolicyBase, Values extends PolicyBa
   toValues: (settings: Settings) => Values;
   toSettings: (values: Values) => Settings;
   validate: (values: Values, opened: Values | undefined) => PolicyErrors;
+  /** What stored settings do that their values don't show, in whole sentences. */
+  problemsOf?: (values: Values) => string[];
   /** The settings after the name and the description. */
   sectionsOf: (values: Values) => PolicySection[];
   reapply?: (opened: Values, current: Values, reopened: Values) => Values;
@@ -46,8 +48,10 @@ export function baseErrors({ name, description }: PolicyBase): PolicyErrors {
   };
 }
 
-export function withoutEmpty(errors: PolicyErrors): PolicyErrors {
-  return Object.fromEntries(Object.entries(errors).filter(([, error]) => error !== undefined));
+export function withoutEmpty<Errors extends object>(errors: Errors): Errors {
+  return Object.fromEntries(
+    Object.entries(errors).filter(([, error]) => error !== undefined),
+  ) as Errors;
 }
 
 export function yesNo(isOn: boolean): string {

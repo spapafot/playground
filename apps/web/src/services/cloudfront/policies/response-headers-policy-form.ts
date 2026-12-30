@@ -1,10 +1,17 @@
-import { errorsOfChanges, type FieldTexts } from '../../../utils/edited-form';
+import { isSameValue } from '../../../utils/changed-fields';
+import type { FieldTexts } from '../../../utils/edited-form';
 import type {
   CorsSettings,
   PolicyHeader,
   ResponseHeadersPolicySettings,
 } from '../cloudfront-types';
 import { headerNameErrors } from '../header-names';
+import {
+  HEADER_VALUE_ERROR,
+  isHeaderValue,
+  joinLines,
+  responseHeaderProblem,
+} from '../header-values';
 import { linesOf } from './name-choice';
 import { baseErrors, type PolicyErrors, type PolicyForm, withoutEmpty, yesNo } from './policy-form';
 
@@ -43,7 +50,14 @@ export interface ResponseHeadersPolicyValues {
   };
   contentTypeOptions: { isOn: boolean; overridesOrigin: boolean };
   frameOptions: { isOn: boolean; option: string; overridesOrigin: boolean };
-  xssProtection: { isOn: boolean; mode: XssMode; reportUri: string; overridesOrigin: boolean };
+  xssProtection: {
+    isOn: boolean;
+    mode: XssMode;
+    /** As it is stored, also in a mode that doesn't need it. */
+    blocks: boolean;
+    reportUri: string;
+    overridesOrigin: boolean;
+  };
   referrerPolicy: { isOn: boolean; policy: string; overridesOrigin: boolean };
   contentSecurityPolicy: { isOn: boolean; policy: string; overridesOrigin: boolean };
   customHeaders: PolicyHeader[];
@@ -85,7 +99,13 @@ const MAX_RATE = 100;
 const RATE_PATTERN = /^\d{1,3}(?:\.\d{1,4})?$/;
 const ORIGIN_PATTERN = /^(?:https?:\/\/)?[A-Za-z0-9*._-]+(?::[\d*]+)?$/;
 const SECONDS_PATTERN = /^\d+$/;
-const SECONDS_ERROR = 'Enter a whole number of seconds.';
+/** CloudFront reads these numbers of seconds as an integer of 32 bits. */
+const MAX_SECONDS = 2_147_483_647;
+const SECONDS_ERROR = `Enter a whole number of seconds up to ${MAX_SECONDS}.`;
+export const MAX_CUSTOM_HEADERS = 10;
+/** CloudFront refuses a policy that removes one of these. */
+const FIXED_HEADERS_PATTERN =
+  /^(?:connection|content-encoding|content-length|expect|host|keep-alive|proxy-(?:authenticate|authorization|connection)|trailer|transfer-encoding|upgrade|via|warning|x-accel-(?:buffering|charset|limit-rate|redirect)|x-amz-cf-.*|x-amzn-(?:auth|cf-billing|cf-id|cf-xff|errortype|fle-profile|header-count|header-order|lambda-integration-tag|requestid)|x-edge-.*|x-forwarded-proto|x-real-ip)$/i;
 
 const NEW_CORS: CorsValues = {
   isOn: false,
@@ -115,7 +135,13 @@ const NEW_VALUES: ResponseHeadersPolicyValues = {
   },
   contentTypeOptions: { isOn: false, overridesOrigin: true },
   frameOptions: { isOn: false, option: 'SAMEORIGIN', overridesOrigin: true },
-  xssProtection: { isOn: false, mode: 'block', reportUri: '', overridesOrigin: true },
+  xssProtection: {
+    isOn: false,
+    mode: 'block',
+    blocks: true,
+    reportUri: '',
+    overridesOrigin: true,
+  },
   referrerPolicy: {
     isOn: false,
     policy: 'strict-origin-when-cross-origin',
@@ -207,6 +233,7 @@ function toValues(settings: ResponseHeadersPolicySettings): ResponseHeadersPolic
       ? {
           isOn: true,
           mode: xssModeOf(xss),
+          blocks: xss.blocks,
           reportUri: xss.reportUri ?? '',
           overridesOrigin: xss.overridesOrigin,
         }
@@ -252,8 +279,8 @@ function toSettings(values: ResponseHeadersPolicyValues): ResponseHeadersPolicyS
     xssProtection: xss.isOn
       ? {
           isEnabled: xss.mode !== 'disabled',
-          blocks: xss.mode === 'block',
-          reportUri: xss.mode === 'report' ? xss.reportUri.trim() : null,
+          blocks: xss.blocks,
+          reportUri: xss.reportUri.trim() || null,
           overridesOrigin: xss.overridesOrigin,
         }
       : null,
@@ -261,7 +288,7 @@ function toSettings(values: ResponseHeadersPolicyValues): ResponseHeadersPolicyS
       ? { policy: referrer.policy, overridesOrigin: referrer.overridesOrigin }
       : null,
     contentSecurityPolicy: content.isOn
-      ? { policy: content.policy.trim(), overridesOrigin: content.overridesOrigin }
+      ? { policy: joinLines(content.policy), overridesOrigin: content.overridesOrigin }
       : null,
     customHeaders: values.customHeaders.map((header) => ({ ...header, name: header.name.trim() })),
     removedHeaders: linesOf(values.removedHeaders),
@@ -272,85 +299,175 @@ function toSettings(values: ResponseHeadersPolicyValues): ResponseHeadersPolicyS
   };
 }
 
+/** What another choice of the field "Protection" writes. The values that it hides are cleared. */
+export function changeXssMode(
+  xss: ResponseHeadersPolicyValues['xssProtection'],
+  mode: XssMode,
+): ResponseHeadersPolicyValues['xssProtection'] {
+  return {
+    ...xss,
+    mode,
+    blocks: mode === 'block',
+    reportUri: mode === 'report' ? xss.reportUri : '',
+  };
+}
+
 function headerLinesError(text: string): string | undefined {
   const names = linesOf(text);
   if (names.length === 0) return 'Enter at least one header.';
   return Object.values(headerNameErrors(names))[0];
 }
 
-function corsErrors(cors: CorsValues): PolicyErrors {
-  if (!cors.isOn) return {};
-  const origins = linesOf(cors.originNames);
-  let originNames: string | undefined;
-  if (cors.origins !== 'all') {
-    if (origins.length === 0) originNames = 'Enter at least one origin.';
-    else if (!origins.every((origin) => ORIGIN_PATTERN.test(origin))) {
-      originNames = 'Enter origins such as https://www.example.com, without a path.';
-    }
-  }
-  return {
-    originNames,
-    headerNames: cors.headers === 'some' ? headerLinesError(cors.headerNames) : undefined,
-    methodNames:
-      cors.methods === 'some' && cors.methodNames.length === 0 ? 'Choose a method.' : undefined,
-    exposedNames: cors.exposed === 'some' ? headerLinesError(cors.exposedNames) : undefined,
-    corsMaxAge:
-      cors.maxAge.trim() && !SECONDS_PATTERN.test(cors.maxAge.trim()) ? SECONDS_ERROR : undefined,
-  };
+function secondsError(text: string): string | undefined {
+  const seconds = text.trim();
+  return SECONDS_PATTERN.test(seconds) && Number(seconds) <= MAX_SECONDS
+    ? undefined
+    : SECONDS_ERROR;
 }
 
-/** Errors of custom headers have the position in their name. */
+function originNamesError({ origins, originNames }: CorsValues): string | undefined {
+  if (origins === 'all') return undefined;
+  const names = linesOf(originNames);
+  if (names.length === 0) return 'Enter at least one origin.';
+  return names.every((name) => ORIGIN_PATTERN.test(name))
+    ? undefined
+    : 'Enter origins such as https://www.example.com, without a path.';
+}
+
+function removedHeadersError(text: string): string | undefined {
+  const names = linesOf(text);
+  const fixed = names.find((name) => FIXED_HEADERS_PATTERN.test(name));
+  if (fixed) return `CloudFront doesn't let a policy remove ${fixed}.`;
+  return names.length > 0 ? headerLinesError(text) : undefined;
+}
+
+/** Errors and warnings of custom headers have the position in their name. */
 export function customHeaderErrorName(index: number): string {
   return `customHeader${index}`;
 }
+
+export function customHeaderValueName(index: number): string {
+  return `customHeaderValue${index}`;
+}
+
+function customHeaderErrors(
+  headers: readonly PolicyHeader[],
+  stored: readonly PolicyHeader[] = [],
+): PolicyErrors {
+  const nameErrors = headerNameErrors(
+    headers.map(({ name }) => name),
+    stored.map(({ name }) => name),
+  );
+  const storedValues = stored.map(({ value }) => value);
+  return Object.fromEntries(
+    headers.flatMap(({ value }, index) => [
+      [customHeaderErrorName(index), nameErrors[index]],
+      [
+        customHeaderValueName(index),
+        isHeaderValue(value) || storedValues.includes(value) ? undefined : HEADER_VALUE_ERROR,
+      ],
+    ]),
+  );
+}
+
+function reportUriError({ isOn, mode, reportUri }: ResponseHeadersPolicyValues['xssProtection']) {
+  if (!isOn || mode !== 'report') return undefined;
+  if (!reportUri.trim()) return 'Enter the URI that gets the reports.';
+  return isHeaderValue(reportUri) ? undefined : HEADER_VALUE_ERROR;
+}
+
+function contentPolicyError({
+  isOn,
+  policy,
+}: ResponseHeadersPolicyValues['contentSecurityPolicy']): string | undefined {
+  if (!isOn) return undefined;
+  if (!policy.trim()) return 'Enter a policy.';
+  return isHeaderValue(joinLines(policy)) ? undefined : HEADER_VALUE_ERROR;
+}
+
+/**
+ * What each error is about. A header of the form is one value with several fields, and a stored
+ * one that the form would refuse must not block a change of another field.
+ */
+const ERROR_SOURCES: Readonly<Record<string, (values: ResponseHeadersPolicyValues) => unknown>> = {
+  name: ({ name }) => name,
+  description: ({ description }) => description,
+  originNames: ({ cors }) => [cors.isOn, cors.origins, cors.originNames],
+  headerNames: ({ cors }) => [cors.isOn, cors.headers, cors.headerNames],
+  methodNames: ({ cors }) => [cors.isOn, cors.methods, cors.methodNames],
+  exposedNames: ({ cors }) => [cors.isOn, cors.exposed, cors.exposedNames],
+  corsMaxAge: ({ cors }) => [cors.isOn, cors.maxAge],
+  transportMaxAge: ({ strictTransportSecurity: { isOn, maxAge } }) => [isOn, maxAge],
+  reportUri: ({ xssProtection: { isOn, mode, reportUri } }) => [isOn, mode, reportUri],
+  contentPolicy: ({ contentSecurityPolicy: { isOn, policy } }) => [isOn, policy],
+  removedHeaders: ({ removedHeaders }) => removedHeaders,
+  samplingRate: ({ serverTiming }) => serverTiming,
+};
 
 function validate(
   values: ResponseHeadersPolicyValues,
   opened: ResponseHeadersPolicyValues | undefined,
 ): PolicyErrors {
-  const { strictTransportSecurity: transport, xssProtection: xss, serverTiming } = values;
-  const { contentSecurityPolicy: content } = values;
-  const headerErrors = headerNameErrors(values.customHeaders.map(({ name }) => name));
-  const removed = linesOf(values.removedHeaders);
+  const { cors, strictTransportSecurity: transport, serverTiming } = values;
   const rate = serverTiming.samplingRate.trim();
-  const errors = withoutEmpty({
+  const errors: PolicyErrors = {
     ...baseErrors(values),
-    ...corsErrors(values.cors),
-    transportMaxAge:
-      transport.isOn && !SECONDS_PATTERN.test(transport.maxAge.trim()) ? SECONDS_ERROR : undefined,
-    reportUri:
-      xss.isOn && xss.mode === 'report' && !xss.reportUri.trim()
-        ? 'Enter the URI that gets the reports.'
-        : undefined,
-    contentPolicy: content.isOn && !content.policy.trim() ? 'Enter a policy.' : undefined,
-    ...Object.fromEntries(
-      Object.entries(headerErrors).map(([index, error]) => [
-        customHeaderErrorName(Number(index)),
-        error,
-      ]),
-    ),
-    removedHeaders: removed.length > 0 ? headerLinesError(values.removedHeaders) : undefined,
+    ...(cors.isOn && {
+      originNames: originNamesError(cors),
+      headerNames: cors.headers === 'some' ? headerLinesError(cors.headerNames) : undefined,
+      methodNames:
+        cors.methods === 'some' && cors.methodNames.length === 0 ? 'Choose a method.' : undefined,
+      exposedNames: cors.exposed === 'some' ? headerLinesError(cors.exposedNames) : undefined,
+      corsMaxAge: cors.maxAge.trim() ? secondsError(cors.maxAge) : undefined,
+    }),
+    transportMaxAge: transport.isOn ? secondsError(transport.maxAge) : undefined,
+    reportUri: reportUriError(values.xssProtection),
+    contentPolicy: contentPolicyError(values.contentSecurityPolicy),
+    removedHeaders: removedHeadersError(values.removedHeaders),
     samplingRate:
       serverTiming.isOn && (!RATE_PATTERN.test(rate) || Number(rate) > MAX_RATE)
         ? `Enter a number from 0 to ${MAX_RATE} with up to four decimal places.`
         : undefined,
+  };
+  const ofChanges = Object.entries(errors).filter(([name]) => {
+    const sourceOf = ERROR_SOURCES[name];
+    return !opened || !sourceOf || !isSameValue(sourceOf(values), sourceOf(opened));
   });
-  return errorsOfChanges(errors, values, opened, {
-    originNames: ['cors'],
-    headerNames: ['cors'],
-    methodNames: ['cors'],
-    exposedNames: ['cors'],
-    corsMaxAge: ['cors'],
-    transportMaxAge: ['strictTransportSecurity'],
-    reportUri: ['xssProtection'],
-    contentPolicy: ['contentSecurityPolicy'],
+  return withoutEmpty({
+    ...Object.fromEntries(ofChanges),
+    ...customHeaderErrors(values.customHeaders, opened?.customHeaders),
+  });
+}
+
+/**
+ * What stored values do that the form would refuse today, by the names of the errors. A value that
+ * the user changed has an error instead.
+ */
+export function storedHeaderWarnings(
+  values: ResponseHeadersPolicyValues,
+  opened: ResponseHeadersPolicyValues | undefined,
+): PolicyErrors {
+  if (!opened) return {};
+  const { xssProtection: xss, contentSecurityPolicy: content } = values;
+  const storedValues = opened.customHeaders.map(({ value }) => value);
+  return withoutEmpty({
+    reportUri:
+      xss.isOn && xss.reportUri === opened.xssProtection.reportUri
+        ? responseHeaderProblem('X-XSS-Protection', xss.reportUri)
+        : undefined,
+    contentPolicy:
+      content.isOn && content.policy === opened.contentSecurityPolicy.policy
+        ? responseHeaderProblem('Content-Security-Policy', content.policy)
+        : undefined,
     ...Object.fromEntries(
-      Object.keys(headerErrors).map((index) => [
-        customHeaderErrorName(Number(index)),
-        ['customHeaders'] as const,
-      ]),
+      values.customHeaders
+        .map(({ name, value }, index) => ({ name, value, index }))
+        .filter(({ value }) => storedValues.includes(value))
+        .map(({ name, value, index }) => [
+          customHeaderValueName(index),
+          responseHeaderProblem(name, value),
+        ]),
     ),
-    samplingRate: ['serverTiming'],
   });
 }
 
@@ -395,10 +512,9 @@ function describeSecurityHeaders(values: ResponseHeadersPolicyValues) {
   ]
     .filter(Boolean)
     .join('; ');
-  const xssText =
-    xss.mode === 'report'
-      ? `${XSS_MODE_LABELS.report}: ${xss.reportUri}`
-      : XSS_MODE_LABELS[xss.mode];
+  const xssLabel = XSS_MODE_LABELS[xss.mode];
+  const reportText = xss.mode === 'report' ? xssLabel : `${xssLabel}, with a report URI`;
+  const xssText = xss.reportUri ? `${reportText}: ${xss.reportUri}` : xssLabel;
   const describe = (header: { isOn: boolean; overridesOrigin: boolean }, text: string) =>
     header.isOn ? describeOverride(text, header.overridesOrigin) : OFF;
   return {
@@ -419,6 +535,7 @@ export const responseHeadersPolicyForm: PolicyForm<
   toValues,
   toSettings,
   validate,
+  problemsOf: (values) => Object.values(storedHeaderWarnings(values, values)) as string[],
   sectionsOf: (values) => [
     { title: 'Cross-origin resource sharing (CORS)', texts: describeCors(values.cors) },
     { title: 'Security headers', texts: describeSecurityHeaders(values) },

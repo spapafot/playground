@@ -253,8 +253,8 @@ export const help: ServiceHelp = {
       kept in the cache.
 
       CloudFront can add headers of its own, such as CloudFront-Viewer-Country. The emulator sends
-      the ones about the country, the address and the protocol of the viewer. The country is always
-      US.
+      the ones about the country, the address and the protocol of the viewer. The country is US,
+      unless the viewer sends another one in this header.
     `,
     'Cross-origin resource sharing (CORS)': `
       Lets pages of other sites read the answers. The headers go only to requests that have an
