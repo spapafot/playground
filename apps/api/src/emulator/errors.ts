@@ -96,6 +96,10 @@ const STATUS_BY_ERROR_NAME = new Map<string, ApiError['status']>([
   ['StateMachineDeleting', 409],
   ['ExecutionAlreadyExists', 409],
   ['ExecutionNotRedrivable', 409],
+  // Route 53 answers 400 for these
+  ['HostedZoneNotEmpty', 409],
+  ['CidrCollectionAlreadyExistsException', 409],
+  ['CidrCollectionInUseException', 409],
 ]);
 
 // RDS faults that collide with the resource's current state (InvalidDBInstanceStateFault,

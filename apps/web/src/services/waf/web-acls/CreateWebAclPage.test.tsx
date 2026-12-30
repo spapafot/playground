@@ -178,6 +178,12 @@ describe('CreateWebAclPage', () => {
 
     expect(section).toHaveAttribute('aria-expanded', 'true');
     expect(getRequestBodies(fetchMock, 'POST', CREATE_ROUTE)).toEqual([]);
+
+    const header = screen.getByRole('textbox', { name: 'Header name 1' });
+    await user.clear(header);
+    await user.type(header, 'reason');
+
+    expect(section).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('should refuse the name that WAF uses for metrics of its own', async () => {

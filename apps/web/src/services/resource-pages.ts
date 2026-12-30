@@ -13,6 +13,7 @@ import { iamPaths } from './iam/iam-paths';
 import { kinesisPaths } from './kinesis/kinesis-paths';
 import { kmsPaths } from './kms/kms-paths';
 import { lambdaPaths } from './lambda/lambda-paths';
+import { route53Paths } from './route53/route53-paths';
 import { s3Paths } from './s3/s3-paths';
 import { secretsManagerPaths } from './secretsmanager/secretsmanager-paths';
 import { snsPaths } from './sns/sns-paths';
@@ -117,6 +118,11 @@ const PAGES = new Map<string, FindPage>(
       resourceOf(arn).startsWith('/domainnames/')
         ? apigatewayPaths.domainName(arn.split(':')[ACCOUNT_SEGMENT] ? 'rest' : 'http', name)
         : null,
+    route53: (arn, name) => {
+      if (arn.includes(':hostedzone/')) return route53Paths.hostedZone(name);
+      if (arn.includes(':healthcheck/')) return route53Paths.healthCheck(name);
+      return arn.includes(':cidrcollection/') ? route53Paths.cidrCollection(name) : null;
+    },
     ssm: (arn, name) => (arn.includes(':parameter/') ? ssmPaths.parameter(name) : null),
     states: (arn) => {
       // "stateMachine:<name>", also with a version or an alias, and "execution:<name>:<execution>"

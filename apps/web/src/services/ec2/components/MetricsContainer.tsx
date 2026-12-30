@@ -30,6 +30,8 @@ export interface MetricWidget {
   id: string;
   title: string;
   unit: string;
+  /** The ends of the y axis, for a metric that has only a few values, such as 0 and 1. */
+  yDomain?: readonly [number, number];
 }
 
 interface MetricsContainerProps {
@@ -64,6 +66,7 @@ function MetricGraphs({
             status={query.isPending ? 'loading' : 'finished'}
             ariaLabel={`${widget.title} graph`}
             unit={widget.unit}
+            yDomain={widget.yDomain}
           />
         </section>
       ))}

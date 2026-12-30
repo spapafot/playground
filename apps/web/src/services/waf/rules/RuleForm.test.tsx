@@ -248,6 +248,13 @@ describe('a new rule', () => {
 
     for (const section of sections) expect(section).toHaveAttribute('aria-expanded', 'true');
     expect(getRequestBodies(fetchMock, 'POST', RULES_ROUTE)).toEqual([]);
+
+    // The first correct character must not close the section below the cursor
+    await user.clear(code);
+    await user.type(code, '403');
+    await user.type(screen.getByRole('textbox', { name: 'Label 1' }), 'seen');
+
+    for (const section of sections) expect(section).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('should build a rule from two statements', async () => {

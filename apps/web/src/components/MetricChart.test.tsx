@@ -75,6 +75,31 @@ describe('MetricChart', () => {
     expect(screen.getAllByText('Duration > 100').length).toBeGreaterThan(0);
   });
 
+  it('should show the whole y axis that is asked for, also when every value is 0', () => {
+    // Arrange
+    const series: MetricSeries[] = [
+      { id: 'm1', label: 'Status', points: [{ timestamp: '2026-11-15T09:10:00.000Z', value: 0 }] },
+    ];
+    const chart = (yDomain?: readonly [number, number]) => (
+      <MetricChart
+        series={series}
+        startTime={START}
+        endTime={END}
+        status="finished"
+        ariaLabel="Status"
+        yDomain={yDomain}
+      />
+    );
+    const { rerender } = render(chart());
+    expect(screen.queryByText('1')).not.toBeInTheDocument();
+
+    // Act
+    rerender(chart([0, 1]));
+
+    // Assert
+    expect(screen.getAllByText('1').length).toBeGreaterThan(0);
+  });
+
   it('should show the error text with a retry button when loading failed', () => {
     // Act
     render(

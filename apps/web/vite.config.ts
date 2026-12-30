@@ -95,5 +95,7 @@ export default defineConfig({
     css: false,
     restoreMocks: true,
     testTimeout: TEST_TIMEOUT_MS,
+    // One worker per CPU core, the default, slows down everything else on the computer
+    maxWorkers: 4,
   },
 });

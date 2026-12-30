@@ -15,7 +15,7 @@ import {
   type SpotInterruptionBehavior,
   type SpotRequestType,
 } from './launch-advanced';
-import { ErrorOpenedSection } from './ErrorOpenedSection';
+import { ErrorOpenedSection } from '../../../components/ErrorOpenedSection';
 import type { LaunchFormMode } from './launch-draft';
 import { ChoiceField, DONT_INCLUDE_LABEL } from './launch-fields';
 

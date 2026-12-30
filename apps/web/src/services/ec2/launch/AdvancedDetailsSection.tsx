@@ -17,7 +17,7 @@ import { usePlacementGroups } from '../placement-groups/placement-groups-queries
 import type { InstanceTypeSummary } from '../shared/ec2-shared-types';
 import { CapacityReservationFields } from './CapacityReservationFields';
 import { CpuOptionsFields } from './CpuOptionsFields';
-import { ErrorOpenedSection } from './ErrorOpenedSection';
+import { ErrorOpenedSection } from '../../../components/ErrorOpenedSection';
 import { purchasingOptionOf } from './launch-advanced';
 import type { Switch } from '../launch-templates/launch-templates-types';
 import {
