@@ -8,17 +8,21 @@ Saved console pages of 2026-12-29: the list of distributions with its dialogs, t
 
 Built without a capture (from console conventions):
 
-- "Create origin group" and "Edit origin group".
+- "Create origin group" and "Edit origin group", and a filled table of origin groups.
 - "Edit origin", "Edit behavior" and "Edit custom error response". They have the fields of the create form.
 - The page of an origin access control, and the dialog that edits one.
 - The page that lists a distribution as disabled, and every message after a save.
 - Every message about an input that is not valid, and the warning about a change that was made elsewhere.
 - The alert about the policy of a bucket, on the tab "Origins".
+- The dialog "Manage tags".
+- The origin type "Lambda function URL" of the wizard, and the button "Use website endpoint".
+- The warning about an origin domain that nothing in the emulator answers for.
+- The buttons "Enable", "Disable" and "Delete" on the page of a distribution, and the question about an order of behaviors that isn't saved.
 - The delete dialogs of origins, origin groups, behaviors, error responses and origin access controls.
 
 ## Shared chrome
 
-- **Browser title:** the name of the page, followed by "| CloudFront | `<region>`".
+- **Browser title:** the name of the page, followed by "| CloudFront | `<region>`". The console keeps "Distributions" on every page of a distribution.
 - **Breadcrumbs:** "CloudFront" > "Distributions" > `<distribution ID>` > the page.
 - **Side nav:** "Distributions", and "Origin access" in the group "Security". The forms open with the nav closed, "Create origin" too, where the console leaves it open.
 - **Missing values** are "-".
@@ -125,7 +129,7 @@ Left out: the logging rows, "Cache tag header", "Continuous deployment" and the 
 - Left out: "Enable origin mutual TLS".
 - The name can't be changed later, because behaviors and origin groups use it.
 
-### Create origin group (convention)
+### Create origin group (built without a capture)
 
 "Name", "Primary origin", "Secondary origin" and "Failover criteria": 400, 403, 404, 416, 429, 500, 502, 503, 504.
 
@@ -161,7 +165,7 @@ Left out: the logging rows, "Cache tag header", "Continuous deployment" and the 
 
 - "Origin access controls": "View details", "Edit", "Delete", "Create control setting". Columns: ID, Name, Origin type, Description. The console has a second tab, "Identities (legacy)".
 - Dialog "Create new OAC": "Name" ("The name must be unique. Valid characters: letters, numbers and most special characters. Use up to 64 characters."), "Description - optional" ("The description can have up to 256 characters."), "Signing behavior" (Do not sign requests, Sign requests (recommended) with "Do not override authorization header"), "Origin type" (S3, Lambda) and "Use SigV4a signing protocol". The dialog that opens from an origin has "Use SigV4a signing protocol" too, which the console shows only on the page "Origin access".
-- The page of a control (convention) has its settings and the origins that use it.
+- The page of a control (built without a capture) has its settings and the origins that use it.
 
 ## Emulator behaviour
 

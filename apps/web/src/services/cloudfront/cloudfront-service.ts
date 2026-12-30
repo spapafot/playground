@@ -3,10 +3,7 @@ import { lazy } from 'react';
 import { SERVICE_ICONS } from '../../components/service-icons';
 import type { Breadcrumb, RouteParams, ServiceDefinition } from '../types';
 import { CLOUDFRONT_BASE_PATH, cloudFrontPaths } from './cloudfront-paths';
-import {
-  AccessControlBreadcrumbs,
-  DistributionBreadcrumbs,
-} from './distribution/CloudFrontBreadcrumbs';
+import { AccessControlBreadcrumbs } from './origin-access/AccessControlBreadcrumbs';
 
 const DistributionsPage = lazy(async () => ({
   default: (await import('./list/DistributionsPage')).DistributionsPage,
@@ -94,7 +91,6 @@ function formRoute(
       ...distributionBreadcrumbs(params),
       { text: title, href: `${cloudFrontPaths.distribution(distributionIdOf(params))}/${part}` },
     ],
-    breadcrumbGroup: DistributionBreadcrumbs,
     closesNavigation: true,
   };
 }
@@ -140,7 +136,6 @@ export const cloudFrontService: ServiceDefinition = {
       component: DistributionPage,
       pageTitle: distributionIdOf,
       breadcrumbs: distributionBreadcrumbs,
-      breadcrumbGroup: DistributionBreadcrumbs,
     },
     formRoute('edit', 'Edit settings', EditSettingsPage),
     formRoute('origins/create', 'Create origin', CreateOriginPage),
@@ -164,7 +159,6 @@ export const cloudFrontService: ServiceDefinition = {
           { text: invalidationId, href: cloudFrontPaths.invalidation(id, invalidationId) },
         ];
       },
-      breadcrumbGroup: DistributionBreadcrumbs,
     },
     {
       path: cloudFrontPaths.originAccess,

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { errorBody, getRequestBodies, renderApp } from '../../../test/test-utils';
 import {
   DISTRIBUTION_API,
+  DISTRIBUTION_ID,
   DISTRIBUTION_PATH,
   mockChangedElsewhere,
   mockCloudFront,
@@ -16,12 +17,14 @@ const INVALIDATIONS = `${DISTRIBUTION_API}/invalidations`;
 const invalidation = { id: 'I1', status: 'Completed', createdAt: '2027-01-05T10:00:00.000Z' };
 
 describe('the page of a distribution', () => {
-  it('should show the settings, and the name in place of the ID', async () => {
+  it('should show the settings, with the name in the heading and the ID in the breadcrumb', async () => {
     mockCloudFront();
 
     renderApp(DISTRIBUTION_PATH);
 
     expect(await screen.findByRole('heading', { name: /^shop/ })).toBeInTheDocument();
+    const breadcrumbs = screen.getByRole('navigation', { name: 'Breadcrumbs' });
+    expect(within(breadcrumbs).getAllByText(DISTRIBUTION_ID)).not.toHaveLength(0);
     for (const text of ['Use only North America and Europe', 'index.html', 'No domains']) {
       expect(screen.getByText(text)).toBeInTheDocument();
     }
