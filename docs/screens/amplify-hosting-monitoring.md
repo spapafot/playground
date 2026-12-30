@@ -78,6 +78,7 @@ In the navbar, "Access control" and "Firewall" sit under "Hosting", but their cr
 - h1 "Add domain", the same secondary text as Custom domains.
 - A full-width search combobox (search icon; placeholder and hidden label "Enter your root domain (e.g. yourdomain.com)") with a refresh icon button on its right (title "Refresh hosted zones"). Its options are the public hosted zones of Playground's Route 53, each name once; typing any domain is allowed (convention). When the list can't be loaded, a line under the field says why, and a typed domain still works.
 - Info line with an info icon: "Enter the name of your root domain".
+- Below it, Playground's own sentence: "When Route 53 has a hosted zone for the domain, the emulator writes a CNAME record for each subdomain into it, in place of a CNAME record of the same name, and deletes these records with the domain."
 - Footer (divider): "Cancel" (normal), "Check domain availability" (primary, disabled until the field has a value).
 
 ### Domain setup after "Check domain availability" (built without a capture)

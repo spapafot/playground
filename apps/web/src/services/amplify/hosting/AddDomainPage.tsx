@@ -127,6 +127,11 @@ function AddDomainForm({ app }: AppPageContentProps) {
           <Icon name="info" size={14} />
           <Text variation="secondary">Enter the name of your root domain</Text>
         </div>
+        <Text variation="secondary">
+          When Route 53 has a hosted zone for the domain, the emulator writes a CNAME record for
+          each subdomain into it, in place of a CNAME record of the same name, and deletes these
+          records with the domain.
+        </Text>
         {hostedZones.isError && (
           <Text variation="warning">
             The hosted zones couldn&apos;t be loaded: {hostedZones.error.message} Enter the domain

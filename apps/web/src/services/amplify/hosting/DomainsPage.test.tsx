@@ -260,6 +260,25 @@ describe('AddDomainPage', () => {
     expect(check).toBeDisabled();
   });
 
+  it('should tell what the emulator does with the records of the hosted zone', async () => {
+    // Arrange
+    mockApi({
+      ...appRoutes(),
+      [DOMAINS_PATH]: { body: { domains: [] } },
+      [HOSTED_ZONES_PATH]: { body: { hostedZones: [] } },
+    });
+
+    // Act
+    openAddDomain();
+
+    // Assert
+    expect(
+      await screen.findByText(
+        'When Route 53 has a hosted zone for the domain, the emulator writes a CNAME record for each subdomain into it, in place of a CNAME record of the same name, and deletes these records with the domain.',
+      ),
+    ).toBeVisible();
+  });
+
   it('should offer each public hosted zone once, also one that a refresh finds', async () => {
     // Arrange
     let zones = [
