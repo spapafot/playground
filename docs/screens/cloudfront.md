@@ -369,6 +369,7 @@ Header values that aren't sent or that make requests fail have an alert at the t
 - The emulator takes ECDSA keys and refuses every signature that was made with one. It refuses RSA signatures with SHA-256 too, which CloudFront takes.
 - With a trusted signer the emulator asks for no signature, so everybody gets the content. A behavior that also has a key group asks for one.
 - The emulator takes a public key with P-384 and a key without a name. AWS refuses both, and so does the form.
+- CloudFront keeps the line ends of a public key (LF, CRLF or CR) and refuses an edit that sends other ones as a change of the key (400). An answer names them only in its raw text, because XML makes LF of all of them. So Playground tries the three when it saves a description.
 - The names of public keys and key groups are unique, and upper and lower case count. A public key that is in a group can't be deleted (409), and neither can a key group that a behavior trusts (409).
 - A distribution can trust four key groups at most, over all its behaviors.
 - Access logs arrive in the bucket a few seconds after a request, as a compressed file for each request. The folders AWSLogs, the account and `cloudfront` stand below the prefix of the bucket too. AWS leaves them out when there is a prefix.

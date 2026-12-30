@@ -27,11 +27,11 @@ function createRsaKeyPair(): KeyPair {
   return generateKeyPairSync('rsa', { modulusLength: 2048 });
 }
 
-async function createKey({ publicKey }: KeyPair): Promise<string> {
+async function createKey({ publicKey }: KeyPair, lineEnd = '\n'): Promise<string> {
   const { publicKey: created } = await expectOk('POST', '/public-keys', {
     name: uniqueName(LIVE_PREFIX),
     description: '',
-    encodedKey: publicKey.export({ type: 'spki', format: 'pem' }),
+    encodedKey: String(publicKey.export({ type: 'spki', format: 'pem' })).replaceAll('\n', lineEnd),
   });
   keyIds.push(created.id);
   return created.id;
@@ -150,5 +150,14 @@ describeLive('CloudFront key groups (live)', () => {
       description: 'For signed cookies',
       keyGroups: [{ id: groupId, name: expect.any(String) }],
     });
+  });
+
+  it('should describe a key that is stored with the line ends of Windows', async () => {
+    const id = await createKey(createRsaKeyPair(), '\r\n');
+
+    await expectOk('PUT', `/public-keys/${id}`, { description: 'Pasted on Windows' });
+
+    const { publicKey } = await expectOk('GET', `/public-keys/${id}`);
+    expect(publicKey.description).toBe('Pasted on Windows');
   });
 });
