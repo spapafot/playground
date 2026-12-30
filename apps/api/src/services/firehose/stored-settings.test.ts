@@ -173,6 +173,24 @@ describe('the processors of a stream', () => {
     ]);
   });
 
+  it('should drop the log processing with the decompression, whatever it is set to', async () => {
+    mockStream(
+      processedStream(
+        processor('Decompression', { CompressionFormat: 'GZIP' }),
+        processor('CloudWatchLogProcessing', { DataMessageExtraction: 'false' }),
+        LAMBDA,
+      ),
+    );
+
+    const { update } = await saveChange('transformation', (loaded) => ({
+      ...loaded,
+      decompressesLogs: false,
+    }));
+
+    // Alone it refuses every record that does not come from CloudWatch Logs
+    expect(update?.ProcessingConfiguration?.Processors).toEqual([LAMBDA]);
+  });
+
   it('should not run a processor that is turned off when another one is turned on', async () => {
     mockStream(
       describedStream({

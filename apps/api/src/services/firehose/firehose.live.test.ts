@@ -664,6 +664,32 @@ describeLive('Amazon Data Firehose against the emulator', () => {
       const streamName = await createStream('logs');
       const { transformation, arn } = await readStream(streamName);
       await send('PUT', `/streams/${streamName}/transformation`, {
+  it(
+    'should take every record again once the decompression is off',
+    async () => {
+      const streamName = await createStreamElsewhere('plain', {
+        Prefix: 'plain/',
+        BufferingHints: { SizeInMBs: 1, IntervalInSeconds: 0 },
+        ProcessingConfiguration: {
+          Enabled: true,
+          Processors: [
+            processor('Decompression', { CompressionFormat: 'GZIP' }),
+            processor('CloudWatchLogProcessing', { DataMessageExtraction: 'false' }),
+          ],
+        },
+      });
+      const { transformation } = await readStream(streamName);
+      await send('PUT', `/streams/${streamName}/transformation`, {
+        value: { ...transformation, decompressesLogs: false },
+        loaded: transformation,
+      });
+      await put(streamName, 'no log event');
+
+      expect((await firstObject('plain/')).text).toBe('no log event');
+    },
+    TIMEOUT_MS,
+  );
+
         value: { ...transformation, decompressesLogs: true, extractsMessages: true },
         loaded: transformation,
       });

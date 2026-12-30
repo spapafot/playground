@@ -128,6 +128,9 @@ Firehose has one switch for all processors (the function, the decompression, the
 - Even with an interval of 0 the records go out after about a second.
 - The new line delimiter comes between the records of an object, not after the last one.
 - JQ takes some keys only in quotation marks: one with a hyphen, one with a digit in front and the keywords `as`, `def`, `foreach` and `reduce`. Playground writes every key in quotation marks. A wrong JQ expression is not refused, and neither is a prefix with a key that the query does not make. The records go to `metadata-extraction-failed/`.
+- Spaces around a key in a prefix are left out for `partitionKeyFromQuery`. With `partitionKeyFromLambda` such a key is never found, also when the function returns it with the space, so the form refuses it.
+- `CloudWatchLogProcessing` without `Decompression` makes Firehose refuse every record that does not come from CloudWatch Logs, whatever its parameter says. Turning the decompression off removes both.
+- `MetadataExtraction` and `RecordDeAggregation` do no harm to a stream without dynamic partitioning.
 - Records that a function returns as `ProcessingFailed` go to `processing-failed/`, and what an endpoint refused to `http-endpoint-failed/`, both below the error output prefix.
 - The delimiter of the deaggregation is sent as base64. Another text is kept, but then the records are not separated.
 - A function can be stored by its name instead of its ARN.

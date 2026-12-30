@@ -48,6 +48,11 @@ const PROCESSOR_ORDER: readonly ProcessorType[] = [
   'AppendDelimiterToRecord',
 ];
 
+/** Goes with the first one, whatever it is set to: alone it makes Firehose refuse every record. */
+const DEPENDENT_PROCESSOR: Partial<Record<ProcessorType, ProcessorType>> = {
+  Decompression: 'CloudWatchLogProcessing',
+};
+
 /** A configuration that is off can still have its processors. */
 export function activeProcessors(processing: ProcessingConfiguration | undefined): Processor[] {
   return processing?.Enabled ? (processing.Processors ?? []) : [];
@@ -175,7 +180,10 @@ export function changeProcessing(
   const changed = PROCESSOR_ORDER.reduce((processors, type) => {
     const [opened, edited] = [before[type] ?? null, after[type] ?? null];
     if (isDeepStrictEqual(opened, edited)) return processors;
-    if (edited === null) return processors.filter((processor) => processor.Type !== type);
+    if (edited === null) {
+      const removed = [type, DEPENDENT_PROCESSOR[type]];
+      return processors.filter((processor) => !removed.includes(processor.Type));
+    }
     const stored = processors.find((processor) => processor.Type === type);
     if (!stored) {
       return insertProcessor(processors, { Type: type, Parameters: toParameterList(edited) });
