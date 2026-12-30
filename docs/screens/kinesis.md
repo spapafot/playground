@@ -25,16 +25,24 @@ Built without a capture (from console conventions):
 
 ## Playground routes
 
-| Path                                                                  | Page                                      |
-| --------------------------------------------------------------------- | ----------------------------------------- |
-| `/kinesis`                                                            | Redirects to the list                     |
-| `/kinesis/data-streams`                                               | Data streams                              |
-| `/kinesis/data-streams/create`                                        | Create data stream                        |
-| `/kinesis/data-streams/<name>/<tab>`                                  | One stream; no tab = the first            |
-| `/kinesis/data-streams/<name>/edit-<setting>`                         | The edit pages, one per setting           |
-| `/kinesis/data-streams/<name>/manage-tags`                            | Manage tags                               |
-| `/kinesis/data-streams/<name>/sharing-policy`                         | Create or edit data stream sharing policy |
-| `/kinesis/data-streams/<name>/consumers/<name>:<time>/sharing-policy` | The same for a consumer                   |
+| Path                                              | Page                                      |
+| ------------------------------------------------- | ----------------------------------------- |
+| `/kinesis`                                        | Redirects to the list                     |
+| `/kinesis/data-streams`                           | Data streams                              |
+| `/kinesis/data-streams/create`                    | Create data stream                        |
+| `/kinesis/data-streams/details/<name>/<tab>`      | One stream; no tab = the first            |
+| `<stream>/edit-capacity-mode`                     | Edit capacity mode                        |
+| `<stream>/edit-provisioned-shards`                | Edit provisioned shards                   |
+| `<stream>/edit-record-distribution-strategy`      | Edit record distribution strategy         |
+| `<stream>/edit-maximum-record-size`               | Edit maximum record size                  |
+| `<stream>/edit-encryption`                        | Edit encryption                           |
+| `<stream>/edit-data-retention-period`             | Edit data retention period                |
+| `<stream>/edit-enhanced-metrics`                  | Edit enhanced (shard-level) metrics       |
+| `<stream>/manage-tags`                            | Manage tags                               |
+| `<stream>/sharing-policy`                         | Create or edit data stream sharing policy |
+| `<stream>/consumers/<name>:<time>/sharing-policy` | The same for a consumer                   |
+
+`<stream>` is `/kinesis/data-streams/details/<name>`. The segment `details` keeps a stream called "create" apart from the create page.
 
 Tabs: `consumers`, `monitoring`, `configuration`, `data-viewer`, `sharing`.
 
@@ -49,22 +57,22 @@ Tabs: `consumers`, `monitoring`, `configuration`, `data-viewer`, `sharing`.
 ## Create data stream
 
 - **Data stream configuration:** "Data stream name", placeholder "Enter name", "Acceptable characters are uppercase and lowercase letters, numbers, underscores, hyphens and periods."
-- **Data stream capacity** with "Info": tiles "On-demand" and "Provisioned" with the console's texts, less the sentence about warm throughput.
-- **Provisioned shards:** number with "Shard estimator" and "Minimum: 1, Maximum available: `<n>`, Account quota limit: `<n>`." from the quota of the emulator, without the link for a higher quota. "Total data stream capacity" with "Write capacity" ("1 MiB/second and 1,000 records/second" per shard) and "Read capacity" ("2 MiB/second" per shard), both under "Maximum".
+- **Data stream capacity** with "Info": tiles "On-demand" and "Provisioned" with the console's texts, less the sentence about warm throughput. With "On-demand" a note says that a new stream has 4 shards in the emulator and does not scale.
+- **Provisioned shards:** number with "Shard estimator" and "Minimum: 1, Maximum available: `<n>`, Account quota limit: `<n>`." from the quota of the emulator, without the link for a higher quota and the texts about prices. "Total data stream capacity" with "Write capacity" ("1 MiB/second and 1,000 records/second" per shard) and "Read capacity" ("2 MiB/second" per shard), both under "Maximum".
 - **Shard estimator** (dialog): "Maximum number of records written per second", "Average record size (in KiB)" (1 to 1024), "Total record size", "Total number of consumers", "Number of provisioned shards required for your data stream (estimated)", "Use this shard count". The estimate is the largest of the written size / 1 MiB, the records / 1000 and the read size / 2 MiB.
 - **Record distribution strategy** (on-demand only) with "Info": tiles "User set" and "Auto".
 - **Maximum record size** with "Info": KiB, "Value must be between 1024-10240", and the console's warning about downstream applications.
 - **Data stream settings:** the table with Setting, Value and "Editable after creation".
-- **Tags - optional**, "Cancel", "Create data stream".
+- **Tags - optional** with "Info", "Cancel", "Create data stream".
 
 ## One data stream
 
 - **H1:** the name with "Info", "Delete".
 - **Data stream summary:** Status, Capacity mode, Data retention period, Maximum record size, ARN with a copy button, Creation time.
 - **Edit buttons** are off while the stream is not active, because Kinesis changes one setting at a time. The page reads the stream again every second until it is active.
-- **Consumers:** "Consumers using enhanced fan-out (n)" with "Info", "Consumers with enhanced fan-out receive their own 2 MiB/second of read throughput per shard." Refresh, "Copy ARN", "Deregister consumer", "Create sharing policy" ("Edit sharing policy", convention), "Configure enhanced fan-out". Columns Consumer name, Registration status, Sharing policy, Registration date. The console has this table under an inner navigation with "Queues", "Data Analytics" and "EventBridge Pipes", which are left out.
+- **Consumers:** "Consumers using enhanced fan-out (n)" with "Info", "Consumers with enhanced fan-out receive their own 2 MiB/second of read throughput per shard." Refresh, "Copy ARN", "Deregister consumer", "Create sharing policy" ("Edit sharing policy", convention), "Configure enhanced fan-out", which opens a dialog with the consumer name and "Register consumer" (the console leads to the documentation instead). Columns Consumer name, Registration status, Sharing policy, Registration date. The console has this table under an inner navigation with "Queues", "Data Analytics" and "EventBridge Pipes", which are left out.
 - **Monitoring:** "Stream metrics" with "Info" and the time ranges from 1 hour to 1 week, 3 hours by default, two graphs per row. The graphs of the latency are left out, because the emulator has no such metric. So are the lines for the limits: next to them, the numbers of a local stream are too small to see.
-- **Configuration:** Data stream capacity ("Edit capacity mode", "Edit provisioned shards"), Record distribution strategy (on-demand only, convention), Maximum record size, Tags - optional (n) ("Manage tags"), Encryption, Data retention ("24 hours (1 day)"), Enhanced (shard-level) metrics.
+- **Configuration:** Data stream capacity ("Edit capacity mode", "Edit provisioned shards"), Record distribution strategy (on-demand only, convention), Maximum record size, Tags (n) ("Manage tags"; the table that all services share, so without "optional" and "Info"), Encryption, Data retention ("24 hours (1 day)"), Enhanced (shard-level) metrics.
 - **Data stream sharing:** "Resource based policy" with "Info", "You can attach only one data stream sharing policy to a data stream.", "Create policy"; "No policies", "No policies associated with the data stream." With a policy: its JSON, "Edit policy" and "Delete policy" (convention).
 - The tab "Applications" is left out: it only has links to the libraries of AWS.
 
@@ -73,24 +81,26 @@ Tabs: `consumers`, `monitoring`, `configuration`, `data-viewer`, `sharing`.
 - **Shard** ("Choose a shard"), **Starting position** with "Info": Latest, Trim horizon, At sequence number, After sequence number, At timestamp. "Get records". The starting position is off until a shard is chosen.
 - A closed shard has "Closed" below its ID in the list (convention). Its records stay readable until they expire.
 - **Records (n):** "Next records", "Shard: `<id>`", "Starting position: `<name>`", search "Find records". Columns Partition key, Data, Approximate arrival timestamp, Sequence number.
-- "Get records" starts anew and "Next records" adds what came after the last read, up to 100 records at a time. When there is nothing new, the page says so. At the end of a closed shard it is off.
+- "Get records" starts anew and "Next records" adds what came after the last read, up to 100 records at a time. When there is nothing new, the page says "No new records at `<time>`." At the end of a closed shard it says that this is the end, and "Next records" is off.
 - **Record data** (dialog): Sequence number, Shard ID, "Raw data" and "JSON", "Copy", "Close".
+- An iterator ends after 5 minutes. "Next records" then goes on after the last record that was read, or, when "Latest" has brought no record yet, at the time of the first read.
+- The records stay while another tab of the stream is open.
 - **Bytes that are no text** are shown as base64, and the dialog says so. "JSON" is off when the data is not JSON.
 
 ## Edit pages
 
 Each page has its title, one container, "Cancel" and "Save changes". After a save the Configuration tab opens with a message. A value that was changed elsewhere meanwhile is not overwritten: the page shows the new one and asks to save again.
 
-| Title                                            | Fields                                                                                                     |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| Edit capacity mode of `<name>`                   | The two tiles; "You can update provisioned shards after updating capacity mode."                           |
-| Edit provisioned shards for `<name>`             | Provisioned shards with "Shard estimator"; "Maximum available" is double the number of now; total capacity |
-| Edit record distribution strategy for `<name>`   | The two tiles                                                                                              |
-| Edit maximum record size for `<name>`            | KiB from 1024 to 10240, with the warning                                                                   |
-| Edit encryption for `<name>`                     | "Enable server-side encryption", then "Use AWS managed CMK" or a key of the account (convention)           |
-| Edit data retention period for `<name>`          | 1, 7, 30, 90, 180, 365 days, "Custom retention period (in days or hours)"                                  |
-| Edit enhanced (shard-level) metrics for `<name>` | "Choose one or more metrics"                                                                               |
-| Manage tags for `<name>`                         | Tags                                                                                                       |
+| Title                                            | Fields                                                                                                                                                                               |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Edit capacity mode of `<name>`                   | The two tiles; "You can update provisioned shards after updating capacity mode."                                                                                                     |
+| Edit provisioned shards for `<name>`             | Provisioned shards with "Shard estimator"; "Maximum available" is double the number of now; total capacity. The console writes "Totol data stream capacity" here, Playground "Total" |
+| Edit record distribution strategy for `<name>`   | The two tiles                                                                                                                                                                        |
+| Edit maximum record size for `<name>`            | KiB from 1024 to 10240, with the warning                                                                                                                                             |
+| Edit encryption for `<name>`                     | "Enable server-side encryption", then "Use AWS managed CMK" or "Use customer-managed CMK" with a key of the account (convention)                                                     |
+| Edit data retention period for `<name>`          | 1, 7, 30, 90, 180, 365 days, "Custom retention period (in days or hours)"                                                                                                            |
+| Edit enhanced (shard-level) metrics for `<name>` | "Choose one or more metrics". A metric that the emulator does not write says so in the list                                                                                          |
+| Manage tags for `<name>`                         | Tags                                                                                                                                                                                 |
 
 "Cancel" is a link, as on the other forms of Playground. The console has a button.
 
@@ -106,6 +116,8 @@ Each page has its title, one container, "Cancel" and "Save changes". After a sav
 
 - A stream changes its state in less than a second.
 - An on-demand stream has 4 shards and never scales.
+- A shard refuses what is over its capacity of 1 MiB or 1,000 records per second with `ProvisionedThroughputExceededException`.
+- A shard keeps its last 10,000 records, or 16 MiB. Records older than the retention period are left out when a shard is read.
 - The quota is 1000 shards. `UpdateShardCount` goes up to double and down to half of the open shards.
 - `DescribeStreamSummary` leaves out `RecordDistributionStrategy` for a provisioned stream. After a switch to on-demand it is `USER_PARTITION_KEY`.
 - With the strategy `AUTO`, records with the same partition key go to the shards in turn.

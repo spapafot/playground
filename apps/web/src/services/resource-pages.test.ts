@@ -82,12 +82,20 @@ describe('resourceHref', () => {
       'arn:aws:cloudformation:us-east-1:000000000000:stack/shop/0f1e2d3c',
       '/cloudformation/stacks/arn%3Aaws%3Acloudformation%3Aus-east-1%3A000000000000%3Astack%2Fshop%2F0f1e2d3c',
     ],
+    [
+      'arn:aws:kinesis:us-east-1:000000000000:stream/clicks',
+      '/kinesis/data-streams/details/clicks',
+    ],
+    [
+      'arn:aws:kinesis:us-east-1:000000000000:stream/clicks/consumer/reports:1764577800',
+      '/kinesis/data-streams/details/clicks',
+    ],
   ])('should lead %s to its page', (arn, href) => {
     expect(resourceHref(arn)).toBe(href);
   });
 
   it.each([
-    'arn:aws:kinesis:us-east-1:000000000000:stream/clicks',
+    'arn:aws:glue:us-east-1:000000000000:table/shop/clicks',
     `${PREFIX}:rule/nightly`,
     'arn:aws:kms:us-east-1:000000000000:alias/orders',
     'arn:aws:iam::000000000000:server-certificate/web',

@@ -1,0 +1,4 @@
+/* As wide as the console's fields for a number, with a button or a unit next to them */
+.kinesis-number-field {
+  width: 180px;
+}
