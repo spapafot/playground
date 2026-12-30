@@ -55,6 +55,8 @@ export interface ResourceTableProps<Item> {
   isSelectable?: boolean;
   /** For a table of a page that has no refresh button, such as a part of one resource. */
   hidesRefresh?: boolean;
+  /** For a short list whose rows can be moved: all rows stand on one page. */
+  hidesPages?: boolean;
   /** "container" for a table inside a page with its own heading, such as a tab. */
   variant?: 'full-page' | 'container';
   /** Sorts the first column from high to low at first, for a table that starts with the newest. */
@@ -98,6 +100,7 @@ export function ResourceTable<Item>({
   renderActions,
   isSelectable = false,
   hidesRefresh = false,
+  hidesPages = false,
   variant = 'full-page',
   isDescending = false,
   description,
@@ -131,7 +134,7 @@ export function ResourceTable<Item>({
           />
         ),
       },
-      pagination: { pageSize },
+      pagination: hidesPages ? undefined : { pageSize },
       sorting: defaultSortingColumn
         ? {
             defaultState: {
@@ -229,21 +232,26 @@ export function ResourceTable<Item>({
           </SpaceBetween>
         }
         pagination={
-          <Pagination
-            {...paginationProps}
-            ariaLabels={{
-              nextPageLabel: 'Next page',
-              previousPageLabel: 'Previous page',
-              pageLabel: (pageNumber) => `Page ${pageNumber}`,
-            }}
-          />
+          !hidesPages && (
+            <Pagination
+              {...paginationProps}
+              ariaLabels={{
+                nextPageLabel: 'Next page',
+                previousPageLabel: 'Previous page',
+                pageLabel: (pageNumber) => `Page ${pageNumber}`,
+              }}
+            />
+          )
         }
         preferences={
-          <TablePreferences
-            pageSize={pageSize}
-            resourceLabel={resourceLabel}
-            onPageSizeChange={setPageSize}
-          />
+          // The page size is the only preference
+          !hidesPages && (
+            <TablePreferences
+              pageSize={pageSize}
+              resourceLabel={resourceLabel}
+              onPageSizeChange={setPageSize}
+            />
+          )
         }
       />
     </SpaceBetween>
