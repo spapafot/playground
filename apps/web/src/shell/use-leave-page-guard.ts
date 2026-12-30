@@ -10,10 +10,7 @@ function linkToOtherPage(event: MouseEvent): string | null {
   return isOtherPage ? pathname + search : null;
 }
 
-/**
- * Asks before a link to another page, a reload or the closed tab loses unsaved input. The router
- * can't hold a navigation, so the click is held before React sees it. As in the panels of WAF.
- */
+/** Asks before a link to another page, a reload or the closed tab loses unsaved input. */
 export function useLeavePageGuard(
   isActive: boolean,
   onLinkToOtherPage: (href: string) => void,

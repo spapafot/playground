@@ -266,6 +266,8 @@ Use these from `apps/web/src/components` before writing a new one: `CopyableValu
 
 For a test page or an editor with panes side by side use `PaneLayout` with `Pane` and the hook `usePanes`, inside a `.pane-frame`: the panes fill the window, each scrolls by itself, a handle resizes them, and a narrow window shows one at a time. A page without a heading puts its controls above the panes in a `.pane-toolbar`, inside a `.pane-frame--with-toolbar`.
 
+A page with unsaved input that no form holds, such as a side panel or a new order of rows, uses `useLeavePageGuard` (`apps/web/src/shell/use-leave-page-guard.ts`): it holds a link to another page until the user has answered a question, and lets the browser ask before a reload.
+
 A button that saves outside `FormActions` and `FormModal` goes inside `DoubleClickGuard`, as theirs does: it drops the second click of a double click, which would otherwise create two resources. For a wizard use `FormWizard` instead of Cloudscape's `Wizard`: the second click of a double click on "Next" can land on the button that saves. When a step before the last one saves something too, name it with `firstSavingStepIndex`.
 
 ### Metric graphs

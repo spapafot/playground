@@ -13,6 +13,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CopyableValue } from '../../../components/CopyableValue';
 import { FormModal } from '../../../components/FormModal';
 import { InfoLink } from '../../../components/InfoLink';
+import { useLeavePageGuard } from '../../../shell/use-leave-page-guard';
 import {
   type BehaviorOrder,
   BehaviorsTab,
@@ -28,7 +29,6 @@ import { OriginsTab } from '../origins/OriginsTab';
 import { GeneralTab } from '../settings/GeneralTab';
 import { LoadedDistribution } from './LoadedDistribution';
 import { TagsTab } from './TagsTab';
-import { useLeavePageGuard } from './use-leave-page-guard';
 
 const TAB_PARAM = 'tab';
 const TAB_TITLES: Readonly<Record<DistributionTab, string>> = {
