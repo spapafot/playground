@@ -1,0 +1,28 @@
+/*
+ * As wide as its cell at most. A wider link scrolls the cell when it gets the focus again after the
+ * dialog, and then the cell shows the end of the text or nothing.
+ */
+.kinesis-record-text {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  /* The underline of the link does not reach an inline block */
+  text-decoration: underline;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+
+/* Labels and values side by side, as in the console's dialog */
+.kinesis-record-facts {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  column-gap: 20px;
+  row-gap: 2px;
+  margin: 0;
+}
+
+.kinesis-record-facts > dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

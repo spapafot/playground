@@ -9,7 +9,9 @@ import { ec2Paths } from './ec2/ec2-paths';
 import { ecrPaths } from './ecr/ecr-paths';
 import { ecsPaths } from './ecs/ecs-paths';
 import { eventbridgePaths } from './eventbridge/eventbridge-paths';
+import { firehosePaths } from './firehose/firehose-paths';
 import { iamPaths } from './iam/iam-paths';
+import { kinesisPaths } from './kinesis/kinesis-paths';
 import { kmsPaths } from './kms/kms-paths';
 import { lambdaPaths } from './lambda/lambda-paths';
 import { route53Paths } from './route53/route53-paths';
@@ -32,6 +34,8 @@ const LOG_GROUP_PREFIX = 'log-group:';
 const NAME_THEN_ID_PATTERN =
   /^(?:api-destination|connection|loadbalancer\/(?:app|net|gwy))\/([^/]+)\//;
 const TABLE_STREAM_PATTERN = /^table\/([^/]+)\/stream\//;
+// "stream/<name>", and "stream/<name>/consumer/<consumer>:<time>" for one of its consumers
+const DATA_STREAM_PATTERN = /^stream\/([^/]+)/;
 
 /**
  * The name of the resource that an ARN points at: the queue, topic, function or bus name.
@@ -83,6 +87,11 @@ const PAGES = new Map<string, FindPage>(
       if (arn.includes(':group/')) return iamPaths.group(name);
       return arn.includes(':role/') ? iamPaths.role(name) : null;
     },
+    kinesis: (arn) => {
+      const streamName = DATA_STREAM_PATTERN.exec(resourceOf(arn))?.[1];
+      return streamName ? kinesisPaths.stream(streamName) : null;
+    },
+    firehose: (arn, name) => (arn.includes(':deliverystream/') ? firehosePaths.stream(name) : null),
     kms: (arn, name) => (arn.includes(':key/') ? kmsPaths.customerKey(name) : null),
     // ECS adds ":<key>:<version stage>:<version>" to the ARN
     secretsmanager: (arn) =>
