@@ -114,10 +114,12 @@ function assertEqual(actual, expected, what) {
   }
 }
 
-for (const name of [bucketName, secondBucketName]) await api('POST', '/s3/buckets', { name });
-await putObject(bucketName, 'index.html', 'home of the first bucket');
-await putObject(bucketName, 'missing.html', 'nothing is here');
-await putObject(secondBucketName, 'docs/index.html', 'docs of the second bucket');
+async function createBuckets() {
+  for (const name of [bucketName, secondBucketName]) await api('POST', '/s3/buckets', { name });
+  await putObject(bucketName, 'index.html', 'home of the first bucket');
+  await putObject(bucketName, 'missing.html', 'nothing is here');
+  await putObject(secondBucketName, 'docs/index.html', 'docs of the second bucket');
+}
 
 await runSmoke({
   name: 'cloudfront',
@@ -133,6 +135,9 @@ await runSmoke({
     const button = (name) => page.getByRole('button', { name, exact: true });
     const textbox = (name) => page.getByRole('textbox', { name });
     const domainOf = (bucket) => `${bucket}.s3.us-east-1.amazonaws.com`;
+
+    // Here and not before the walk, so that a failure is cleaned up too
+    await createBuckets();
 
     log('Create an origin access control');
     await openPage('/cloudfront/origin-access');
