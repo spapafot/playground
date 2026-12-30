@@ -96,6 +96,17 @@ export function suffixPathWarning(suffixPath: string): string | undefined {
   );
 }
 
+/** CloudWatch Logs takes the same destination twice, and then writes every record twice. */
+export function isSameDestination(delivery: LogDelivery, values: LogDeliveryInput): boolean {
+  const { bucketName, prefix } = bucketOf(delivery);
+  return (
+    delivery.kind === 'S3' &&
+    delivery.outputFormat === values.outputFormat &&
+    bucketName === values.bucketName &&
+    prefix === fromLogValues(values).prefix
+  );
+}
+
 export function reapplyLogDelivery(
   opened: LogDeliveryInput,
   current: LogDeliveryInput,

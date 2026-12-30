@@ -229,6 +229,7 @@ The container of the wizard's step "Enable security". Turning the protections of
 - "Destination": "Destination" (a bucket, with "Create bucket") and "Prefix - optional". The console has one field for both, `<bucket>.s3.amazonaws.com/<prefix>`.
 - "Additional settings": "Field selection" (all fields but `timestamp` at first; `date` and `time` have to stay), "Partitioning" (empty for the default), "Hive-compatible file format", "Output format" (JSON at first, Plain, W3C, Raw, Parquet) and "Field delimiter" (Tab at first, Space, Comma), which JSON and Parquet don't have.
 - An edit shows the bucket and the format as text, because AWS lets nobody change them.
+- When the distribution has a destination with the same bucket, prefix and output format already, the form warns that every request is then logged twice there. It can be added all the same (convention).
 - Deleting a destination deletes the delivery and its delivery destination in CloudWatch Logs, unless another delivery uses that. The delivery source stays, as in the console.
 
 ### Add and edit Amazon S3 (Legacy) destination (built without a capture)

@@ -190,6 +190,27 @@ describe('the form of a log destination', () => {
     ]);
   });
 
+  it('should warn about a destination that the distribution has already', async () => {
+    const existing = { ...delivery, destinationArn: 'arn:aws:s3:::shop-site/logs' };
+    mockCloudFront({
+      ...logDeliveries(existing),
+      [`POST ${DELIVERIES}`]: { status: 201, body: { logDelivery: { id: 'd3' } } },
+    });
+    renderApp(`${DISTRIBUTION_PATH}/logging/create`);
+    await screen.findByRole('heading', { name: /^Add Amazon S3 destination/ });
+
+    await choose(/^Destination/, 'shop-site');
+    await userEvent.type(field(/^Prefix/), 'logs/');
+    expect(screen.queryByText(/every request is logged twice/)).not.toBeInTheDocument();
+    await choose(/^Output format/, 'W3C');
+    expect(screen.getByText(/every request is logged twice/)).toBeInTheDocument();
+    await press('Add destination');
+
+    expect(
+      await screen.findByText('Log destination shop-site/logs was created.'),
+    ).toBeInTheDocument();
+  });
+
   it('should send no delimiter for JSON, also after another format was chosen', async () => {
     const fetchMock = mockCloudFront({
       [`POST ${DELIVERIES}`]: { status: 201, body: { logDelivery: { id: 'd3' } } },

@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import Checkbox from '@cloudscape-design/components/checkbox';
 import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
@@ -24,6 +25,7 @@ import {
   describeLogDelivery,
   fromLogValues,
   hasDelimiter,
+  isSameDestination,
   type LogDeliveryErrors,
   MAX_SUFFIX_PATH_LENGTH,
   reapplyLogDelivery,
@@ -86,6 +88,18 @@ function DestinationFields({ values, errors, onChange }: Omit<FieldsProps, 'isNe
         />
       </FormField>
     </SpaceBetween>
+  );
+}
+
+/** For a new destination that the distribution has already. */
+function DuplicateAlert({ id, values }: { id: string; values: LogDeliveryInput }) {
+  const { data: deliveries = [] } = useLogDeliveries(id);
+  if (!deliveries.some((delivery) => isSameDestination(delivery, values))) return null;
+  return (
+    <Alert type="warning">
+      The distribution has a log destination with this bucket, prefix and output format already. If
+      you add it again, every request is logged twice there.
+    </Alert>
   );
 }
 
@@ -226,6 +240,7 @@ function LogDeliveryForm({ distributionId, deliveries, deliveryId }: LogDelivery
       <Container header={<Header variant="h2">Additional settings</Header>}>
         <RecordFields {...fieldProps} />
       </Container>
+      {isNew && <DuplicateAlert id={distributionId} values={values} />}
     </FormPage>
   );
 }
