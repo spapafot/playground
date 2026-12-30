@@ -1,0 +1,4 @@
+/* The names have up to 128 characters. The page has the whole name above the select. */
+.waf-dashboard-select {
+  max-inline-size: min(400px, calc(100vw - 40px));
+}

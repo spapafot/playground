@@ -8,7 +8,6 @@ import {
   type FocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
-import { useNavigate } from 'react-router-dom';
 
 import { searchGroups, type SearchGroup, type SearchGroupId } from './search-results';
 import { useServicesMenu } from './services-menu-state';
@@ -62,7 +61,6 @@ export function ServiceSearch() {
   const [highlight, setHighlight] = useState<SearchHighlight | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listboxId = useId();
-  const navigate = useNavigate();
   const { close: closeServicesMenu } = useServicesMenu();
 
   const isSearching = searchText.trim() !== '';
@@ -154,8 +152,8 @@ export function ServiceSearch() {
       else open();
     } else if (event.key === 'Enter' && activeOption) {
       event.preventDefault();
-      leavePanel();
-      navigate(activeOption.path);
+      // As a click does, so that a page with unsaved input can ask first
+      document.getElementById(searchOptionId(listboxId, activeOption.key))?.click();
     } else if (event.key === 'Escape' && !isOpen) {
       setSearchText('');
     }

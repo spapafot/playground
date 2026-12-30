@@ -1,3 +1,4 @@
+import ErrorBoundary from '@cloudscape-design/components/error-boundary';
 import SplitPanel, { type SplitPanelProps } from '@cloudscape-design/components/split-panel';
 import {
   createContext,
@@ -6,10 +7,12 @@ import {
   useId,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
 
 import { DEFAULT_SPLIT_PANEL_SHARE, type SplitPanelPosition } from './split-panel-size';
 import type { SplitPanelLayoutProps } from './SplitPanelLayout';
@@ -30,6 +33,16 @@ export interface SplitPanelDefinition {
   size?: number;
   /** Leaves out the gear that moves the panel. It then stays where the page wants it. */
   hidesPreferences?: boolean;
+  /**
+   * Closes the side navigation while the panel is open, to leave room for the page beside it. The
+   * same option of a route does this for a whole page.
+   */
+  closesNavigation?: boolean;
+  /**
+   * Keeps the content mounted while its page mounts anew, as a form with a new key does. Without it
+   * each page that shows a panel starts its content anew.
+   */
+  contentKey?: string;
   /** Runs when the user closes the panel, for a page that keeps the open panel in its address. */
   onClose?: () => void;
 }
@@ -51,22 +64,31 @@ type Listener = () => void;
 
 interface SplitPanelStore {
   getPanel: () => SplitPanelDefinition | null;
+  /** Another key is another content, which starts with new state: that of another page, for example. */
+  getContentKey: () => string | null;
+  /** Holds the content of every panel, wherever the panel is. */
+  contentElement: HTMLElement;
+  isContentPlaced: () => boolean;
+  /** Puts the content into the panel. The result takes it out again. */
+  placeContent: (place: HTMLElement) => () => void;
   subscribe: (listener: Listener) => () => void;
   register: (ownerId: string, panel: SplitPanelDefinition | null) => void;
   unregister: (ownerId: string) => void;
 }
 
-/** How a panel starts, and whether the user can move it from there. */
+/** What the shell itself has to know about a panel. */
 interface SplitPanelStart {
   position: SplitPanelPosition;
   share: number;
   isMovable: boolean;
+  closesNavigation: boolean;
 }
 
 const START_WITHOUT_PANEL: SplitPanelStart = {
   position: 'bottom',
   share: DEFAULT_SPLIT_PANEL_SHARE.bottom,
   isMovable: true,
+  closesNavigation: false,
 };
 
 /** Null without a panel. */
@@ -77,6 +99,7 @@ function startOf(panel: SplitPanelDefinition | null): SplitPanelStart | null {
     position,
     share: panel.size ?? DEFAULT_SPLIT_PANEL_SHARE[position],
     isMovable: !panel.hidesPreferences,
+    closesNavigation: panel.closesNavigation ?? false,
   };
 }
 
@@ -84,7 +107,8 @@ function isSameStart(first: SplitPanelStart | null, second: SplitPanelStart | nu
   return (
     first?.position === second?.position &&
     first?.share === second?.share &&
-    first?.isMovable === second?.isMovable
+    first?.isMovable === second?.isMovable &&
+    first?.closesNavigation === second?.closesNavigation
   );
 }
 
@@ -100,6 +124,24 @@ function createSplitPanelStore(
   let owner: string | null = null;
   let panel: SplitPanelDefinition | null = null;
   const listeners = new Set<Listener>();
+  const contentElement = document.createElement('div');
+  contentElement.style.display = 'contents';
+  /** What had the focus when the panel was taken away to be shown at its other place. */
+  let focusedElement: HTMLElement | null = null;
+
+  function placeContent(place: HTMLElement): () => void {
+    place.append(contentElement);
+    if (document.activeElement === document.body) focusedElement?.focus();
+    focusedElement = null;
+    listeners.forEach((listener) => listener());
+    return () => {
+      const { activeElement } = document;
+      const hasFocus =
+        activeElement instanceof HTMLElement && contentElement.contains(activeElement);
+      focusedElement = hasFocus ? activeElement : null;
+      contentElement.remove();
+    };
+  }
 
   function update(nextOwner: string | null, nextPanel: SplitPanelDefinition | null): void {
     const oldStart = startOf(panel);
@@ -116,6 +158,10 @@ function createSplitPanelStore(
 
   return {
     getPanel: () => panel,
+    getContentKey: () => panel?.contentKey ?? owner,
+    contentElement,
+    isContentPlaced: () => contentElement.isConnected,
+    placeContent,
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -136,6 +182,57 @@ interface SplitPanelContextValue {
 
 export const SplitPanelContext = createContext<SplitPanelContextValue | null>(null);
 
+/** The place of the content inside Cloudscape's panel. */
+function ContentPlace({ store }: { store: SplitPanelStore }) {
+  const placeRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(
+    () => (placeRef.current ? store.placeContent(placeRef.current) : undefined),
+    [store],
+  );
+  return <div ref={placeRef} style={{ display: 'contents' }} />;
+}
+
+/**
+ * Waits for its place in the page before it appears for the first time, so the content can measure
+ * itself and take the focus when it mounts. After that it stays, also while the panel moves.
+ */
+function PlacedContent({ store }: { store: SplitPanelStore }) {
+  const panel = useSyncExternalStore(store.subscribe, store.getPanel);
+  const isPlaced = useSyncExternalStore(store.subscribe, store.isContentPlaced);
+  const [wasPlaced, setWasPlaced] = useState(isPlaced);
+  if (isPlaced && !wasPlaced) setWasPlaced(true);
+  return panel && wasPlaced ? panel.content : null;
+}
+
+/**
+ * The content of the panel. Cloudscape mounts a panel anew when it moves between the side and the
+ * bottom, which would lose the input in it. So the content renders beside the layout, into an
+ * element of its own that only changes its place. The layout's error boundary doesn't reach it there.
+ */
+function SplitPanelContent({ store }: { store: SplitPanelStore }) {
+  const contentKey = useSyncExternalStore(store.subscribe, store.getContentKey);
+  const header = useSyncExternalStore(store.subscribe, () => store.getPanel()?.header);
+  // An error stays with the row that has it: the next row, with another header, starts anew
+  const [failedHeader, setFailedHeader] = useState<string>();
+  const [failureCount, setFailureCount] = useState(0);
+  if (failedHeader !== undefined && failedHeader !== header) {
+    setFailedHeader(undefined);
+    setFailureCount(failureCount + 1);
+  }
+  if (contentKey === null) return null;
+  return createPortal(
+    <ErrorBoundary
+      key={`${contentKey} ${failureCount}`}
+      suppressNested
+      // React writes the error to the browser console itself
+      onError={() => setFailedHeader(store.getPanel()?.header)}
+    >
+      <PlacedContent store={store} />
+    </ErrorBoundary>,
+    store.contentElement,
+  );
+}
+
 function ShellSplitPanel({ store }: { store: SplitPanelStore }) {
   const panel = useSyncExternalStore(store.subscribe, store.getPanel);
   if (!panel) return null;
@@ -150,7 +247,7 @@ function ShellSplitPanel({ store }: { store: SplitPanelStore }) {
       hidePreferencesButton={panel.hidesPreferences}
       i18nStrings={SPLIT_PANEL_I18N_STRINGS}
     >
-      {panel.content}
+      <ContentPlace store={store} />
     </SplitPanel>
   );
 }
@@ -158,6 +255,7 @@ function ShellSplitPanel({ store }: { store: SplitPanelStore }) {
 type SplitPanelControllerProps = Pick<
   SplitPanelLayoutProps,
   | 'splitPanel'
+  | 'splitPanelContent'
   | 'splitPanelOpen'
   | 'onSplitPanelToggle'
   | 'splitPanelShare'
@@ -173,6 +271,8 @@ type SplitPanelControllerProps = Pick<
 export function useSplitPanelController(): {
   contextValue: SplitPanelContextValue;
   layoutProps: SplitPanelControllerProps;
+  /** An open panel wants the side navigation closed. */
+  closesNavigation: boolean;
 } {
   const [start, setStart] = useState<SplitPanelStart | null>(null);
   const [isOpen, setIsOpen] = useState(false);
@@ -180,7 +280,12 @@ export function useSplitPanelController(): {
     Partial<Record<SplitPanelPosition, SplitPanelPosition>>
   >({});
   const [store] = useState(() => createSplitPanelStore(setStart));
-  const { position: startPosition, share, isMovable } = start ?? START_WITHOUT_PANEL;
+  const {
+    position: startPosition,
+    share,
+    isMovable,
+    closesNavigation,
+  } = start ?? START_WITHOUT_PANEL;
   const position = (isMovable && chosenPositions[startPosition]) || startPosition;
   const contextValue = useMemo(() => ({ store, isOpen, setIsOpen }), [store, isOpen]);
 
@@ -188,6 +293,7 @@ export function useSplitPanelController(): {
   // that starts undefined as uncontrolled and would ignore later values
   const layoutProps: SplitPanelControllerProps = {
     splitPanel: start ? <ShellSplitPanel store={store} /> : undefined,
+    splitPanelContent: <SplitPanelContent store={store} />,
     splitPanelOpen: isOpen,
     onSplitPanelToggle: ({ detail }) => {
       setIsOpen(detail.open);
@@ -199,7 +305,7 @@ export function useSplitPanelController(): {
     onSplitPanelPreferencesChange: ({ detail }) =>
       setChosenPositions((current) => ({ ...current, [startPosition]: detail.position })),
   };
-  return { contextValue, layoutProps };
+  return { contextValue, layoutProps, closesNavigation: isOpen && closesNavigation };
 }
 
 function useSplitPanelContext(): SplitPanelContextValue {

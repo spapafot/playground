@@ -1,0 +1,7 @@
+/* "Remove" is at the right below the statement, with a line before the next one */
+.waf-statement-end {
+  display: flex;
+  justify-content: flex-end;
+  border-block-end: 1px solid var(--playground-color-border);
+  padding-block-end: 12px;
+}
