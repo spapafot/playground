@@ -41,7 +41,13 @@ const ORIGIN_COLUMNS: TableProps.ColumnDefinition<Origin>[] = [
     sortingField: 'domainName',
     minWidth: 180,
   },
-  { id: 'path', header: 'Origin path', cell: ({ path }) => orEmpty(path), sortingField: 'path' },
+  {
+    id: 'path',
+    header: 'Origin path',
+    cell: ({ path }) => orEmpty(path),
+    sortingField: 'path',
+    minWidth: 160,
+  },
   {
     id: 'type',
     header: 'Origin type',
@@ -65,7 +71,12 @@ const GROUP_COLUMNS: TableProps.ColumnDefinition<OriginGroup>[] = [
     sortingField: 'id',
     isRowHeader: true,
   },
-  { id: 'origins', header: 'Origins', cell: ({ originIds }) => originIds.join(', ') },
+  {
+    id: 'origins',
+    header: 'Origins',
+    cell: ({ originIds }) => originIds.join(', '),
+    minWidth: 220,
+  },
   {
     id: 'criteria',
     header: 'Failover criteria',

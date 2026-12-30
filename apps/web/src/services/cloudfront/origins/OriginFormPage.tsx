@@ -115,7 +115,7 @@ function OriginForm({ distribution, originId }: OriginFormProps) {
             label="Origin domain"
             description="Choose an AWS origin, or enter your origin's domain name."
             constraintText="Enter a valid DNS domain name, such as an S3 bucket or HTTP server."
-            placeholder="Choose origin domain"
+            placeholder="Choose origin"
             kinds={ALL_ORIGIN_KINDS}
             value={values.domainName}
             error={errors.domainName}
@@ -125,6 +125,7 @@ function OriginForm({ distribution, originId }: OriginFormProps) {
           <OriginPathField
             {...fields}
             description="Enter a URL path to append to the origin domain name for origin requests."
+            placeholder="Enter the origin path"
           />
           {isNew ? (
             <FormField
@@ -135,6 +136,7 @@ function OriginForm({ distribution, originId }: OriginFormProps) {
             >
               <Input
                 value={values.name}
+                placeholder="Enter origin name"
                 onChange={({ detail }) => change({ name: detail.value })}
               />
             </FormField>

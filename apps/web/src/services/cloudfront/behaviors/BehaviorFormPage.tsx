@@ -104,7 +104,7 @@ function BehaviorForm({ distribution, editedPattern }: BehaviorFormProps) {
             >
               <Input
                 value={values.pathPattern}
-                placeholder="/images/*.jpg"
+                placeholder="Example path pattern: /images"
                 onChange={({ detail }) => change({ pathPattern: detail.value })}
               />
             </FormField>

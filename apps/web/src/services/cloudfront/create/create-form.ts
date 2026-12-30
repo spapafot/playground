@@ -44,7 +44,7 @@ export const ORIGIN_TYPES: Readonly<Record<OriginType, OriginTypeTexts>> = {
       'Deliver static assets like files and images, statically generated websites or single page applications (SPA).',
     originLabel: 'S3 origin',
     contentLabel: 'S3',
-    placeholder: 'my-bucket.s3.us-east-1.amazonaws.com',
+    placeholder: 'example-bucket.s3.us-east-1.amazonaws.com',
   },
   'load-balancer': {
     label: 'Elastic Load Balancer',
@@ -73,7 +73,7 @@ export const ORIGIN_TYPES: Readonly<Record<OriginType, OriginTypeTexts>> = {
     description: 'Refer to any origin of the emulator through its domain name.',
     originLabel: 'Custom origin',
     contentLabel: 'custom origin',
-    placeholder: 'www.example.com',
+    placeholder: 'example.com',
   },
 };
 

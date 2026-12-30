@@ -140,7 +140,8 @@ export function OriginPathField({
   errors,
   onChange,
   description,
-}: OriginFieldsProps & { description: string }) {
+  placeholder,
+}: OriginFieldsProps & { description: string; placeholder: string }) {
   return (
     <FormField
       label={
@@ -157,7 +158,7 @@ export function OriginPathField({
     >
       <Input
         value={values.path}
-        placeholder="/path"
+        placeholder={placeholder}
         onChange={({ detail }) => onChange({ path: detail.value })}
       />
     </FormField>

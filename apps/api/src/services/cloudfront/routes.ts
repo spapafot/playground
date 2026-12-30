@@ -86,7 +86,10 @@ export function createCloudFrontRoutes(context: CloudFrontContext) {
     )
     .put(
       '/:id/tags',
-      validate('json', z.object({ tags: tagsSchema, loaded: tagsSchema.optional() })),
+      validate(
+        'json',
+        z.object({ tags: tagsSchema, loaded: z.record(z.string(), z.string()).optional() }),
+      ),
       async (c) => {
         await distributions.updateTags(c.req.param('id'), c.req.valid('json'));
         return c.body(null, NO_CONTENT);

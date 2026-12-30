@@ -123,6 +123,7 @@ export function SpecifyOriginStep({ values, errors, onChange }: SpecifyOriginSte
           <OriginPathField
             {...originFields}
             description="The directory path within your origin where your content is stored."
+            placeholder="/path"
           />
         </SpaceBetween>
       </Container>

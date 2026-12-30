@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, renderApp } from '../../../test/test-utils';
 import {
   defaultBehavior,
   DISTRIBUTION_API,
@@ -160,6 +160,42 @@ describe('the Behaviors tab', () => {
     expect(getRequestBodies(fetchMock, 'PUT', ORDER)).toEqual([
       { pathPatterns: ['/images/*', '/old/*'], loaded: ['/old/*', '/images/*'] },
     ]);
+  });
+
+  it('should keep a behavior that was added elsewhere when the order is saved again', async () => {
+    const { behaviors } = sampleDistribution;
+    const added = { ...defaultBehavior, pathPattern: '/new/*' };
+    let hasChanged = false;
+    const fetchMock = mockCloudFront({
+      [DISTRIBUTION_API]: () => ({
+        body: {
+          distribution: {
+            ...sampleDistribution,
+            behaviors: hasChanged ? [added, ...behaviors] : behaviors,
+          },
+        },
+      }),
+      [`PUT ${ORDER}`]: () => {
+        if (hasChanged) return { status: 204 };
+        hasChanged = true;
+        return { status: 409, body: errorBody('ChangedSinceOpened', 'The order was changed.') };
+      },
+    });
+    const user = await openTab();
+
+    await user.click(screen.getByRole('radio', { name: 'Select /images/*' }));
+    await user.click(screen.getByRole('button', { name: 'Move up' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/^The behaviors were changed elsewhere/)).toBeInTheDocument();
+    expect(await screen.findByRole('rowheader', { name: '/new/*' })).toBeInTheDocument();
+    expect(shownPatterns()).toEqual(['/images/*', '/old/*', '/new/*', 'Default (*)']);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(getRequestBodies(fetchMock, 'PUT', ORDER)).toHaveLength(2));
+    expect(getRequestBodies(fetchMock, 'PUT', ORDER)[1]).toEqual({
+      pathPatterns: ['/images/*', '/old/*', '/new/*'],
+      loaded: ['/new/*', '/old/*', '/images/*'],
+    });
   });
 
   it('should ask before a tab or a button loses the new order', async () => {

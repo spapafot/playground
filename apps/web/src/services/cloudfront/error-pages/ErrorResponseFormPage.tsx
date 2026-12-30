@@ -131,7 +131,7 @@ function ErrorResponseForm({ distribution, errorCode }: ErrorResponseFormProps) 
               >
                 <Input
                   value={values.pagePath}
-                  placeholder="/errors/404.html"
+                  placeholder="Enter response path"
                   onChange={({ detail }) => change({ pagePath: detail.value })}
                 />
               </FormField>

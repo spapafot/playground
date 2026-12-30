@@ -160,7 +160,7 @@ Left out: the logging rows, "Cache tag header", "Continuous deployment" and the 
 ## Origin access
 
 - "Origin access controls": "View details", "Edit", "Delete", "Create control setting". Columns: ID, Name, Origin type, Description. The console has a second tab, "Identities (legacy)".
-- Dialog "Create new OAC": "Name" ("The name must be unique. Valid characters: letters, numbers and most special characters. Use up to 64 characters."), "Description - optional" ("The description can have up to 256 characters."), "Signing behavior" (Do not sign requests, Sign requests (recommended) with "Do not override authorization header"), "Origin type" (S3, Lambda) and "Use SigV4a signing protocol".
+- Dialog "Create new OAC": "Name" ("The name must be unique. Valid characters: letters, numbers and most special characters. Use up to 64 characters."), "Description - optional" ("The description can have up to 256 characters."), "Signing behavior" (Do not sign requests, Sign requests (recommended) with "Do not override authorization header"), "Origin type" (S3, Lambda) and "Use SigV4a signing protocol". The dialog that opens from an origin has "Use SigV4a signing protocol" too, which the console shows only on the page "Origin access".
 - The page of a control (convention) has its settings and the origins that use it.
 
 ## Emulator behaviour

@@ -37,10 +37,14 @@ export function AccessControlFields({
     <SpaceBetween size="l">
       <FormField
         label="Name"
-        constraintText="The name must be unique. Valid characters: letters, numbers and most special characters. Use up to 64 characters."
+        description="The name must be unique. Valid characters: letters, numbers and most special characters. Use up to 64 characters."
         errorText={errors.name}
       >
-        <Input value={values.name} onChange={({ detail }) => onChange({ name: detail.value })} />
+        <Input
+          value={values.name}
+          placeholder="Enter name"
+          onChange={({ detail }) => onChange({ name: detail.value })}
+        />
       </FormField>
       <FormField
         label={
@@ -48,11 +52,12 @@ export function AccessControlFields({
             Description - <i>optional</i>
           </span>
         }
-        constraintText="The description can have up to 256 characters."
+        description="The description can have up to 256 characters."
         errorText={errors.description}
       >
         <Input
           value={values.description}
+          placeholder="Enter description"
           onChange={({ detail }) => onChange({ description: detail.value })}
         />
       </FormField>
@@ -77,7 +82,10 @@ export function AccessControlFields({
           )}
         </SpaceBetween>
       </FormField>
-      <FormField label="Origin type">
+      <FormField
+        label="Origin type"
+        constraintText="The origin type must be the same type as origin domain."
+      >
         <Select
           selectedOption={originTypeOption(values.originType)}
           options={OFFERED_ORIGIN_TYPES.map(originTypeOption)}
@@ -89,6 +97,7 @@ export function AccessControlFields({
       </FormField>
       <Checkbox
         checked={values.usesSigV4a}
+        description="Enable SigV4a signing for origins that require asymmetric signing."
         onChange={({ detail }) => onChange({ usesSigV4a: detail.checked })}
       >
         Use SigV4a signing protocol

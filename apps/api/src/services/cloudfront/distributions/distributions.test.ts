@@ -326,12 +326,14 @@ describe('state of a distribution', () => {
 describe('tags of a distribution', () => {
   it('should save only the changed tags', async () => {
     // Arrange
-    mockDistribution(cloudFront, fullConfig(), { Name: 'shop', old: '1', elsewhere: 'x' });
+    // A stored value that the form would refuse must not stand in the way of its removal
+    const tooLong = 'x'.repeat(300);
+    mockDistribution(cloudFront, fullConfig(), { Name: 'shop', old: tooLong, elsewhere: 'x' });
 
     // Act
     const { status } = await send('PUT', `${PATH}/tags`, {
       tags: { Name: 'shop', new: '2' },
-      loaded: { Name: 'shop', old: '1' },
+      loaded: { Name: 'shop', old: tooLong },
     });
 
     // Assert

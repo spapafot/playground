@@ -80,7 +80,7 @@ function InvalidationForm({ distributionId, copiedPaths }: InvalidationFormProps
           <Textarea
             value={text}
             rows={ROWS}
-            placeholder={'/images/*\n/index.html'}
+            placeholder={'/example/path/object1\n/example/path/object2\n/examplePathWithWildcard*'}
             onChange={({ detail }) => setText(detail.value)}
           />
         </FormField>

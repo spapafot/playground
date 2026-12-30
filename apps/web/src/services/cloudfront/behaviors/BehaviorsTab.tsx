@@ -91,7 +91,12 @@ export function BehaviorsTab({ distribution, order, onOrderChange, leave }: Beha
   }
 
   const columns: TableProps.ColumnDefinition<BehaviorRow>[] = [
-    { id: 'precedence', header: 'Precedence', cell: ({ precedence }) => precedence },
+    {
+      id: 'precedence',
+      header: 'Precedence',
+      cell: ({ precedence }) => precedence,
+      minWidth: 130,
+    },
     {
       id: 'pattern',
       header: 'Path pattern',

@@ -22,7 +22,7 @@ const COLUMNS: TableProps.ColumnDefinition<Distribution>[] = [
     cell: ({ id, name }) =>
       name ? <RouterLink href={cloudFrontPaths.distribution(id)}>{name}</RouterLink> : EMPTY_VALUE,
     sortingField: 'name',
-    minWidth: 120,
+    minWidth: 200,
   },
   {
     id: 'id',
@@ -47,7 +47,7 @@ const COLUMNS: TableProps.ColumnDefinition<Distribution>[] = [
     header: 'Description',
     cell: ({ description }) => orEmpty(description),
     sortingField: 'description',
-    minWidth: 140,
+    minWidth: 180,
   },
   { id: 'type', header: 'Type', cell: () => 'Standard' },
   {
