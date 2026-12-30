@@ -21,6 +21,7 @@ import { freshData } from '../../../api/fresh-data';
 import { useEditForm } from '../../../api/use-edit-form';
 import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { errorsOfChanges } from '../../../utils/edited-form';
+import { wafPaths } from '../../waf/waf-paths';
 import { amplifyPaths } from '../amplify-paths';
 import {
   ChangedElsewhereWarning,
@@ -130,6 +131,10 @@ function FirewallForm({ appId, openedWith }: { appId: string; openedWith: Firewa
   const isNew = stored.webAcl === null;
   const [showErrors, setShowErrors] = useState(false);
   const webAcls = useWebAcls(appId, draft.source === 'EXISTING');
+  const listed = webAcls.data ?? [];
+  const isListed = listed.some(({ arn }) => arn === stored.webAcl?.arn);
+  // The web ACL that the app has stays the chosen one, also when the list can't be loaded
+  const webAclOptions = stored.webAcl && !isListed ? [stored.webAcl, ...listed] : listed;
   // A stored value that the user left alone is not checked
   const draftErrors = errorsOfChanges(
     firewallErrors(draft),
@@ -190,21 +195,33 @@ function FirewallForm({ appId, openedWith }: { appId: string; openedWith: Firewa
         />
       </SelectableCardGroup>
       {draft.source === 'EXISTING' ? (
-        <SelectField
-          label="Web ACL"
-          descriptiveText="Web ACLs with the CloudFront scope."
-          placeholder={webAcls.isPending ? 'Loading web ACLs' : 'Choose a web ACL'}
-          value={draft.webAclArn}
-          hasError={errors.webAclArn !== undefined || webAcls.isError}
-          errorMessage={errors.webAclArn ?? webAcls.error?.message}
-          onChange={(event) => change({ webAclArn: event.target.value })}
-        >
-          {(webAcls.data ?? []).map((webAcl) => (
-            <option key={webAcl.arn} value={webAcl.arn}>
-              {webAcl.name}
-            </option>
-          ))}
-        </SelectField>
+        <div className="pg-amh-stack pg-amh-stack--small">
+          <SelectField
+            label="Web ACL"
+            descriptiveText="Web ACLs with the CloudFront scope."
+            placeholder={webAcls.isPending ? 'Loading web ACLs' : 'Choose a web ACL'}
+            value={draft.webAclArn}
+            hasError={errors.webAclArn !== undefined || webAcls.isError}
+            errorMessage={errors.webAclArn ?? webAcls.error?.message}
+            onChange={(event) => change({ webAclArn: event.target.value })}
+          >
+            {webAclOptions.map((webAcl) => (
+              <option key={webAcl.arn} value={webAcl.arn}>
+                {webAcl.name}
+              </option>
+            ))}
+          </SelectField>
+          <div className="pg-amh-sentence">
+            <Button
+              size="small"
+              isLoading={webAcls.isFetching}
+              onClick={() => void webAcls.refetch()}
+            >
+              Refresh web ACLs
+            </Button>
+            <ExternalLink href={wafPaths.createWebAcl}>Create web ACL</ExternalLink>
+          </div>
+        </div>
       ) : (
         <>
           {keptWebAcl && (

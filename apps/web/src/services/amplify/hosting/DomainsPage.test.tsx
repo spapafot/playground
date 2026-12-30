@@ -9,6 +9,8 @@ import { APP_ID, appPath, appRoutes } from './hosting-test-fixtures';
 import type { CustomDomain } from './hosting-types';
 
 const DOMAINS_PATH = appPath('/domains');
+const HOSTED_ZONES_PATH = '/api/route53/hosted-zones';
+const DOMAIN_LABEL = 'Enter your root domain (e.g. yourdomain.com)';
 
 function makeDomain(overrides: Partial<CustomDomain> = {}): CustomDomain {
   return {
@@ -54,6 +56,13 @@ describe('DomainsPage', () => {
     ).toBeInTheDocument();
     const customCard = await screen.findByRole('region', { name: 'example.com' });
     expect(within(customCard).getByText('Pending verification')).toBeInTheDocument();
+    expect(
+      within(customCard).getByText(/emulator does not finish the verification/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Amazon Route53/ })).toHaveAttribute(
+      'href',
+      '/route53/hosted-zones',
+    );
     expect(within(customCard).getByText('https://www.example.com')).toBeInTheDocument();
   });
 
@@ -249,7 +258,56 @@ describe('AddDomainPage', () => {
     // Assert
     const check = await screen.findByRole('button', { name: 'Check domain availability' });
     expect(check).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Refresh hosted zones' })).toBeDisabled();
+  });
+
+  it('should offer each public hosted zone once, also one that a refresh finds', async () => {
+    // Arrange
+    let zones = [
+      { name: 'example.org', isPrivate: false },
+      { name: 'example.org', isPrivate: false },
+      { name: 'inside.example', isPrivate: true },
+    ];
+    mockApi({
+      ...appRoutes(),
+      [DOMAINS_PATH]: { body: { domains: [] } },
+      [HOSTED_ZONES_PATH]: () => ({ body: { hostedZones: zones } }),
+    });
+    const user = userEvent.setup();
+    openAddDomain();
+    const field = await screen.findByRole('combobox', { name: DOMAIN_LABEL });
+
+    // Act
+    await user.click(field);
+    expect(await screen.findAllByRole('option')).toHaveLength(1);
+    zones = [...zones, { name: 'example.net', isPrivate: false }];
+    await user.click(screen.getByRole('button', { name: 'Refresh hosted zones' }));
+    await user.click(field);
+    await user.click(await screen.findByRole('option', { name: 'example.net' }));
+    await user.click(screen.getByRole('button', { name: 'Check domain availability' }));
+
+    // Assert
+    expect(await screen.findByText('example.net is available.')).toBeVisible();
+  });
+
+  it('should take a typed domain when the hosted zones cannot be loaded', async () => {
+    // Arrange
+    mockApi({
+      ...appRoutes(),
+      [DOMAINS_PATH]: { body: { domains: [] } },
+      [HOSTED_ZONES_PATH]: { status: 503, body: errorBody('EMULATOR_UNREACHABLE', 'Gone.') },
+    });
+    const user = userEvent.setup();
+    openAddDomain();
+    expect(
+      await screen.findByText(/The hosted zones couldn't be loaded: Gone\. Enter the domain/),
+    ).toBeVisible();
+
+    // Act
+    await user.type(screen.getByRole('combobox', { name: DOMAIN_LABEL }), 'example.net');
+    await user.click(screen.getByRole('button', { name: 'Check domain availability' }));
+
+    // Assert
+    expect(await screen.findByText('example.net is available.')).toBeVisible();
   });
 
   it('should say when the domain is already added to the app', async () => {
@@ -259,10 +317,7 @@ describe('AddDomainPage', () => {
     openAddDomain();
 
     // Act
-    await user.type(
-      await screen.findByRole('combobox', { name: 'Enter your root domain (e.g. yourdomain.com)' }),
-      'Example.com',
-    );
+    await user.type(await screen.findByRole('combobox', { name: DOMAIN_LABEL }), 'Example.com');
     await user.click(screen.getByRole('button', { name: 'Check domain availability' }));
 
     // Assert
@@ -278,10 +333,7 @@ describe('AddDomainPage', () => {
     });
     const user = userEvent.setup();
     openAddDomain();
-    await user.type(
-      await screen.findByRole('combobox', { name: 'Enter your root domain (e.g. yourdomain.com)' }),
-      'example.com',
-    );
+    await user.type(await screen.findByRole('combobox', { name: DOMAIN_LABEL }), 'example.com');
     await user.click(screen.getByRole('button', { name: 'Check domain availability' }));
     expect(await screen.findByText('example.com is available.')).toBeVisible();
 
@@ -307,10 +359,7 @@ describe('AddDomainPage', () => {
     const fetchMock = mockApi({ ...appRoutes(), [DOMAINS_PATH]: { body: { domains: [] } } });
     const user = userEvent.setup();
     openAddDomain();
-    await user.type(
-      await screen.findByRole('combobox', { name: 'Enter your root domain (e.g. yourdomain.com)' }),
-      'example.com',
-    );
+    await user.type(await screen.findByRole('combobox', { name: DOMAIN_LABEL }), 'example.com');
     await user.click(screen.getByRole('button', { name: 'Check domain availability' }));
     const subdomains = await screen.findByRole('region', { name: 'Subdomains' });
 

@@ -37,13 +37,13 @@ import { productionBranchOf } from '../overview/production-branch';
 import { AppPage, type AppPageContentProps } from './AppPage';
 import {
   describeSubDomainSave,
-  DOMAINS_DESCRIPTION,
   domainStatusLabel,
   domainStatusTone,
   reapplySubDomains,
   subDomainDrafts,
   subDomainInputs,
 } from './domain-model';
+import { DomainsDescription } from './DomainsDescription';
 import {
   hostingQueryKeys,
   useCustomDomains,
@@ -57,6 +57,8 @@ import { SubDomainRows, subDomainRowsValid } from './SubDomainRows';
 const DEFAULT_DOMAIN_TITLE = 'amplifyapp.com';
 const PAGE_SIZE = 15;
 const MISSING = '-';
+const NEVER_VERIFIED =
+  'The emulator does not finish the verification, so the domain stays in this state.';
 
 interface DomainRow {
   url: string;
@@ -92,7 +94,7 @@ function Domains({ app }: AppPageContentProps) {
     <div className="pg-amh-stack">
       <PageHeading
         title="Custom domains"
-        description={DOMAINS_DESCRIPTION}
+        description={<DomainsDescription />}
         actions={
           <Button variation="primary" onClick={() => void navigate(amplifyPaths.addDomain(appId))}>
             Add domain
@@ -109,12 +111,22 @@ interface DomainCardProps {
   title: string;
   status: { tone: 'success' | 'error' | 'pending'; label: string };
   statusReason?: string | null;
+  /** What the status means in the emulator. */
+  note?: string | null;
   rows: DomainRow[];
   loading?: boolean;
   actions?: ReactNode;
 }
 
-function DomainCard({ title, status, statusReason, rows, loading, actions }: DomainCardProps) {
+function DomainCard({
+  title,
+  status,
+  statusReason,
+  note,
+  rows,
+  loading,
+  actions,
+}: DomainCardProps) {
   return (
     <Card variation="elevated" aria-label={title} as="section">
       <div className="pg-amh-card-body">
@@ -131,6 +143,7 @@ function DomainCard({ title, status, statusReason, rows, loading, actions }: Dom
           <CardField label="Status">
             <StatusLabel status={status.tone}>{status.label}</StatusLabel>
             {statusReason && <Text variation="error">{statusReason}</Text>}
+            {note && <Text variation="secondary">{note}</Text>}
           </CardField>
         </div>
         <AmplifyTable<DomainRow>
@@ -201,6 +214,7 @@ function CustomDomainCards({ app }: { app: AmplifyApp }) {
             label: domainStatusLabel(domain.domainStatus),
           }}
           statusReason={domain.domainStatus === 'FAILED' ? domain.statusReason : null}
+          note={domain.domainStatus === 'PENDING_VERIFICATION' ? NEVER_VERIFIED : null}
           rows={domainRows(domain)}
           actions={
             <Menu

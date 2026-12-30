@@ -1,8 +1,9 @@
 import { Alert, Button, Card, Heading, Text } from '@aws-amplify/ui-react';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
+import { resourceHref } from '../../resource-pages';
 import { amplifyPaths } from '../amplify-paths';
 import {
   AmplifyDialog,
@@ -90,6 +91,7 @@ function FirewallCard({ appId, firewall }: { appId: string; firewall: Firewall }
   const [isRemoving, setIsRemoving] = useState(false);
   const { webAcl, settings } = firewall;
   const status = webAcl ? wafStatus(firewall) : null;
+  const webAclHref = webAcl && resourceHref(webAcl.arn);
   const showsProtections = hasProtections(firewall);
   const rules = showsProtections ? firewall.rules : withoutProtections(firewall.rules);
   const otherRules = describeOtherRules(rules);
@@ -129,7 +131,13 @@ function FirewallCard({ appId, firewall }: { appId: string; firewall: Firewall }
         {webAcl && (
           <div className="pg-amh-fields">
             <CardField label="Web ACL">
-              {webAcl.name}
+              {webAclHref ? (
+                <Link className="amplify-link" to={webAclHref}>
+                  {webAcl.name}
+                </Link>
+              ) : (
+                webAcl.name
+              )}
               {!webAcl.managedByPlayground && ' (existing WAF configuration)'}
             </CardField>
             {showsProtections ? (
