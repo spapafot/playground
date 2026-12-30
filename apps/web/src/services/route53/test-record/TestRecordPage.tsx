@@ -227,7 +227,7 @@ function QuerySettings({ values, errors, onChange }: FieldProps) {
       <FormField
         label="Resolver IP address"
         info={<InfoLink topic="Resolver IP address" />}
-        description="The IP address that the tool uses to simulate the location of the DNS resolver that a client uses to make requests. If you omit this value, geolocation records answer with the default record."
+        description="The IP address that the tool uses to simulate the location of the DNS resolver that a client uses to make requests. If you omit this value and the client subnet IP, geolocation records answer with the default record."
         errorText={errors.resolverIp}
         stretch
       >

@@ -196,77 +196,81 @@ export function RecordsTable({ zoneId, title, actions, selection }: RecordsTable
           onRetry={() => void protections.refetch()}
         />
       )}
-      <Table
-        {...collectionProps}
-        items={items}
-        columnDefinitions={COLUMNS}
-        selectionType={selection ? 'multi' : undefined}
-        selectedItems={selection ? selectedItems : undefined}
-        onSelectionChange={({ detail }) => selection?.selectRows(detail.selectedItems)}
-        trackBy="key"
-        loading={records.isPending}
-        loadingText="Loading records"
-        ariaLabels={{
-          tableLabel: title,
-          selectionGroupLabel: 'Record selection',
-          allItemsSelectionLabel: () => 'Select all records',
-          itemSelectionLabel: (_selection, row) =>
-            `Select ${row.type} record ${row.name}${row.recordId ? ` (${row.recordId})` : ''}`,
-        }}
-        header={
-          <Header
-            counter={selectedItems.length > 0 ? `(${selectedItems.length}/${total})` : `(${total})`}
-            info={<InfoLink topic="Records" />}
-            actions={
-              <SpaceBetween direction="horizontal" size="xs">
-                <Button
-                  iconName="refresh"
-                  ariaLabel="Refresh records"
-                  loading={records.isFetching && !records.isPending}
-                  onClick={() => {
-                    void records.refetch();
-                    void protections.refetch();
-                  }}
-                />
-                {actions}
-              </SpaceBetween>
-            }
-          >
-            {title}
-          </Header>
-        }
-        filter={
-          <div className="pg-r53-record-filters">
-            <PropertyFilter {...propertyFilterProps} />
-            <QuickFilter
-              label="Type"
-              value={quickFilters.type}
-              options={RECORD_TYPES}
-              onChange={changeQuickFilter('type')}
+      <div className={selection ? 'pg-r53-records-with-panel' : undefined}>
+        <Table
+          {...collectionProps}
+          items={items}
+          columnDefinitions={COLUMNS}
+          selectionType={selection ? 'multi' : undefined}
+          selectedItems={selection ? selectedItems : undefined}
+          onSelectionChange={({ detail }) => selection?.selectRows(detail.selectedItems)}
+          trackBy="key"
+          loading={records.isPending}
+          loadingText="Loading records"
+          ariaLabels={{
+            tableLabel: title,
+            selectionGroupLabel: 'Record selection',
+            allItemsSelectionLabel: () => 'Select all records',
+            itemSelectionLabel: (_selection, row) =>
+              `Select ${row.type} record ${row.name}${row.recordId ? ` (${row.recordId})` : ''}`,
+          }}
+          header={
+            <Header
+              counter={
+                selectedItems.length > 0 ? `(${selectedItems.length}/${total})` : `(${total})`
+              }
+              info={<InfoLink topic="Records" />}
+              actions={
+                <SpaceBetween direction="horizontal" size="xs">
+                  <Button
+                    iconName="refresh"
+                    ariaLabel="Refresh records"
+                    loading={records.isFetching && !records.isPending}
+                    onClick={() => {
+                      void records.refetch();
+                      void protections.refetch();
+                    }}
+                  />
+                  {actions}
+                </SpaceBetween>
+              }
+            >
+              {title}
+            </Header>
+          }
+          filter={
+            <div className="pg-r53-record-filters">
+              <PropertyFilter {...propertyFilterProps} />
+              <QuickFilter
+                label="Type"
+                value={quickFilters.type}
+                options={RECORD_TYPES}
+                onChange={changeQuickFilter('type')}
+              />
+              <QuickFilter
+                label="Routing policy"
+                value={quickFilters.policy}
+                options={Object.values(ROUTING_POLICY_LABELS)}
+                onChange={changeQuickFilter('policy')}
+              />
+              <QuickFilter
+                label="Alias"
+                value={quickFilters.alias}
+                options={['Yes', 'No']}
+                onChange={changeQuickFilter('alias')}
+              />
+            </div>
+          }
+          pagination={<Pagination {...paginationProps} />}
+          preferences={
+            <TablePreferences
+              pageSize={pageSize}
+              resourceLabel="records"
+              onPageSizeChange={setPageSize}
             />
-            <QuickFilter
-              label="Routing policy"
-              value={quickFilters.policy}
-              options={Object.values(ROUTING_POLICY_LABELS)}
-              onChange={changeQuickFilter('policy')}
-            />
-            <QuickFilter
-              label="Alias"
-              value={quickFilters.alias}
-              options={['Yes', 'No']}
-              onChange={changeQuickFilter('alias')}
-            />
-          </div>
-        }
-        pagination={<Pagination {...paginationProps} />}
-        preferences={
-          <TablePreferences
-            pageSize={pageSize}
-            resourceLabel="records"
-            onPageSizeChange={setPageSize}
-          />
-        }
-      />
+          }
+        />
+      </div>
     </SpaceBetween>
   );
 }

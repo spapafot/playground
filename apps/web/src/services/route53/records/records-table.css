@@ -22,8 +22,11 @@
   overflow-wrap: anywhere;
 }
 
-/* A long key would make a row as high as the page. The panel of the record shows all of it. */
-.pg-r53-record-value-cell {
+/*
+ * A long key would make a row as high as the page. Only where a record can be selected: its panel
+ * then shows all of it.
+ */
+.pg-r53-records-with-panel .pg-r53-record-value-cell {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;

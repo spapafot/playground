@@ -175,7 +175,8 @@ export const help: ServiceHelp = {
       record without a TTL has the one of the $TTL line. $INCLUDE and $GENERATE don't work.
 
       The NS and SOA records of the hosted zone itself are skipped, as Route 53 has its own. One
-      import can have up to 1000 records. All of them are created, or none.
+      import can have up to 1000 values with 32,000 characters in all. All records are created, or
+      none.
     `,
     'Test record': `
       Shows what Route 53 answers for a name of this hosted zone, by its routing policy and health
@@ -194,7 +195,7 @@ export const help: ServiceHelp = {
     `,
     'Resolver IP address': `
       The address of the DNS resolver that asks for the client. Geolocation records answer by it.
-      Without an address they give the default record.
+      Without this address and a client subnet IP they give the default record.
 
       For latency and geoproximity the emulator doesn't look at the place of the address. With any
       address, the record whose record ID comes first is the answer.
