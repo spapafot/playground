@@ -4,6 +4,7 @@ import {
 } from '@aws-sdk/client-cloudfront';
 import { changedSinceOpenedError } from '../../shared/loaded-state.js';
 import { readConfig, saveDistribution } from '../distributions/distribution-store.js';
+import { readAllItems } from '../read-all-items.js';
 
 /** WAF's ARNs end in "<scope>/webacl/<name>/<id>". A distribution can also store another text. */
 export function nameFromWebAclArn(arn: string): string {
@@ -40,14 +41,10 @@ export async function listDistributionArnsOf(
   client: CloudFrontClient,
   webAclArn: string,
 ): Promise<string[]> {
-  const arns: string[] = [];
-  let marker: string | undefined;
-  do {
-    const { DistributionList: page } = await client.send(
-      new ListDistributionsByWebACLIdCommand({ WebACLId: webAclArn, Marker: marker }),
-    );
-    arns.push(...(page?.Items ?? []).map(({ ARN: arn = '' }) => arn));
-    marker = page?.IsTruncated ? page.NextMarker : undefined;
-  } while (marker);
-  return arns;
+  const distributions = await readAllItems(
+    async (Marker) =>
+      (await client.send(new ListDistributionsByWebACLIdCommand({ WebACLId: webAclArn, Marker })))
+        .DistributionList,
+  );
+  return distributions.map(({ ARN: arn = '' }) => arn);
 }

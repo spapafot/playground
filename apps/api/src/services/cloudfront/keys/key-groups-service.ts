@@ -11,6 +11,7 @@ import {
 import { type BehaviorUse, findBehaviorUses } from '../behaviors/behavior-uses.js';
 import { listDistributionSummaries } from '../distributions/distribution-store.js';
 import { mergeChanges } from '../merge-changes.js';
+import { readAllItems } from '../read-all-items.js';
 import { deleteWithETag, saveWithETag } from '../save-with-etag.js';
 
 export interface KeyGroupSettings {
@@ -49,16 +50,11 @@ function toKeyGroup(group: KeyGroup | undefined): KeyGroupSummary {
   };
 }
 
-/** The SDK has no paginator for key groups. */
 export async function listStoredKeyGroups(client: CloudFrontClient): Promise<KeyGroupSummary[]> {
-  const groups: KeyGroupSummary[] = [];
-  let marker: string | undefined;
-  do {
-    const { KeyGroupList: page } = await client.send(new ListKeyGroupsCommand({ Marker: marker }));
-    groups.push(...(page?.Items ?? []).map((item) => toKeyGroup(item.KeyGroup)));
-    marker = page?.NextMarker || undefined;
-  } while (marker);
-  return groups;
+  const groups = await readAllItems(
+    async (Marker) => (await client.send(new ListKeyGroupsCommand({ Marker }))).KeyGroupList,
+  );
+  return groups.map((item) => toKeyGroup(item.KeyGroup));
 }
 
 export function createKeyGroupsService(getClient: () => CloudFrontClient) {
