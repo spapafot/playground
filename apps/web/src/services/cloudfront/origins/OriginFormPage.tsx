@@ -11,7 +11,7 @@ import { orEmpty } from '../cloudfront-format';
 import { cloudFrontPaths } from '../cloudfront-paths';
 import { useAccessControls } from '../cloudfront-queries';
 import type { DistributionDetail, Origin, OriginAccessControl } from '../cloudfront-types';
-import { FormPage } from '../distribution/FormPage';
+import { FormPage } from '../forms/FormPage';
 import { LoadedDistribution, PartNotFound } from '../distribution/LoadedDistribution';
 import { usePartForm } from '../distribution/use-part-form';
 import {

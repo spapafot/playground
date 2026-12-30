@@ -13,7 +13,7 @@ import { cloudFrontApi } from '../cloudfront-api';
 import { behaviorLabel } from '../cloudfront-format';
 import { cloudFrontPaths } from '../cloudfront-paths';
 import type { Behavior, DistributionDetail } from '../cloudfront-types';
-import { FormPage } from '../distribution/FormPage';
+import { FormPage } from '../forms/FormPage';
 import { LoadedDistribution, PartNotFound } from '../distribution/LoadedDistribution';
 import { usePartForm } from '../distribution/use-part-form';
 import {

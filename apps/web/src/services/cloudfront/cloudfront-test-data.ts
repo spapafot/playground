@@ -6,6 +6,7 @@ import type {
   Origin,
   OriginAccessControl,
   PolicyOption,
+  PolicyOptions,
 } from './cloudfront-types';
 
 export const DISTRIBUTION_ID = 'E0000000000001';
@@ -145,7 +146,7 @@ function policy(id: string, name: string, isManaged = true): PolicyOption {
   return { id, name, description: null, isManaged };
 }
 
-const POLICY_OPTIONS = {
+export const POLICY_OPTIONS: PolicyOptions = {
   cachePolicies: [
     policy(CACHING_OPTIMIZED, 'Managed-CachingOptimized'),
     policy(CACHING_DISABLED, 'Managed-CachingDisabled'),

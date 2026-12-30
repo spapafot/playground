@@ -1,10 +1,10 @@
 # CloudFront screen specs
 
-CloudFront: distributions with their settings, origins, behaviors, error pages, invalidations and tags, and origin access controls. Labels are verbatim from the real console unless marked "(convention)". `docs/service-coverage/cloudfront.md` records what is built and what is left out.
+CloudFront: distributions with their settings, origins, behaviors, error pages, invalidations and tags, policies, and origin access controls. Labels are verbatim from the real console unless marked "(convention)". `docs/service-coverage/cloudfront.md` records what is built and what is left out.
 
 ## Captures
 
-Saved console pages of 2026-12-29: the list of distributions with its dialogs, the wizard "Create distribution" with each step, the page of a distribution with its tabs, "Edit settings", "Create origin", "Create behavior", "Create custom error response", "Create invalidation", the page of an invalidation, and "Origin access" with the dialog "Create new OAC". They are private: they hold domain names, an account and the user. Never copy a value from them.
+Saved console pages of 2026-12-29: the list of distributions with its dialogs, the wizard "Create distribution" with each step, the page of a distribution with its tabs, "Edit settings", "Create origin", "Create behavior", "Create custom error response", "Create invalidation", the page of an invalidation, "Policies" with its three tabs, "Create cache policy", and "Origin access" with the dialog "Create new OAC". They are private: they hold domain names, an account and the user. Never copy a value from them.
 
 Built without a capture (from console conventions):
 
@@ -18,13 +18,14 @@ Built without a capture (from console conventions):
 - The origin type "Lambda function URL" of the wizard, and the button "Use website endpoint".
 - The warning about an origin domain that nothing in the emulator answers for.
 - The buttons "Enable", "Disable" and "Delete" on the page of a distribution, the question about an order of behaviors that isn't saved, and the alert about another stored order.
-- The delete dialogs of origins, origin groups, behaviors, error responses and origin access controls.
+- "Create origin request policy", "Create response headers policy", the forms that edit a policy and the page of a policy. The labels of the first two come from the documentation of AWS.
+- The delete dialogs of origins, origin groups, behaviors, error responses, policies and origin access controls.
 
 ## Shared chrome
 
 - **Browser title:** the name of the page, followed by "| CloudFront | `<region>`". The console keeps "Distributions" on every page of a distribution.
 - **Breadcrumbs:** "CloudFront" > "Distributions" > `<distribution ID>` > the page.
-- **Side nav:** "Distributions", and "Origin access" in the group "Security". The forms open with the nav closed, "Create origin" too, where the console leaves it open.
+- **Side nav:** "Distributions", "Policies", and "Origin access" in the group "Security". The forms open with the nav closed, "Create origin" too, where the console leaves it open.
 - **Missing values** are "-".
 - **Address:** the emulator answers at `127.0.0.1:<port>`, by HTTP and HTTPS, and not at a cloudfront.net name. The address is text with a copy button and not a link: a click on a page of another address is a cross-site request, and the emulator refuses it with 403.
 
@@ -47,6 +48,10 @@ Built without a capture (from console conventions):
 | `/cloudfront/distributions/:id/errors/:code/edit`          | Edit custom error response                                                      |
 | `/cloudfront/distributions/:id/invalidations/create?copy=` | Create invalidation, `copy` takes the paths of an earlier one                   |
 | `/cloudfront/distributions/:id/invalidations/:id`          | Page of an invalidation                                                         |
+| `/cloudfront/policies/:kind`                               | Policies, `:kind` is cache, origin-request or response-headers                  |
+| `/cloudfront/policies/:kind/create`                        | Create policy                                                                   |
+| `/cloudfront/policies/:kind/:id`                           | Page of a policy                                                                |
+| `/cloudfront/policies/:kind/:id/edit`                      | Edit policy                                                                     |
 | `/cloudfront/origin-access`                                | Origin access                                                                   |
 | `/cloudfront/origin-access/:id`                            | Page of an origin access control                                                |
 
@@ -145,7 +150,7 @@ Left out: the logging rows, "Cache tag header", "Continuous deployment" and the 
 
 - "Settings": "Path pattern", "Origin and origin groups", "Compress objects automatically".
 - "Viewer": "Viewer protocol policy" (HTTP and HTTPS, Redirect HTTP to HTTPS, HTTPS only), "Allowed HTTP methods" (GET, HEAD; GET, HEAD, OPTIONS; GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE), and "Cache HTTP methods" with OPTIONS when it is allowed.
-- "Cache key and origin requests": "Cache policy and origin request policy (recommended)" with "Cache policy" (`CachingDisabled` at first), "Origin request policy - optional", or "Legacy cache settings" with "Headers", "Query strings", "Cookies" and "Object caching" (Use origin cache headers, Customize). Then "Response headers policy - optional".
+- "Cache key and origin requests": "Cache policy and origin request policy (recommended)" with "Cache policy" (`CachingDisabled` at first), "Origin request policy - optional", or "Legacy cache settings" with "Headers", "Query strings", "Cookies" and "Object caching" (Use origin cache headers, Customize). Then "Response headers policy - optional". Each policy has a refresh button at its right, and below it "Create cache policy" (or the other kind), which opens a new tab, and "View policy" once one is chosen. Managed policies are listed without "Managed-".
 - "Additional settings", closed: "Smooth streaming".
 - Left out: "Restrict viewer access", "Function associations", field-level encryption, real-time logs and gRPC. A save keeps them as they are.
 
@@ -163,6 +168,45 @@ Left out: the logging rows, "Cache tag header", "Continuous deployment" and the 
 ### Tags
 
 "Tags" with "Manage tags". The tag "Name" is the name of the distribution.
+
+## Policies
+
+Title "Policies" with the tabs "Cache", "Origin request" and "Response headers". Each tab has two tables:
+
+- "Managed policies" with Info. Columns: Name, Description. The names have no "Managed-" here.
+- "Custom policies" with the number, Info, "Edit", "Delete" and "Create cache policy" (or the other kind). Columns: Name, Description, Last modified, Distributions. Playground has the refresh button of its other lists too. Empty: "No custom cache policies", "You don't have any custom cache policies."
+
+### Create cache policy
+
+- "Details": "Name" ("Enter a name for the cache policy."), "Description - optional" ("Enter a description for the cache policy.").
+- "TTL settings", side by side: "Minimum TTL" ("Minimum time to live in seconds.", 1), "Maximum TTL" ("Maximum time to live in seconds.", 31536000), "Default TTL" ("Default time to live in seconds.", 86400).
+- "Cache key settings": "Headers", "Query strings" and "Cookies", each with "Choose which headers to include in the cache key." and None at first. The names of a list go into a text field, one in each line (convention; the console has a field for each name).
+  - Headers: None, "Include the following headers".
+  - Query strings: None, All, "Include specified query strings", "Include all query strings except".
+  - Cookies: None, All, "Include specified cookies", "Include all cookies except".
+- "Compression support": "Gzip", "Brotli", both on.
+- Buttons "Cancel", "Create".
+
+### Create origin request policy (built without a capture)
+
+"Details" and "Origin request settings":
+
+- Headers: None, "All viewer headers", "All viewer headers and the following CloudFront headers", "Include the following headers", "All viewer headers except".
+- Query strings: None, All, "Include the following query strings", "All query strings except".
+- Cookies: None, All, "Include the following cookies", "All cookies except".
+
+### Create response headers policy (built without a capture)
+
+- "Details".
+- "Cross-origin resource sharing (CORS) - optional" with the switch "Configure CORS": "Access-Control-Allow-Origin" (All origins, Customize), "Access-Control-Allow-Headers" and "Access-Control-Expose-Headers" (None, All headers, Customize), "Access-Control-Allow-Methods" (None, All HTTP methods, Customize), "Access-Control-Max-Age (seconds)", "Access-Control-Allow-Credentials", "Origin override".
+- "Security headers - optional", each with a switch and "Origin override": Strict-Transport-Security, X-Content-Type-Options, X-Frame-Options, X-XSS-Protection, Referrer-Policy, Content-Security-Policy.
+- "Custom headers - optional" with "Add header": Name, Value, Origin override.
+- "Remove headers - optional", one in each line.
+- "Server-Timing header - optional": "Enable", "Sampling rate" (0 to 100).
+
+### Page of a policy (built without a capture)
+
+The name, "Edit" and "Delete" for an own policy, "Details" (ID, Description, Type, Last modified), the settings, and "Distributions that use this policy" with the behaviors.
 
 ## Origin access
 
@@ -192,3 +236,11 @@ Left out: the logging rows, "Cache tag header", "Continuous deployment" and the 
 - An update must name every member of an origin and of a behavior. Only a create fills in the missing ones. It answers `PreconditionFailed` (412) for an old ETag.
 - The emulator takes the same path pattern twice, the same origin name twice, an origin domain with a protocol, an origin path without a slash and the alternate domain name of another distribution. Playground refuses all of them but the last.
 - A certificate that ACM hasn't issued is refused when the distribution has an alternate domain name, and so is a name that the certificate doesn't cover.
+- A change of a policy works at once for every distribution that uses it.
+- The name of a policy can have letters, digits, hyphens and underscores, and upper and lower case count. The emulator takes more than 128 characters, the form doesn't.
+- A policy that a behavior uses can't be deleted (409), and a managed one can't be changed or deleted (400). The emulator gives managed policies the date 1970, which Playground doesn't show.
+- The emulator stores these without a complaint, and the forms refuse them: a list without names, a header twice in another case, a header name with blanks, `*` as a name, a custom header twice and an origin that is none.
+- The emulator compares whole names. A cookie such as `user_*` matches nothing, and neither does an allowed origin with an asterisk or without its protocol. AWS takes them, so the forms only warn.
+- Of the headers that CloudFront adds for the origin, the emulator sends `CloudFront-Viewer-Country` (always US), `CloudFront-Viewer-Address` and `CloudFront-Forwarded-Proto`, and not those about the device, the city and TLS.
+- CORS headers go only to a request that has an Origin header. A function URL refuses every request with that header (403), so CORS can't be tried in front of one whose origin request policy sends it on.
+- With a sampling rate of 0 the emulator never sends Server-Timing. AWS does for a request with `Pragma: server-timing`.

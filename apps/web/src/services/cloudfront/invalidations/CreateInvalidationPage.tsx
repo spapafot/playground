@@ -13,7 +13,7 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../shell/notifications';
 import { cloudFrontPaths } from '../cloudfront-paths';
 import { useCreateInvalidation, useInvalidation } from '../cloudfront-queries';
-import { FormPage } from '../distribution/FormPage';
+import { FormPage } from '../forms/FormPage';
 import { LoadedDistribution } from '../distribution/LoadedDistribution';
 import { InvalidationNotFound } from './InvalidationNotFound';
 

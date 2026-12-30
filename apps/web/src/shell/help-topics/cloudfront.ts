@@ -220,5 +220,67 @@ export const help: ServiceHelp = {
 
       A control that an origin uses can't be deleted.
     `,
+    'Managed policies': `
+      Policies that AWS made for common cases. Every distribution can use them, and nobody can
+      change or delete them.
+    `,
+    'Custom policies': `
+      Your own policies. A change works at once for every distribution that uses the policy. A
+      policy that a distribution uses can't be deleted.
+    `,
+    'TTL settings': `
+      How long an object stays in the cache, in seconds. The Cache-Control header of the origin
+      decides, within the minimum and the maximum. The default is for an object without such a
+      header.
+
+      A minimum, maximum and default of 0 turn the cache off.
+    `,
+    'Cache key settings': `
+      What makes two requests different for the cache, besides the path. Include only what changes
+      the answer of the origin: every other value brings one more copy into the cache.
+
+      The origin gets everything that is in the cache key.
+
+      AWS also takes an asterisk in the name of a cookie for any text. The emulator compares the
+      whole name.
+    `,
+    'Compression support': `
+      Whether the cache keeps compressed copies for viewers that accept them. The behavior has to
+      compress objects automatically too, and the maximum TTL has to be greater than 0.
+    `,
+    'Origin request settings': `
+      What the origin gets besides the values of the cache key. These values don't change what is
+      kept in the cache.
+
+      CloudFront can add headers of its own, such as CloudFront-Viewer-Country. The emulator sends
+      the ones about the country, the address and the protocol of the viewer. The country is always
+      US.
+    `,
+    'Cross-origin resource sharing (CORS)': `
+      Lets pages of other sites read the answers. The headers go only to requests that have an
+      Origin header.
+
+      On AWS, an origin can have an asterisk, such as https://*.example.com. The emulator compares
+      the whole origin, so such an entry lets nobody in.
+    `,
+    'Security headers': `
+      Headers that tell the browser of the viewer to be careful, for example to use only HTTPS or
+      not to show the page in a frame.
+
+      With origin override, the value of the policy replaces the one that the origin sends. Without
+      it, the header is added only when the origin sends none.
+    `,
+    'Custom headers': `
+      Your own headers for every answer. With origin override, the value replaces the one that the
+      origin sends.
+    `,
+    'Remove headers': `
+      Headers of the origin that viewers don't get, such as X-Powered-By. When the policy also
+      adds a header with the same name, viewers get that one.
+    `,
+    'Server-Timing header': `
+      Tells how CloudFront handled the request, for example whether the answer came from the cache.
+      The sampling rate is the percentage of the answers that get the header.
+    `,
   },
 };

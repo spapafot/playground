@@ -182,6 +182,89 @@ export interface PolicyOptions {
   responseHeadersPolicies: PolicyOption[];
 }
 
+export type PolicyKind = 'cache' | 'origin-request' | 'response-headers';
+
+export interface PolicySummary extends PolicyOption {
+  /** Null for a managed policy. */
+  lastModifiedAt: string | null;
+  distributionCount: number;
+}
+
+export interface PolicyDetail<Settings> {
+  id: string;
+  isManaged: boolean;
+  lastModifiedAt: string | null;
+  settings: Settings;
+  /** Null among the path patterns is the default behavior. */
+  usedBy: { distributionId: string; description: string | null; pathPatterns: (string | null)[] }[];
+}
+
+/** Which headers, cookies or query strings a policy takes. */
+export interface NameChoice {
+  /** As CloudFront names it, such as "none", "whitelist", "allExcept" or "all". */
+  behavior: string;
+  names: string[];
+}
+
+export interface PolicyBase {
+  name: string;
+  description: string;
+}
+
+export interface CachePolicySettings extends PolicyBase {
+  minTtl: number;
+  defaultTtl: number;
+  maxTtl: number;
+  headers: NameChoice;
+  queryStrings: NameChoice;
+  cookies: NameChoice;
+  supportsGzip: boolean;
+  supportsBrotli: boolean;
+}
+
+export interface OriginRequestPolicySettings extends PolicyBase {
+  headers: NameChoice;
+  queryStrings: NameChoice;
+  cookies: NameChoice;
+}
+
+/** Whether the header of the policy replaces one that the origin sends. */
+interface Override {
+  overridesOrigin: boolean;
+}
+
+export interface CorsSettings extends Override {
+  /** ["*"] for all, as in the two lists of headers below. */
+  allowedOrigins: string[];
+  allowedHeaders: string[];
+  /** ["ALL"] for all. */
+  allowedMethods: string[];
+  exposedHeaders: string[];
+  maxAge: number | null;
+  allowsCredentials: boolean;
+}
+
+export interface PolicyHeader extends Override {
+  name: string;
+  value: string;
+}
+
+export interface ResponseHeadersPolicySettings extends PolicyBase {
+  /** Null, here and below, when the policy doesn't send the header. */
+  cors: CorsSettings | null;
+  strictTransportSecurity:
+    (Override & { maxAge: number; includesSubdomains: boolean; isPreloaded: boolean }) | null;
+  contentTypeOptions: Override | null;
+  frameOptions: (Override & { option: string }) | null;
+  xssProtection:
+    (Override & { isEnabled: boolean; blocks: boolean; reportUri: string | null }) | null;
+  referrerPolicy: (Override & { policy: string }) | null;
+  contentSecurityPolicy: (Override & { policy: string }) | null;
+  customHeaders: PolicyHeader[];
+  removedHeaders: string[];
+  serverTiming: { isEnabled: boolean; samplingRate: number | null };
+}
+
 export type OriginOptionKind = 's3' | 'load-balancer' | 'api-gateway' | 'lambda-function-url';
 
 export interface OriginOption {

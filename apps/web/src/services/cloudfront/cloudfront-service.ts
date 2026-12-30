@@ -3,7 +3,10 @@ import { lazy } from 'react';
 import { SERVICE_ICONS } from '../../components/service-icons';
 import type { Breadcrumb, RouteParams, ServiceDefinition } from '../types';
 import { CLOUDFRONT_BASE_PATH, cloudFrontPaths } from './cloudfront-paths';
+import type { PolicyKind } from './cloudfront-types';
 import { AccessControlBreadcrumbs } from './origin-access/AccessControlBreadcrumbs';
+import { isPolicyKind, POLICY_KINDS } from './policies/policy-kinds';
+import { PolicyBreadcrumbs } from './policies/PolicyBreadcrumbs';
 
 const DistributionsPage = lazy(async () => ({
   default: (await import('./list/DistributionsPage')).DistributionsPage,
@@ -47,6 +50,18 @@ const CreateInvalidationPage = lazy(async () => ({
 const InvalidationPage = lazy(async () => ({
   default: (await import('./invalidations/InvalidationPage')).InvalidationPage,
 }));
+const PoliciesPage = lazy(async () => ({
+  default: (await import('./policies/PoliciesPage')).PoliciesPage,
+}));
+const PolicyPage = lazy(async () => ({
+  default: (await import('./policies/PolicyPage')).PolicyPage,
+}));
+const CreatePolicyPage = lazy(async () => ({
+  default: (await import('./policies/PolicyFormPage')).CreatePolicyPage,
+}));
+const EditPolicyPage = lazy(async () => ({
+  default: (await import('./policies/PolicyFormPage')).EditPolicyPage,
+}));
 const OriginAccessPage = lazy(async () => ({
   default: (await import('./origin-access/OriginAccessPage')).OriginAccessPage,
 }));
@@ -55,6 +70,7 @@ const AccessControlPage = lazy(async () => ({
 }));
 
 const DISTRIBUTIONS_TITLE = 'Distributions';
+const POLICIES_TITLE = 'Policies';
 const ORIGIN_ACCESS_TITLE = 'Origin access';
 const CREATE_TITLE = 'Create distribution';
 
@@ -67,6 +83,7 @@ const ORIGIN_ACCESS_BREADCRUMB: Breadcrumb = {
   href: cloudFrontPaths.originAccess,
 };
 const DISTRIBUTION_PATTERN = `${cloudFrontPaths.distributions}/:distributionId`;
+const POLICIES_PATTERN = `${CLOUDFRONT_BASE_PATH}/policies/:policyKind`;
 
 function distributionIdOf(params: RouteParams): string {
   return params.distributionId ?? '';
@@ -75,6 +92,24 @@ function distributionIdOf(params: RouteParams): string {
 function distributionBreadcrumbs(params: RouteParams): Breadcrumb[] {
   const id = distributionIdOf(params);
   return [DISTRIBUTIONS_BREADCRUMB, { text: id, href: cloudFrontPaths.distribution(id) }];
+}
+
+function policyKindOf({ policyKind }: RouteParams): PolicyKind {
+  return isPolicyKind(policyKind) ? policyKind : 'cache';
+}
+
+function policiesBreadcrumbs(params: RouteParams): Breadcrumb[] {
+  const kind = policyKindOf(params);
+  return [
+    { text: POLICIES_TITLE, href: cloudFrontPaths.policies() },
+    { text: POLICY_KINDS[kind].tab, href: cloudFrontPaths.policies(kind) },
+  ];
+}
+
+function policyBreadcrumbs(params: RouteParams): Breadcrumb[] {
+  const { policyId = '' } = params;
+  const href = cloudFrontPaths.policy(policyKindOf(params), policyId);
+  return [...policiesBreadcrumbs(params), { text: policyId, href }];
 }
 
 /** A form for a distribution or for one of its parts. */
@@ -108,6 +143,7 @@ export const cloudFrontService: ServiceDefinition = {
   homePath: cloudFrontPaths.distributions,
   navItems: [
     { type: 'link', text: DISTRIBUTIONS_TITLE, href: cloudFrontPaths.distributions },
+    { type: 'link', text: POLICIES_TITLE, href: cloudFrontPaths.policies() },
     {
       type: 'section',
       text: 'Security',
@@ -159,6 +195,47 @@ export const cloudFrontService: ServiceDefinition = {
           { text: invalidationId, href: cloudFrontPaths.invalidation(id, invalidationId) },
         ];
       },
+    },
+    {
+      path: POLICIES_PATTERN,
+      component: PoliciesPage,
+      pageTitle: () => POLICIES_TITLE,
+      breadcrumbs: policiesBreadcrumbs,
+      innerParams: ['policyKind'],
+    },
+    {
+      path: `${POLICIES_PATTERN}/create`,
+      component: CreatePolicyPage,
+      pageTitle: (params) => `Create ${POLICY_KINDS[policyKindOf(params)].label}`,
+      breadcrumbs: (params) => {
+        const kind = policyKindOf(params);
+        return [
+          ...policiesBreadcrumbs(params),
+          { text: `Create ${POLICY_KINDS[kind].label}`, href: cloudFrontPaths.createPolicy(kind) },
+        ];
+      },
+      closesNavigation: true,
+    },
+    {
+      path: `${POLICIES_PATTERN}/:policyId`,
+      component: PolicyPage,
+      pageTitle: (params) => params.policyId ?? '',
+      breadcrumbs: policyBreadcrumbs,
+      breadcrumbGroup: PolicyBreadcrumbs,
+    },
+    {
+      path: `${POLICIES_PATTERN}/:policyId/edit`,
+      component: EditPolicyPage,
+      pageTitle: (params) => `Edit ${POLICY_KINDS[policyKindOf(params)].label}`,
+      breadcrumbs: (params) => [
+        ...policyBreadcrumbs(params),
+        {
+          text: 'Edit',
+          href: cloudFrontPaths.editPolicy(policyKindOf(params), params.policyId ?? ''),
+        },
+      ],
+      breadcrumbGroup: PolicyBreadcrumbs,
+      closesNavigation: true,
     },
     {
       path: cloudFrontPaths.originAccess,

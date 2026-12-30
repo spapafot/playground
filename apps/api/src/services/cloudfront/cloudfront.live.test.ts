@@ -1,182 +1,35 @@
-import http from 'node:http';
 import {
   CreateBucketCommand,
   DeleteBucketCommand,
-  DeleteObjectCommand,
   PutBucketPolicyCommand,
-  PutObjectCommand,
 } from '@aws-sdk/client-s3';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { loadConfig } from '../../config.js';
-import { ClientFactory } from '../../emulator/client-factory.js';
-import { EmulatorConnection } from '../../emulator/connection.js';
-import { describeLive, liveApp, uniqueName } from '../../test/live-emulator.js';
-import type { BehaviorSettings } from './behaviors/behavior-settings.js';
-import type { DistributionDetailDto } from './distributions/distribution-mappers.js';
-import type { OriginSettings } from './origins/origin-settings.js';
-import type { PolicyOptions } from './policies/policies-service.js';
+import { describeLive, uniqueName } from '../../test/live-emulator.js';
+import {
+  ask,
+  bucketOrigin,
+  createInput,
+  expectOk,
+  LIVE_PREFIX,
+  LIVE_TIMEOUT_MS,
+  liveClients,
+  LiveSite,
+  send,
+  waitFor,
+  waitForAnswer,
+  waitUntilDeployed,
+} from './live-site.js';
 
-const TEST_TIMEOUT_MS = 60_000;
-const DEPLOY_TIMEOUT_MS = 20_000;
-const POLL_INTERVAL_MS = 300;
 const ALMOST_FULL_POLICY_LENGTH = 20_300;
-const PREFIX = 'pg-cf-live';
-const bucketName = uniqueName(PREFIX);
-const DOMAIN = `${bucketName}.s3.us-east-1.amazonaws.com`;
-const OBJECTS = { 'index.html': 'home', 'images/logo.txt': 'logo', 'old/page.txt': 'old page' };
 
-const s3 = new ClientFactory(loadConfig(), new EmulatorConnection(loadConfig())).s3;
-const app = liveApp();
-const distributionIds: string[] = [];
-const accessControlIds: string[] = [];
+const site = new LiveSite({
+  'index.html': 'home',
+  'images/logo.txt': 'logo',
+  'old/page.txt': 'old page',
+});
 
-async function send(method: string, path: string, body?: unknown) {
-  const response = await app.request(`/api/cloudfront${path}`, {
-    method,
-    ...(body !== undefined && {
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    }),
-  });
-  const text = await response.text();
-  return { status: response.status, body: text ? JSON.parse(text) : undefined };
-}
-
-async function expectOk(method: string, path: string, body?: unknown) {
-  const response = await send(method, path, body);
-  expect(response.status, JSON.stringify(response.body)).toBeLessThan(300);
-  return response.body;
-}
-
-async function getDistribution(id: string): Promise<DistributionDetailDto> {
-  return (await expectOk('GET', `/distributions/${id}`)).distribution;
-}
-
-async function waitFor<Result>(what: string, read: () => Promise<Result | undefined>) {
-  const deadline = Date.now() + DEPLOY_TIMEOUT_MS;
-  while (Date.now() < deadline) {
-    const result = await read();
-    if (result !== undefined) return result;
-    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
-  }
-  throw new Error(`Timed out while waiting for ${what}`);
-}
-
-/** The state of the page and the one of the edge aren't changed in the same moment. */
-function waitUntilDeployed(id: string): Promise<DistributionDetailDto> {
-  return waitFor('the distribution to be deployed', async () => {
-    const distribution = await getDistribution(id);
-    return distribution.status === 'Deployed' ? distribution : undefined;
-  });
-}
-
-function ask(domainName: string, path: string) {
-  return new Promise<{ status: number; body: string; cache: string }>((resolve, reject) => {
-    http
-      .get(`http://${domainName}${path}`, (response) => {
-        let body = '';
-        response.setEncoding('utf8');
-        response.on('data', (chunk: string) => (body += chunk));
-        response.on('end', () =>
-          resolve({
-            status: response.statusCode ?? 0,
-            body,
-            cache: String(response.headers['x-cache'] ?? ''),
-          }),
-        );
-      })
-      .on('error', reject);
-  });
-}
-
-function waitForAnswer(domainName: string, path: string, status: number) {
-  return waitFor(`${path} to answer ${status}`, async () => {
-    const answer = await ask(domainName, path);
-    return answer.status === status ? answer : undefined;
-  });
-}
-
-const origin: OriginSettings = {
-  id: 'bucket',
-  kind: 's3',
-  domainName: DOMAIN,
-  path: '',
-  originAccessControlId: null,
-  originAccessIdentity: null,
-  customHeaders: [],
-  shieldRegion: null,
-  connectionAttempts: 3,
-  connectionTimeout: 10,
-  responseTimeout: 30,
-  responseCompletionTimeout: null,
-  protocolPolicy: null,
-  httpPort: null,
-  httpsPort: null,
-  sslProtocols: [],
-  keepAliveTimeout: null,
-  ipAddressType: null,
-  httpVersion: null,
-};
-
-async function createInput(domainName: string, grantsOriginAccess: boolean) {
-  const policies: PolicyOptions = await expectOk('GET', '/policy-options');
-  const cachePolicyId = policies.cachePolicies.find(
-    (policy) => policy.name === 'Managed-CachingOptimized',
-  )?.id;
-  const behavior: BehaviorSettings = {
-    pathPattern: null,
-    targetOriginId: origin.id,
-    isCompressed: true,
-    viewerProtocolPolicy: 'allow-all',
-    allowedMethods: ['GET', 'HEAD'],
-    cachedMethods: ['GET', 'HEAD'],
-    cachePolicyId: cachePolicyId ?? '',
-    originRequestPolicyId: null,
-    responseHeadersPolicyId: null,
-    legacyCache: null,
-    isSmoothStreaming: false,
-  };
-  return {
-    name: `${PREFIX}-shop`,
-    description: PREFIX,
-    tags: {},
-    origin: { ...origin, domainName },
-    behavior,
-    grantsOriginAccess,
-  };
-}
-
-async function createDistribution(grantsOriginAccess: boolean): Promise<string> {
-  const input = await createInput(DOMAIN, grantsOriginAccess);
-  const { distribution } = await expectOk('POST', '/distributions', input);
-  distributionIds.push(distribution.id);
-  const created = await getDistribution(distribution.id);
-  const accessControlId = created.origins[0]?.originAccessControlId;
-  if (accessControlId) accessControlIds.push(accessControlId);
-  return distribution.id;
-}
-
-beforeAll(async () => {
-  await s3().send(new CreateBucketCommand({ Bucket: bucketName }));
-  for (const [Key, Body] of Object.entries(OBJECTS)) {
-    await s3().send(
-      new PutObjectCommand({ Bucket: bucketName, Key, Body, ContentType: 'text/plain' }),
-    );
-  }
-}, TEST_TIMEOUT_MS);
-
-afterAll(async () => {
-  for (const id of distributionIds) {
-    if ((await send('GET', `/distributions/${id}`)).status !== 200) continue;
-    await send('PUT', `/distributions/${id}/state`, { isEnabled: false });
-    await send('DELETE', `/distributions/${id}`);
-  }
-  for (const id of accessControlIds) await send('DELETE', `/origin-access-controls/${id}`);
-  for (const Key of Object.keys(OBJECTS)) {
-    await s3().send(new DeleteObjectCommand({ Bucket: bucketName, Key }));
-  }
-  await s3().send(new DeleteBucketCommand({ Bucket: bucketName }));
-}, TEST_TIMEOUT_MS);
+beforeAll(() => site.setUp(), LIVE_TIMEOUT_MS);
+afterAll(() => site.tearDown(), LIVE_TIMEOUT_MS);
 
 /** What a failed create left behind for the bucket. */
 async function leftovers(bucket: string) {
@@ -218,13 +71,13 @@ describeLive('CloudFront (live)', () => {
     'should leave nothing behind when the new distribution cannot be let into its bucket',
     async () => {
       // Arrange
-      const missingBucket = uniqueName(`${PREFIX}-none`);
-      const fullBucket = uniqueName(`${PREFIX}-full`);
-      await s3().send(new CreateBucketCommand({ Bucket: fullBucket }));
+      const missingBucket = uniqueName(`${LIVE_PREFIX}-none`);
+      const fullBucket = uniqueName(`${LIVE_PREFIX}-full`);
+      await liveClients.s3().send(new CreateBucketCommand({ Bucket: fullBucket }));
       try {
-        await s3().send(
-          new PutBucketPolicyCommand({ Bucket: fullBucket, Policy: fullPolicy(fullBucket) }),
-        );
+        await liveClients
+          .s3()
+          .send(new PutBucketPolicyCommand({ Bucket: fullBucket, Policy: fullPolicy(fullBucket) }));
         for (const [bucket, status, code] of [
           [missingBucket, 404, 'NoSuchBucket'],
           [fullBucket, 400, 'MalformedPolicy'],
@@ -239,19 +92,19 @@ describeLive('CloudFront (live)', () => {
           expect(await leftovers(bucket)).toEqual({ distributions: [], accessControls: [] });
         }
       } finally {
-        await s3().send(new DeleteBucketCommand({ Bucket: fullBucket }));
+        await liveClients.s3().send(new DeleteBucketCommand({ Bucket: fullBucket }));
       }
     },
-    TEST_TIMEOUT_MS,
+    LIVE_TIMEOUT_MS,
   );
 
   it(
     'should serve a private bucket, cache it and ask it again after an invalidation',
     async () => {
       // Arrange
-      const id = await createDistribution(true);
+      const id = await site.createDistribution(true);
       const { domainName, name, settings } = await waitUntilDeployed(id);
-      expect(name).toBe(`${PREFIX}-shop`);
+      expect(name).toBe(`${LIVE_PREFIX}-shop`);
       await waitForAnswer(domainName, '/index.html', 200);
 
       // Act and assert: the second answer comes from the cache
@@ -277,27 +130,28 @@ describeLive('CloudFront (live)', () => {
       await waitUntilDeployed(id);
       expect(await waitForAnswer(domainName, '/', 200)).toMatchObject({ body: 'home' });
     },
-    TEST_TIMEOUT_MS,
+    LIVE_TIMEOUT_MS,
   );
 
   it(
     'should grant the bucket, route by path, answer with an error page, then disable and delete',
     async () => {
       // Arrange
-      const id = await createDistribution(false);
+      const id = await site.createDistribution(false);
       const path = `/distributions/${id}`;
       const { domainName, behaviors } = await waitUntilDeployed(id);
       expect((await ask(domainName, '/images/logo.txt')).status).toBe(403);
 
       // Act: an access control of its own, the bucket policy, an origin with a path, a behavior
       const { originAccessControl } = await expectOk('POST', '/origin-access-controls', {
-        name: uniqueName(PREFIX),
+        name: uniqueName(LIVE_PREFIX),
         description: '',
         originType: 's3',
         signingBehavior: 'always',
         signingProtocol: 'sigv4',
       });
-      accessControlIds.push(originAccessControl.id);
+      site.accessControlIds.push(originAccessControl.id);
+      const origin = { ...bucketOrigin, domainName: site.domainName };
       const signed = { ...origin, originAccessControlId: originAccessControl.id };
       await expectOk('PUT', `${path}/origins`, { ...signed, loaded: origin });
       await expectOk('POST', `${path}/origins`, { ...signed, id: 'old', path: '/old' });
@@ -333,6 +187,6 @@ describeLive('CloudFront (live)', () => {
       await expectOk('DELETE', path);
       expect((await send('GET', path)).status).toBe(404);
     },
-    TEST_TIMEOUT_MS,
+    LIVE_TIMEOUT_MS,
   );
 });

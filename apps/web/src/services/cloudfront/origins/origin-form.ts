@@ -1,5 +1,6 @@
 import { errorsOfChanges, reapplyFields } from '../../../utils/edited-form';
 import type { CustomHeader, Origin } from '../cloudfront-types';
+import { headerNameErrors } from '../header-names';
 
 const BUCKET_DOMAIN_PATTERN = /^.+\.s3(?:\.[a-z0-9-]+)?\.amazonaws\.com$/;
 const WEBSITE_DOMAIN_PATTERN = /^.+\.s3-website[.-][a-z0-9-]+\.amazonaws\.com$/;
@@ -9,7 +10,6 @@ const API_DOMAIN_PATTERN = /^[a-z0-9]+\.execute-api\.[a-z0-9-]+\.amazonaws\.com$
 const LOCAL_ADDRESS_PATTERN = /^(?:127\.0\.0\.1|(?:.+\.)?localhost):\d+$/;
 const DOMAIN_PATTERN = /^[A-Za-z0-9_](?:[A-Za-z0-9._-]*[A-Za-z0-9])?(?::\d{1,5})?$/;
 const PATH_PATTERN = /^\/\S*[^\s/]$/;
-const HEADER_NAME_PATTERN = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/;
 const MAX_NAME_LENGTH = 128;
 const DEFAULT_REGION = 'us-east-1';
 
@@ -274,18 +274,8 @@ function portError(value: string): string | undefined {
 }
 
 function headerErrors(headers: readonly CustomHeader[]) {
-  const names = headers.map((header) => header.name.trim().toLowerCase());
-  return Object.fromEntries(
-    names.flatMap((name, index) => {
-      if (!name) return [[index, { name: 'Enter a header name.' }]];
-      if (!HEADER_NAME_PATTERN.test(name)) {
-        return [[index, { name: 'A header name has only letters, digits and hyphens.' }]];
-      }
-      return names.indexOf(name) < index
-        ? [[index, { name: 'This header is in the list already.' }]]
-        : [];
-    }),
-  );
+  const errors = headerNameErrors(headers.map((header) => header.name));
+  return Object.fromEntries(Object.entries(errors).map(([index, name]) => [index, { name }]));
 }
 
 export function domainError(domainName: string): string | undefined {

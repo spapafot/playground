@@ -3,6 +3,7 @@ import {
   useQuery,
   useQueryClient,
   type QueryClient,
+  type QueryKey,
   type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query';
@@ -24,6 +25,7 @@ import type {
   OriginAccessControlSettings,
   OriginOption,
   OriginOptionKind,
+  PolicyKind,
   PolicyOptions,
 } from './cloudfront-types';
 
@@ -43,16 +45,28 @@ export const cloudFrontKeys = {
   accessControls: ['cloudfront', 'access-controls'] as const,
   accessControl: (id: string) => ['cloudfront', 'access-controls', 'detail', id] as const,
   policyOptions: ['cloudfront', 'policy-options'] as const,
+  policies: ['cloudfront', 'policies'] as const,
+  policyList: (kind: PolicyKind) => ['cloudfront', 'policies', kind, 'list'] as const,
+  policy: (kind: PolicyKind, id: string) => ['cloudfront', 'policies', kind, 'detail', id] as const,
   originOptions: (kind: OriginOptionKind) => ['cloudfront', 'origin-options', kind] as const,
 };
 
-/** Distributions, the origins that access controls name, and the count on the dashboard. */
-async function invalidateDistributions(queryClient: QueryClient): Promise<void> {
-  await Promise.all([
-    queryClient.invalidateQueries({ queryKey: cloudFrontKeys.distributions }),
-    queryClient.invalidateQueries({ queryKey: cloudFrontKeys.accessControls }),
-    queryClient.invalidateQueries({ queryKey: queryKeys.services }),
-  ]);
+/**
+ * Distributions, the resources that say which distributions use them, and the count on the
+ * dashboard.
+ */
+export const DISTRIBUTION_CHANGE_KEYS: readonly QueryKey[] = [
+  cloudFrontKeys.distributions,
+  cloudFrontKeys.accessControls,
+  cloudFrontKeys.policies,
+  queryKeys.services,
+];
+
+async function invalidateAll(
+  queryClient: QueryClient,
+  changedKeys: readonly QueryKey[],
+): Promise<void> {
+  await Promise.all(changedKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 }
 
 export function useDistributions(): UseQueryResult<Distribution[], ApiError> {
@@ -82,13 +96,14 @@ export function useCreateDistribution(): UseMutationResult<
   return useMutation<{ id: string }, ApiError, CreateDistributionInput>({
     mutationFn: cloudFrontApi.createDistribution,
     // Also after a failure: a part that couldn't be taken back is there
-    onSettled: () => invalidateDistributions(queryClient),
+    onSettled: () => invalidateAll(queryClient, DISTRIBUTION_CHANGE_KEYS),
   });
 }
 
-/** A change of one distribution, or of one of its parts, by the given call of the API. */
-export function useDistributionChange<Variables>(
+/** A change by the given call of the API, after which the queries of `changedKeys` are read again. */
+export function useCloudFrontChange<Variables>(
   change: (variables: Variables) => Promise<unknown>,
+  changedKeys: readonly QueryKey[],
 ): UseMutationResult<void, ApiError, Variables> {
   const queryClient = useQueryClient();
   return useMutation<void, ApiError, Variables>({
@@ -96,8 +111,15 @@ export function useDistributionChange<Variables>(
       await change(variables);
     },
     // Also after a failure: the form then offers to save over the new state
-    onSettled: () => invalidateDistributions(queryClient),
+    onSettled: () => invalidateAll(queryClient, changedKeys),
   });
+}
+
+/** A change of one distribution, or of one of its parts. */
+export function useDistributionChange<Variables>(
+  change: (variables: Variables) => Promise<unknown>,
+): UseMutationResult<void, ApiError, Variables> {
+  return useCloudFrontChange(change, DISTRIBUTION_CHANGE_KEYS);
 }
 
 export function useDeleteDistribution(): UseMutationResult<void, ApiError, string> {
@@ -106,9 +128,7 @@ export function useDeleteDistribution(): UseMutationResult<void, ApiError, strin
     mutationFn: cloudFrontApi.deleteDistribution,
     onSuccess: (_result, id) =>
       refreshAfterDelete(queryClient, cloudFrontKeys.distribution(id), [
-        cloudFrontKeys.distributions,
-        cloudFrontKeys.accessControls,
-        queryKeys.services,
+        ...DISTRIBUTION_CHANGE_KEYS,
       ]),
   });
 }

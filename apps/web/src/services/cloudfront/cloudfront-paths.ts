@@ -1,6 +1,9 @@
+import type { PolicyKind } from './cloudfront-types';
+
 export const CLOUDFRONT_BASE_PATH = '/cloudfront';
 
 const DISTRIBUTIONS = `${CLOUDFRONT_BASE_PATH}/distributions`;
+const POLICIES = `${CLOUDFRONT_BASE_PATH}/policies`;
 const ORIGIN_ACCESS = `${CLOUDFRONT_BASE_PATH}/origin-access`;
 
 /** The page of a distribution opens one of these with `?tab=`. */
@@ -38,6 +41,11 @@ export const cloudFrontPaths = {
     withQuery(distributionPath(id, '/invalidations/create'), 'copy', copiedId),
   invalidation: (id: string, invalidationId: string) =>
     distributionPath(id, `/invalidations/${encodeURIComponent(invalidationId)}`),
+  policies: (kind: PolicyKind = 'cache') => `${POLICIES}/${kind}`,
+  createPolicy: (kind: PolicyKind) => `${POLICIES}/${kind}/create`,
+  policy: (kind: PolicyKind, id: string) => `${POLICIES}/${kind}/${encodeURIComponent(id)}`,
+  editPolicy: (kind: PolicyKind, id: string) =>
+    `${POLICIES}/${kind}/${encodeURIComponent(id)}/edit`,
   originAccess: ORIGIN_ACCESS,
   accessControl: (id: string) => `${ORIGIN_ACCESS}/${encodeURIComponent(id)}`,
 };

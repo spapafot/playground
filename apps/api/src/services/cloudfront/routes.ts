@@ -25,7 +25,7 @@ import {
   originOptionKindSchema,
 } from './origins/origin-options-service.js';
 import { createOriginsService } from './origins/origins-service.js';
-import { createPoliciesService } from './policies/policies-service.js';
+import { createPolicyRoutes } from './policies/policy-routes.js';
 
 const CREATED = 201;
 const NO_CONTENT = 204;
@@ -54,7 +54,6 @@ export function createCloudFrontRoutes(context: CloudFrontContext) {
   const behaviors = createBehaviorsService(cloudFront);
   const errorResponses = createErrorResponsesService(cloudFront);
   const invalidations = createInvalidationsService(cloudFront);
-  const policies = createPoliciesService(cloudFront);
   const originOptions = createOriginOptionsService(context);
 
   const distributionRoutes = new Hono()
@@ -245,7 +244,7 @@ export function createCloudFrontRoutes(context: CloudFrontContext) {
     .route('/distributions', behaviorRoutes)
     .route('/distributions', invalidationRoutes)
     .route('/origin-access-controls', originAccessRoutes)
-    .get('/policy-options', async (c) => c.json(await policies.listPolicyOptions()))
+    .route('/', createPolicyRoutes(cloudFront))
     .get('/origin-options/:kind', validate('param', originOptionKindSchema), async (c) =>
       c.json({
         originOptions: await originOptions.listOriginOptions(c.req.valid('param').kind),
