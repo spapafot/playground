@@ -79,8 +79,13 @@ export function AppShell() {
   const [isNavigationOpenBeside, setIsNavigationOpenBeside] = useState(true);
   // On a narrow screen it covers the page, so it opens only with its button and for one choice
   const [isNavigationOpenOver, setIsNavigationOpenOver] = useState(false);
-  const isNavigationOpen = isNarrowScreen ? isNavigationOpenOver : isNavigationOpenBeside;
-  const setIsNavigationOpen = isNarrowScreen ? setIsNavigationOpenOver : setIsNavigationOpenBeside;
+  // A panel that needs its room has a state of its own, so the user's choice is back after the panel
+  const [isNavigationOpenWithPanel, setIsNavigationOpenWithPanel] = useState(false);
+  const [isNavigationOpen, setIsNavigationOpen] = isNarrowScreen
+    ? ([isNavigationOpenOver, setIsNavigationOpenOver] as const)
+    : splitPanel.closesNavigation
+      ? ([isNavigationOpenWithPanel, setIsNavigationOpenWithPanel] as const)
+      : ([isNavigationOpenBeside, setIsNavigationOpenBeside] as const);
   const [loadedPageTitle, setLoadedPageTitle] = useState<string | null>(null);
 
   const activeRoute = findActiveRoute(pathname);
@@ -109,6 +114,10 @@ export function AppShell() {
   useEffect(() => {
     setIsNavigationOpenOver(false);
   }, [pathname, isNarrowScreen]);
+
+  useEffect(() => {
+    setIsNavigationOpenWithPanel(false);
+  }, [splitPanel.closesNavigation]);
 
   useEffect(() => {
     dismissStaleNotifications();

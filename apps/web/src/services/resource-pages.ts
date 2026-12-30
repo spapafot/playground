@@ -18,6 +18,7 @@ import { snsPaths } from './sns/sns-paths';
 import { sqsPaths } from './sqs/sqs-paths';
 import { parameterNameFromArn, ssmPaths } from './ssm/ssm-paths';
 import { stepFunctionsPaths } from './stepfunctions/stepfunctions-paths';
+import { wafKeyFromArn, wafPaths } from './waf/waf-paths';
 
 const SERVICE_SEGMENT = 2;
 const REGION_SEGMENT = 3;
@@ -122,6 +123,14 @@ const PAGES = new Map<string, FindPage>(
       return kind === 'execution' && executionName
         ? stepFunctionsPaths.execution(machineName, executionName)
         : null;
+    },
+    wafv2: (arn) => {
+      const key = wafKeyFromArn(arn);
+      if (!key) return null;
+      if (arn.includes('/webacl/')) return wafPaths.webAcl(key);
+      if (arn.includes('/rulegroup/')) return wafPaths.ruleGroup(key);
+      if (arn.includes('/ipset/')) return wafPaths.ipSet(key);
+      return arn.includes('/regexpatternset/') ? wafPaths.regexPatternSet(key) : null;
     },
     // The ID of a stack is its ARN, which also finds a stack that was deleted
     cloudformation: (arn) => (arn.includes(':stack/') ? cloudformationPaths.stack(arn) : null),

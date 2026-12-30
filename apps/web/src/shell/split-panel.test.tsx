@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { mockApi, renderApp } from '../test/test-utils';
@@ -172,7 +172,7 @@ describe('useSplitPanel', () => {
     }
 
     function PanelShell({ panel }: { panel?: SplitPanelDefinition }) {
-      const { contextValue, layoutProps } = useSplitPanelController();
+      const { contextValue, layoutProps, closesNavigation } = useSplitPanelController();
       const { splitPanelPreferences, splitPanelShare, onSplitPanelPreferencesChange } = layoutProps;
       return (
         <SplitPanelContext.Provider value={contextValue}>
@@ -183,15 +183,19 @@ describe('useSplitPanel', () => {
             content={panel && <PanelPage panel={panel} />}
           />
           <output>{`${splitPanelPreferences.position} ${splitPanelShare}`}</output>
-          <button
-            onClick={() =>
-              onSplitPanelPreferencesChange?.(
-                new CustomEvent('change', { detail: { position: 'bottom' } }) as never,
-              )
-            }
-          >
-            Move to the bottom
-          </button>
+          <p>{closesNavigation ? 'Navigation closed' : 'Navigation as chosen'}</p>
+          {(['bottom', 'side'] as const).map((position) => (
+            <button
+              key={position}
+              onClick={() =>
+                onSplitPanelPreferencesChange?.(
+                  new CustomEvent('change', { detail: { position } }) as never,
+                )
+              }
+            >
+              Move to the {position}
+            </button>
+          ))}
         </SplitPanelContext.Provider>
       );
     }
@@ -262,6 +266,244 @@ describe('useSplitPanel', () => {
 
       // Assert
       expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it('should want the side navigation closed only while a panel with that option is open', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      render(<PanelShell panel={{ ...HALF, closesNavigation: true }} />);
+      expect(screen.getByText('Navigation as chosen')).toBeInTheDocument();
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Open it' }));
+
+      // Assert
+      expect(screen.getByText('Navigation closed')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Close it from the page' }));
+      expect(screen.getByText('Navigation as chosen')).toBeInTheDocument();
+    });
+
+    it('should leave the side navigation alone for a panel without that option', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      render(<PanelShell panel={HALF} />);
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Open it' }));
+
+      // Assert
+      expect(screen.getByText('Navigation as chosen')).toBeInTheDocument();
+    });
+
+    it('should not render the shell again when only the content of the panel changes', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const onShellRender = vi.fn();
+      function PageWithText() {
+        const [text, setText] = useState('First text');
+        const { setOpen } = useSplitPanel({ ...HALF, content: text, closesNavigation: true });
+        useEffect(() => setOpen(true), [setOpen]);
+        return <button onClick={() => setText('Second text')}>Change the text</button>;
+      }
+      function CountingShell() {
+        const { contextValue, layoutProps } = useSplitPanelController();
+        onShellRender();
+        return (
+          <SplitPanelContext.Provider value={contextValue}>
+            <SplitPanelLayout
+              {...layoutProps}
+              navigationHide
+              toolsHide
+              content={<PageWithText />}
+            />
+          </SplitPanelContext.Provider>
+        );
+      }
+      render(<CountingShell />);
+      onShellRender.mockClear();
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Change the text' }));
+
+      // Assert
+      expect(screen.getByText('Second text')).toBeInTheDocument();
+      expect(onShellRender).not.toHaveBeenCalled();
+    });
+
+    describe('when the panel holds input', () => {
+      const FORM: SplitPanelDefinition = { ...HALF, content: <input aria-label="Name" /> };
+
+      function placeOfPanel(): string {
+        const { className } = screen.getByRole('region', { name: 'Rules', hidden: true });
+        return className.includes('side') ? 'side' : 'bottom';
+      }
+
+      async function renderOpenPanel(panel: SplitPanelDefinition) {
+        const view = render(<PanelShell panel={panel} />);
+        await userEvent.click(screen.getByRole('button', { name: 'Open it' }));
+        return view;
+      }
+
+      it('should keep the input and the focus when the panel moves', async () => {
+        // Arrange
+        await renderOpenPanel(FORM);
+        const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Name' });
+        await userEvent.type(field, 'typed');
+
+        for (const place of ['bottom', 'side']) {
+          // Act: without a real click, which would take the focus
+          fireEvent.click(screen.getByRole('button', { name: `Move to the ${place}` }));
+
+          // Assert
+          expect(placeOfPanel()).toBe(place);
+          expect(screen.getByRole('textbox', { name: 'Name' })).toBe(field);
+          expect(field).toHaveValue('typed');
+          expect(field).toHaveFocus();
+        }
+      });
+
+      it('should leave the focus where it is when it is outside the panel', async () => {
+        // Arrange
+        await renderOpenPanel(FORM);
+        const button = screen.getByRole('button', { name: 'Move to the bottom' });
+
+        // Act
+        await userEvent.click(button);
+
+        // Assert
+        expect(placeOfPanel()).toBe('bottom');
+        expect(button).toHaveFocus();
+      });
+
+      it('should keep the input when the user closes the panel and opens it again', async () => {
+        // Arrange
+        await renderOpenPanel(FORM);
+        await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'typed');
+
+        // Act
+        await userEvent.click(screen.getByRole('button', { name: 'Close it from the page' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Open it' }));
+
+        // Assert
+        expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('typed');
+      });
+
+      it('should start anew when the page gives the content another key', async () => {
+        // Arrange
+        const { rerender } = await renderOpenPanel({ ...FORM, content: <input key="a" /> });
+        await userEvent.type(screen.getByRole('textbox'), 'typed');
+
+        // Act
+        rerender(<PanelShell panel={{ ...FORM, content: <input key="b" /> }} />);
+
+        // Assert
+        expect(screen.getByRole('textbox')).toHaveValue('');
+      });
+
+      it('should start anew when another page shows the same kind of content', async () => {
+        // Arrange
+        function FormPage() {
+          useSplitPanel(FORM);
+          return null;
+        }
+        function PagesShell({ page }: { page: string }) {
+          const { contextValue, layoutProps } = useSplitPanelController();
+          return (
+            <SplitPanelContext.Provider value={contextValue}>
+              <SplitPanelLayout {...layoutProps} content={<FormPage key={page} />} />
+            </SplitPanelContext.Provider>
+          );
+        }
+        const { rerender } = render(<PagesShell page="first" />);
+        const input = { name: 'Name', hidden: true };
+        fireEvent.change(screen.getByRole('textbox', input), { target: { value: 'typed' } });
+
+        // Act
+        rerender(<PagesShell page="second" />);
+
+        // Assert
+        expect(screen.getByRole('textbox', input)).toHaveValue('');
+      });
+
+      it('should keep the input when a page with a content key mounts anew', async () => {
+        // Arrange
+        function BuilderPage() {
+          useSplitPanel({ ...FORM, contentKey: 'test-window' });
+          return null;
+        }
+        function BuilderShell({ savedCount }: { savedCount: number }) {
+          const { contextValue, layoutProps } = useSplitPanelController();
+          return (
+            <SplitPanelContext.Provider value={contextValue}>
+              <SplitPanelLayout {...layoutProps} content={<BuilderPage key={savedCount} />} />
+            </SplitPanelContext.Provider>
+          );
+        }
+        const { rerender } = render(<BuilderShell savedCount={0} />);
+        const input = screen.getByRole('textbox', { name: 'Name', hidden: true });
+        fireEvent.change(input, { target: { value: 'typed' } });
+
+        // Act
+        rerender(<BuilderShell savedCount={1} />);
+
+        // Assert
+        expect(screen.getByRole('textbox', { name: 'Name', hidden: true })).toBe(input);
+        expect(input).toHaveValue('typed');
+      });
+    });
+
+    it('should mount the content only when it is in the page, where it can take the focus', () => {
+      // Arrange
+      const placesAtMount: boolean[] = [];
+      function MeasuredContent() {
+        const ref = useRef<HTMLParagraphElement>(null);
+        useLayoutEffect(() => {
+          placesAtMount.push(ref.current?.isConnected ?? false);
+        }, []);
+        return <p ref={ref}>Measured</p>;
+      }
+
+      // Act
+      render(<PanelShell panel={{ ...HALF, content: <MeasuredContent /> }} />);
+
+      // Assert
+      expect(placesAtMount).toEqual([true]);
+    });
+
+    it('should keep the page when the content of the panel fails', () => {
+      // Arrange
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      function BrokenContent(): never {
+        throw new Error('Broken');
+      }
+
+      // Act
+      render(<PanelShell panel={{ ...HALF, content: <BrokenContent /> }} />);
+
+      // Assert
+      expect(screen.getByRole('button', { name: 'Open it' })).toBeInTheDocument();
+      expect(screen.getByText('Rules')).toBeInTheDocument();
+    });
+
+    it('should show the next row after the content of one row failed', () => {
+      // Arrange
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      function RowDetails({ name }: { name: string }) {
+        if (name === 'broken') throw new Error('Broken');
+        return <p>{`Details of ${name}`}</p>;
+      }
+      const panelOf = (name: string) => ({
+        ...HALF,
+        header: name,
+        content: <RowDetails name={name} />,
+      });
+      const { rerender } = render(<PanelShell panel={panelOf('broken')} />);
+
+      // Act
+      rerender(<PanelShell panel={panelOf('sound')} />);
+
+      // Assert
+      expect(screen.getByText('Details of sound')).toBeInTheDocument();
     });
 
     it('should leave out the gear when the page asks for that', async () => {

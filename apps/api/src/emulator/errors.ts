@@ -83,9 +83,10 @@ const STATUS_BY_ERROR_NAME = new Map<string, ApiError['status']>([
   // policy that does not let Amplify read a deployment's S3 source
   ['LimitExceededException', 400],
   ['UnauthorizedException', 403],
-  // WAFv2 (the Amplify firewall) answers 400 for these
+  // WAFv2 answers 400 for these
   ['WAFDuplicateItemException', 409],
   ['WAFAssociatedItemException', 409],
+  ['WAFOptimisticLockException', 409],
   ['WAFNonexistentItemException', 404],
   ['WAFUnavailableEntityException', 404],
   // Step Functions answers 400 for these

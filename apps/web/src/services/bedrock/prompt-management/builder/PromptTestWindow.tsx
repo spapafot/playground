@@ -137,6 +137,8 @@ export function usePromptTestWindow({
   return useSplitPanel({
     header: 'Test window',
     position: 'side',
+    // Each saved draft mounts the form anew
+    contentKey: 'prompt-test-window',
     headerActions: (
       <Button
         variant="icon"
