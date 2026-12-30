@@ -15,6 +15,7 @@ import { isNotFound } from '../../../api/client';
 import { freshData } from '../../../api/fresh-data';
 import { saveFailure } from '../../../api/use-loaded-state';
 import { DialogError } from '../../../components/DialogError';
+import { ErrorOpenedSection } from '../../../components/ErrorOpenedSection';
 import { FormWizard } from '../../../components/FormWizard';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
@@ -74,26 +75,23 @@ interface ChangeSetOptionsStepProps extends OptionSectionProps {
 /** The options without the capabilities, folded as in the console. */
 function ChangeSetOptions({ stack, ...section }: ChangeSetOptionsStepProps) {
   const { errors } = section;
-  const [isOpen, setIsOpen] = useState({ tags: false, settings: false });
   const hasSettingsError = Boolean(errors.monitoringTime ?? errors.alarmArns ?? errors.topicArns);
   return (
     <SpaceBetween size="l">
-      <ExpandableSection
+      <ErrorOpenedSection
         variant="container"
         headerText="Tags"
         headerDescription={TAGS_DESCRIPTION}
-        expanded={isOpen.tags || errors.tags !== undefined}
-        onChange={({ detail }) => setIsOpen({ ...isOpen, tags: detail.expanded })}
+        hasErrors={errors.tags !== undefined}
       >
         <TagsFields {...section} />
-      </ExpandableSection>
+      </ErrorOpenedSection>
       <PermissionsSection {...section} stack={stack} />
       <DeploymentSection {...section} stack={stack} hidesDeletion />
-      <ExpandableSection
+      <ErrorOpenedSection
         variant="container"
         headerText="Additional settings"
-        expanded={isOpen.settings || hasSettingsError}
-        onChange={({ detail }) => setIsOpen({ ...isOpen, settings: detail.expanded })}
+        hasErrors={hasSettingsError}
       >
         <SpaceBetween size="xl">
           <SpaceBetween size="m">
@@ -118,7 +116,7 @@ function ChangeSetOptions({ stack, ...section }: ChangeSetOptionsStepProps) {
             <NestedStacksFields {...section} />
           </SpaceBetween>
         </SpaceBetween>
-      </ExpandableSection>
+      </ErrorOpenedSection>
     </SpaceBetween>
   );
 }

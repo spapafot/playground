@@ -248,6 +248,26 @@ describe('Create pipe', () => {
     expect(screen.getByText('Choose a source.')).toBeInTheDocument();
   });
 
+  it('should keep the closed settings open while the batch size is corrected', async () => {
+    mockApi(routes);
+    const user = userEvent.setup();
+    renderApp(`/eventbridge/pipes/create?source=${encodeURIComponent(QUEUE_ARN)}`);
+    await user.type(await screen.findByLabelText('Pipe name'), 'orders-pipe');
+    const section = screen.getByRole('button', { name: 'Additional settings' });
+    await user.click(section);
+    const batchSize = screen.getByRole('spinbutton', { name: /^Batch size/ });
+    await user.clear(batchSize);
+    await user.type(batchSize, '0');
+    await user.click(section);
+    expect(section).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(section).toHaveAttribute('aria-expanded', 'true');
+
+    await user.type(batchSize, '{Backspace}5');
+    expect(section).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('should reject a batch size that the target does not take', async () => {
     // Arrange
     mockApi(routes);

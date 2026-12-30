@@ -189,6 +189,28 @@ describe('CreateStackPage', () => {
     );
   });
 
+  it('should keep a closed section of the options open while its error is corrected', async () => {
+    const user = userEvent.setup();
+    mockApi(routesFor(templateSummary()));
+    renderApp(CREATE_PATH);
+    await uploadTemplate(user);
+    await next(user);
+    await user.type(await screen.findByRole('textbox', { name: 'Stack name' }), 'shop');
+    await next(user);
+    const section = await screen.findByRole('button', { name: /^Stack creation options/ });
+    await user.click(section);
+    const timeout = screen.getByRole('textbox', { name: /^Timeout/ });
+    await user.type(timeout, '0');
+    await user.click(section);
+    expect(section).toHaveAttribute('aria-expanded', 'false');
+
+    await next(user);
+    expect(section).toHaveAttribute('aria-expanded', 'true');
+
+    await user.type(timeout, '{Backspace}5');
+    expect(section).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('should never show the default of a NoEcho parameter and leave the parameter out', async () => {
     const user = userEvent.setup();
     const summary = templateSummary({

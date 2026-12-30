@@ -3,7 +3,6 @@ import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Checkbox from '@cloudscape-design/components/checkbox';
 import Container from '@cloudscape-design/components/container';
-import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FileUpload from '@cloudscape-design/components/file-upload';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
@@ -14,9 +13,10 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tiles from '@cloudscape-design/components/tiles';
 import { useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 
 import './option-sections.css';
+import { ErrorOpenedSection } from '../../../components/ErrorOpenedSection';
 import { JsonBlock } from '../../../components/JsonBlock';
 import { JsonEditor } from '../../../components/JsonEditor';
 import { serviceRolesQueryKey } from '../../../components/service-role';
@@ -442,17 +442,16 @@ export function ExpandableOptions({
   isInitiallyExpanded = false,
   children,
 }: ExpandableOptionsProps) {
-  const [isExpanded, setIsExpanded] = useState(isInitiallyExpanded);
   return (
-    <ExpandableSection
+    <ErrorOpenedSection
       variant="container"
       headerText={<OptionalLabel>{title}</OptionalLabel>}
       headerDescription={description}
-      expanded={isExpanded || hasError}
-      onChange={({ detail }) => setIsExpanded(detail.expanded)}
+      defaultExpanded={isInitiallyExpanded}
+      hasErrors={hasError}
     >
       {children}
-    </ExpandableSection>
+    </ErrorOpenedSection>
   );
 }
 

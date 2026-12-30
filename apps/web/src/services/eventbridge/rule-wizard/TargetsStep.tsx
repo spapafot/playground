@@ -3,7 +3,6 @@ import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Checkbox from '@cloudscape-design/components/checkbox';
 import Container from '@cloudscape-design/components/container';
-import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
@@ -11,6 +10,7 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { ErrorOpenedSection } from '../../../components/ErrorOpenedSection';
 import { suggestRoleName } from '../../../components/service-role';
 import { ServiceRoleField } from '../../../components/ServiceRoleField';
 import { OptionalLabel } from '../components/OptionalLabel';
@@ -143,12 +143,10 @@ function KindFields({ index, target, errors, onChange }: TargetFieldsProps) {
 }
 
 function AdditionalSettings({ target, errors, onChange }: Omit<TargetFieldsProps, 'index'>) {
-  const [isExpanded, setIsExpanded] = useState(false);
   return (
-    <ExpandableSection
+    <ErrorOpenedSection
       headerText="Additional settings"
-      expanded={isExpanded || hasAdditionalSettingsError(errors)}
-      onChange={({ detail }) => setIsExpanded(detail.expanded)}
+      hasErrors={hasAdditionalSettingsError(errors)}
     >
       <SpaceBetween size="l">
         <TargetInputFields target={target} errors={errors} onChange={onChange} />
@@ -159,7 +157,7 @@ function AdditionalSettings({ target, errors, onChange }: Omit<TargetFieldsProps
           onChange={(delivery) => onChange({ delivery })}
         />
       </SpaceBetween>
-    </ExpandableSection>
+    </ErrorOpenedSection>
   );
 }
 
