@@ -32,7 +32,7 @@ export interface SectionDefinition<
     opened: Values,
     values: Values,
   ) => StreamSections[Name];
-  findErrors: (values: Values, opened: Values) => Errors;
+  findErrors: (values: Values, opened: Values, stream: FirehoseStreamDetails) => Errors;
   describe: (values: Values) => FieldTexts;
   /** Fields that make sense only together: a change of one keeps the others as they are shown. */
   groups?: readonly (readonly (keyof Values)[])[];
@@ -72,7 +72,7 @@ export function SectionForm<
     reapply: (opened, current, reopened) => reapplyFields(opened, current, reopened, groups),
   });
   const [showErrors, setShowErrors] = useState(false);
-  const errors = definition.findErrors(form.values, form.opened);
+  const errors = definition.findErrors(form.values, form.opened, form.state);
 
   function submit(): void {
     setShowErrors(true);

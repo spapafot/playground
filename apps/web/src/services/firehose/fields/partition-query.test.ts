@@ -40,21 +40,24 @@ describe('the texts made from the keys', () => {
   it('should make a query that reads as the same keys again', () => {
     const query = buildPartitionQuery(keys);
 
-    expect(query).toBe('{team:.team,"day-of":.date[0:10]}');
+    expect(query).toBe('{"team":.team,"day-of":.date[0:10]}');
     expect(parsePartitionQuery(query)).toEqual([
       { name: 'team', expression: '.team' },
       { name: 'day-of', expression: '.date[0:10]' },
     ]);
   });
 
-  it.each([
-    ['1st', '{"1st":.team}'],
-    ['day-of', '{"day-of":.team}'],
-    ['_team2', '{_team2:.team}'],
-  ])('should quote the key %s when jq takes it only as a text', (name, query) => {
-    expect(buildPartitionQuery([{ name, expression: '.team' }])).toBe(query);
-    expect(parsePartitionQuery(query)).toEqual([{ name, expression: '.team' }]);
-  });
+  it.each(['team', '1st', 'day-of', 'def', 'reduce'])(
+    'should quote the key %s, because jq takes not every name without quotation marks',
+    (name) => {
+      const keys = [{ name, expression: '.team' }];
+
+      const query = buildPartitionQuery(keys);
+
+      expect(query).toBe(`{"${name}":.team}`);
+      expect(parsePartitionQuery(query)).toEqual(keys);
+    },
+  );
 
   it.each([
     ['', '!{partitionKeyFromQuery:team}/!{partitionKeyFromQuery:day-of}/'],

@@ -464,10 +464,10 @@ describeLive('Amazon Data Firehose against the emulator', () => {
   it(
     'should sort records by the keys of a jq expression',
     async () => {
-      // As the form writes them: jq takes these two only in quotation marks
-      const partitionQuery = '{team:.team,"1st":.first,"day-of":.day}';
+      // As the form writes them: jq takes the last three only in quotation marks
+      const partitionQuery = '{"team":.team,"1st":.first,"day-of":.day,"def":.kind}';
       const prefix =
-        'parts/!{partitionKeyFromQuery:team}/!{partitionKeyFromQuery:1st}-!{partitionKeyFromQuery:day-of}/';
+        'parts/!{partitionKeyFromQuery:team}/!{partitionKeyFromQuery:1st}-!{partitionKeyFromQuery:day-of}-!{partitionKeyFromQuery:def}/';
       const streamName = await createStream('parts', {
         destination: s3Destination(prefix, {
           errorPrefix: 'parts-errors/!{firehose:error-output-type}/',
@@ -481,7 +481,7 @@ describeLive('Amazon Data Firehose against the emulator', () => {
       });
       await put(
         streamName,
-        '{"team":"web","first":1,"day":"mon"}{"team":"data","first":2,"day":"tue"}',
+        '{"team":"web","first":1,"day":"mon","kind":"a"}{"team":"data","first":2,"day":"tue","kind":"b"}',
       );
 
       expect((await readStream(streamName)).destination).toMatchObject({
@@ -490,8 +490,8 @@ describeLive('Amazon Data Firehose against the emulator', () => {
         deaggregation: { type: 'JSON' },
         partitionQuery,
       });
-      expect((await firstObject('parts/web/1-mon/')).text).toContain('"web"');
-      expect((await firstObject('parts/data/2-tue/')).text).toContain('"data"');
+      expect((await firstObject('parts/web/1-mon-a/')).text).toContain('"web"');
+      expect((await firstObject('parts/data/2-tue-b/')).text).toContain('"data"');
     },
     TIMEOUT_MS,
   );

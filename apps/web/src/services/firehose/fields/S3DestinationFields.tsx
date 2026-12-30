@@ -97,6 +97,7 @@ function PrefixFields({ values, errors, onChange }: Omit<S3DestinationFieldsProp
       />
       <PrefixField
         label="S3 bucket error output prefix"
+        isOptional={!isPartitioned}
         description={ERROR_PREFIX_DESCRIPTION}
         constraintText={`Needed when the bucket prefix has expressions. It then has to contain ${ERROR_TYPE_EXPRESSION}.`}
         value={values.errorPrefix}

@@ -14,7 +14,13 @@ interface AccessKeyFieldProps {
   onChange: (changes: Partial<HttpDestinationValues>) => void;
 }
 
-function describeField(isEdit: boolean, secretArn: string | undefined): ReactNode {
+interface AccessKeyState {
+  secretArn?: string;
+  isEdit: boolean;
+  losesAccessKey: boolean;
+}
+
+function describeField({ secretArn, isEdit, losesAccessKey }: AccessKeyState): ReactNode {
   if (secretArn) {
     return (
       <>
@@ -23,9 +29,11 @@ function describeField(isEdit: boolean, secretArn: string | undefined): ReactNod
       </>
     );
   }
-  return isEdit
-    ? 'Firehose does not show a stored access key, or whether there is one. Leave the field empty to keep it.'
-    : 'Amazon Data Firehose sends the key with each call, in the header X-Amz-Firehose-Access-Key.';
+  if (!isEdit) {
+    return 'Amazon Data Firehose sends the key with each call, in the header X-Amz-Firehose-Access-Key.';
+  }
+  const note = 'Firehose does not show a stored access key, or whether there is one.';
+  return losesAccessKey ? note : `${note} Leave the field empty to keep it.`;
 }
 
 export function AccessKeyField({ values, opened, onChange }: AccessKeyFieldProps) {
@@ -44,7 +52,7 @@ export function AccessKeyField({ values, opened, onChange }: AccessKeyFieldProps
             Access key - <i>optional</i>
           </>
         }
-        description={describeField(opened !== undefined, secretArn)}
+        description={describeField({ secretArn, isEdit: opened !== undefined, losesAccessKey })}
       >
         <Input
           type="password"

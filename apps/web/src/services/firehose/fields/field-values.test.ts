@@ -24,6 +24,15 @@ const s3Values = (changes: Partial<S3DestinationValues> = {}): S3DestinationValu
   ...changes,
 });
 
+const PARTITIONED: Partial<S3DestinationValues> = {
+  isPartitioned: true,
+  errorPrefix: 'failed/!{firehose:error-output-type}/',
+  bufferSizeMb: '64',
+};
+
+const errorsOf = (values: S3DestinationValues, opened?: S3DestinationValues) =>
+  findS3DestinationErrors(values, { hasFunction: false, opened });
+
 describe('the destination in Amazon S3', () => {
   it.each<[string, Partial<S3DestinationValues>, keyof S3DestinationValues]>([
     ['a bucket with a path', { bucketUri: 's3://lake/orders' }, 'bucketUri'],
@@ -45,20 +54,18 @@ describe('the destination in Amazon S3', () => {
       'delimiter',
     ],
   ])('should refuse %s', (_case, changes, field) => {
-    expect(findS3DestinationErrors(s3Values(changes))).toHaveProperty(field, expect.anything());
+    expect(errorsOf(s3Values(changes))).toHaveProperty(field, expect.anything());
   });
 
   it('should take a partitioned delivery with its keys', () => {
     const values = s3Values({
-      isPartitioned: true,
+      ...PARTITIONED,
       hasInlineParsing: true,
       partitionKeys: [{ name: 'team', expression: '.team' }],
       prefix: '!{partitionKeyFromQuery:team}/',
-      errorPrefix: 'failed/!{firehose:error-output-type}/',
-      bufferSizeMb: '64',
     });
 
-    expect(hasErrors(findS3DestinationErrors(values))).toBe(false);
+    expect(hasErrors(errorsOf(values))).toBe(false);
   });
 
   it.each([
@@ -68,29 +75,44 @@ describe('the destination in Amazon S3', () => {
   ])('should name a key in the prefix that nobody makes, as with %j', (changes, message) => {
     const { prefix } = findS3DestinationErrors(
       s3Values({
-        isPartitioned: true,
+        ...PARTITIONED,
         hasInlineParsing: true,
         partitionKeys: [{ name: 'team', expression: '.team' }],
         prefix: '!{partitionKeyFromQuery:team}/!{partitionKeyFromLambda:day}/',
-        errorPrefix: 'failed/!{firehose:error-output-type}/',
-        bufferSizeMb: '64',
         ...changes,
       }),
+      { hasFunction: true },
     );
 
     if (message) expect(prefix).toMatch(message);
     else expect(prefix).toBeUndefined();
   });
 
+  it.each([
+    [true, undefined],
+    [false, 'The key "day" comes from a Lambda function, but the data transformation is off.'],
+  ])('should check a key of the function when it is turned on: %s', (hasFunction, message) => {
+    const values = s3Values({ ...PARTITIONED, prefix: '!{partitionKeyFromLambda:day}/' });
+
+    expect(findS3DestinationErrors(values, { hasFunction }).prefix).toBe(message);
+  });
+
+  it('should ask for the prefix and for the error prefix of a partitioned delivery at once', () => {
+    const values = s3Values({ ...PARTITIONED, prefix: '', errorPrefix: '' });
+
+    expect(errorsOf(values)).toMatchObject({
+      prefix: expect.stringMatching(/^Enter a prefix with a partition key/),
+      errorPrefix: expect.stringContaining('!{firehose:error-output-type}'),
+    });
+  });
+
   it('should not let a stored value block another change', () => {
     const opened = s3Values({ bufferIntervalSeconds: '1000', prefix: '!{timestamp:yyyy}/' });
 
-    expect(hasErrors(findS3DestinationErrors({ ...opened, newLineDelimiter: true }, opened))).toBe(
-      false,
+    expect(hasErrors(errorsOf({ ...opened, newLineDelimiter: true }, opened))).toBe(false);
+    expect(errorsOf({ ...opened, bufferIntervalSeconds: '1001' }, opened)).toHaveProperty(
+      'bufferIntervalSeconds',
     );
-    expect(
-      findS3DestinationErrors({ ...opened, bufferIntervalSeconds: '1001' }, opened),
-    ).toHaveProperty('bufferIntervalSeconds');
   });
 
   it('should keep a query as it is stored while the user leaves the keys alone', () => {
@@ -141,6 +163,19 @@ describe('the HTTP endpoint', () => {
     expect(
       toEditedDestination(HTTP_DESTINATION, opened, { ...opened, accessKey: 'open-sesame' }),
     ).toEqual({ ...HTTP_DESTINATION, accessKey: 'open-sesame' });
+  });
+
+  it('should take each parameter only once, because the endpoint gets only the last', () => {
+    const errors = findHttpDestinationErrors({
+      ...toHttpValues(HTTP_DESTINATION),
+      attributes: [
+        { name: 'stage', value: 'one' },
+        { name: 'team', value: 'web' },
+        { name: 'stage ', value: 'two' },
+      ],
+    });
+
+    expect(errors.attributes).toEqual([undefined, undefined, 'Enter each key only once.']);
   });
 
   it('should refuse an address without https, a parameter without a key and 65 MiB', () => {

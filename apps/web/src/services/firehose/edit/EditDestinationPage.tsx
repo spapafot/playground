@@ -40,7 +40,8 @@ const S3_DEFINITION: SectionDefinition<'destination', S3DestinationValues, S3Des
   ...SHARED_DEFINITION,
   toValues: ({ destination }) =>
     destination.type === 'S3' ? toS3Values(destination) : NEW_S3_DESTINATION,
-  findErrors: findS3DestinationErrors,
+  findErrors: (values, opened, { transformation }) =>
+    findS3DestinationErrors(values, { opened, hasFunction: transformation.lambda !== null }),
   groups: [
     ['usesKmsKey', 'kmsKeyArn'],
     ['deaggregation', 'delimiter'],

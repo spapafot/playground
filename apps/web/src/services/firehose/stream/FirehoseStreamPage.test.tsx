@@ -93,7 +93,7 @@ describe('the configuration of a Firehose stream', () => {
       destination: {
         ...(STREAM.destination as Extract<FirehoseStreamDetails['destination'], { type: 'S3' }>),
         isPartitioned: true,
-        partitioningRetrySeconds: 120,
+        partitioningRetrySeconds: 1,
         partitionQuery: '{team:.team}',
         deaggregation: { type: 'DELIMITED', delimiter: '||' },
         compression: 'GZIP',
@@ -111,7 +111,7 @@ describe('the configuration of a Firehose stream', () => {
     expect(valueOf('Buffer size')).toHaveTextContent('0.5 MB');
     expect(valueOf('Inline parsing for JSON')).toHaveTextContent('{team:.team}');
     expect(valueOf('Deaggregation delimiter')).toHaveTextContent('||');
-    expect(valueOf('Retry duration')).toHaveTextContent('120 seconds');
+    expect(valueOf('Retry duration')).toHaveTextContent(/1 second$/);
     expect(valueOf('Compression for data records')).toHaveTextContent('GZIP');
     expect(screen.getByRole('link', { name: 'delivery' })).toBeInTheDocument();
     expect(screen.getByRole('cell', { name: 'web' })).toBeInTheDocument();

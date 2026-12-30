@@ -39,22 +39,24 @@ export function parsePartitionQuery(query: string): PartitionKey[] | null {
   return keys?.every((key) => key !== null) ? keys : null;
 }
 
-const PLAIN_NAME_PATTERN = /^[A-Za-z_]\w*$/;
 const QUERY_KEY_PATTERN = /!\{partitionKeyFromQuery:([^}]+)\}/g;
+const FUNCTION_KEY_PATTERN = /!\{partitionKeyFromLambda:([^}]+)\}/g;
 
 export function buildPartitionQuery(keys: readonly PartitionKey[]): string {
-  const parts = keys.map(({ name, expression }) => {
-    const key = name.trim();
-    // jq takes a name with a hyphen or a digit in front only in quotation marks. Without them
-    // Firehose keeps the query, but every record fails
-    return `${PLAIN_NAME_PATTERN.test(key) ? key : `"${key}"`}:${expression.trim()}`;
-  });
+  // jq takes some names only in quotation marks: "day-of", "1st" and keywords such as "def". Without
+  // them Firehose keeps the query, but every record fails
+  const parts = keys.map(({ name, expression }) => `"${name.trim()}":${expression.trim()}`);
   return `{${parts.join(',')}}`;
 }
 
 /** The names of the keys that a prefix takes from the query, not those of a Lambda function. */
 export function queryKeysIn(prefix: string): string[] {
   return [...prefix.matchAll(QUERY_KEY_PATTERN)].map(([, name = '']) => name);
+}
+
+/** The names of the keys that a prefix takes from the Lambda function. */
+export function functionKeysIn(prefix: string): string[] {
+  return [...prefix.matchAll(FUNCTION_KEY_PATTERN)].map(([, name = '']) => name);
 }
 
 /** What "Apply dynamic partitioning keys" does: a folder for each key that has none yet. */

@@ -29,8 +29,9 @@ export const help: ServiceHelp = {
       Firehose sends a batch of records to the function. The function returns each one with its
       recordId, a result and the data as base64. The result is Ok, Dropped or ProcessingFailed.
       Records that failed go to the bucket, below the error output prefix and processing-failed/.
-      Make sure that the function exists and that the role may invoke it: in the emulator the records
-      are lost otherwise, without a message.
+      Make sure that the function exists: in the emulator the records are lost otherwise, without a
+      message. AWS also needs the permission of the role to invoke it, which the emulator does not
+      check.
     `,
     'Decompress source records from Amazon CloudWatch Logs': `
       CloudWatch Logs sends the events of a subscription filter compressed. With the decompression the

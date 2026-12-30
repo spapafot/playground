@@ -18,7 +18,7 @@ import {
   STREAM_PATH,
   STREAM_URL,
 } from '../firehose-test-data';
-import type { FirehoseStreamDetails } from '../firehose-types';
+import type { FirehoseStreamDetails, S3Destination } from '../firehose-types';
 
 type Routes = Parameters<typeof mockApi>[0];
 type User = ReturnType<typeof userEvent.setup>;
@@ -38,6 +38,16 @@ const LISTS: Routes = {
       })),
     },
   },
+};
+
+const PARTITIONED_DESTINATION: S3Destination = {
+  ...S3_DESTINATION,
+  prefix: '!{partitionKeyFromQuery:team}/',
+  errorPrefix: 'failed/!{firehose:error-output-type}/',
+  bufferSizeMb: 64,
+  isPartitioned: true,
+  partitioningRetrySeconds: 300,
+  partitionQuery: '{team:.team}',
 };
 
 function mockStream(stream: FirehoseStreamDetails = STREAM, routes: Routes = {}) {
@@ -113,6 +123,48 @@ describe('the edit pages of a Firehose stream', () => {
     ]);
   });
 
+  it('should not turn off the function while the stored prefix needs one of its keys', async () => {
+    const lambda = { functionArn: FUNCTION_ARN, bufferSizeMb: 1, bufferIntervalSeconds: 60 };
+    mockStream({
+      ...STREAM,
+      transformation: { ...STREAM.transformation, lambda },
+      destination: { ...PARTITIONED_DESTINATION, prefix: '!{partitionKeyFromLambda:day}/' },
+    });
+    open('edit-transformation');
+
+    expect(await screen.findByRole('checkbox', { name: /data transformation/i })).toBeDisabled();
+    expect(screen.getByText(/The S3 bucket prefix takes the key "day"/)).toBeInTheDocument();
+  });
+
+  it('should refuse a key of a Lambda function that is not turned on', async () => {
+    const fetchMock = mockStream({ ...STREAM, destination: PARTITIONED_DESTINATION });
+    const user = open('edit-destination');
+
+    await fill('S3 bucket prefix', '!{partitionKeyFromLambda:day}/');
+    await save(user);
+
+    expect(await screen.findByText(/The key "day" comes from a Lambda function/)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', `${STREAM_URL}/destination`)).toEqual([]);
+  });
+
+  it('should warn about a function that does not exist until it is there', async () => {
+    const functions: { functionName: string; functionArn: string }[] = [];
+    mockStream(STREAM, { 'GET /api/lambda/functions': () => ({ body: { functions } }) });
+    const user = open('edit-transformation');
+
+    await user.click(await screen.findByRole('checkbox', { name: /data transformation/i }));
+    const field = screen.getByRole('combobox', { name: 'AWS Lambda function' });
+    fireEvent.change(field, { target: { value: `${FUNCTION_ARN}:live` } });
+    expect(await screen.findByText(/There is no Lambda function clean/)).toBeInTheDocument();
+    functions.push({ functionName: 'clean', functionArn: FUNCTION_ARN });
+    // The user comes back from the tab in which "Create function" opened
+    fireEvent(window, new Event('visibilitychange'));
+
+    await waitFor(() =>
+      expect(screen.queryByText(/There is no Lambda function/)).not.toBeInTheDocument(),
+    );
+  });
+
   it('should send the destination with the change and everything else as it was', async () => {
     const url = `${STREAM_URL}/destination`;
     const fetchMock = mockStream(STREAM, { [`PUT ${url}`]: { status: 204 } });
@@ -175,7 +227,10 @@ describe('the edit pages of a Firehose stream', () => {
     const fetchMock = mockStream(HTTP_STREAM, { [`PUT ${url}`]: { status: 204 } });
     const user = open('edit-destination');
 
+    expect(await screen.findByText(/Leave the field empty to keep it/)).toBeInTheDocument();
     await fill('HTTP endpoint URL', 'https://second.example.com/in');
+    expect(screen.getByText(/forgets the access key/)).toBeInTheDocument();
+    expect(screen.queryByText(/Leave the field empty to keep it/)).not.toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText('Enter an access key'), {
       target: { value: 'open-sesame' },
     });
@@ -253,6 +308,7 @@ describe('the edit pages of a Firehose stream', () => {
     const fetchMock = mockStream(STREAM, { [`PUT ${url}`]: { status: 204 } });
     const user = open('edit-error-logging');
 
+    expect(await screen.findByText(/lost when the Lambda function does not exist/)).toBeVisible();
     await chooseIn(user, /^Amazon CloudWatch error logging/, 'Enabled');
     await save(user);
 

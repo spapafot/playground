@@ -45,6 +45,11 @@ export function encryptionLabel(status: string): string {
   return ENCRYPTION_LABELS[status] ?? status;
 }
 
+/** For example "1 second". A field gives its text. */
+export function formatSeconds(seconds: number | string): string {
+  return `${seconds} ${Number(seconds) === 1 ? 'second' : 'seconds'}`;
+}
+
 /** "CREATING_FAILED" as "Creating failed". */
 export function formatStatus(status: string): string {
   const text = status.toLowerCase().replaceAll('_', ' ');

@@ -1,5 +1,5 @@
 import type { FieldTexts } from '../../../utils/edited-form';
-import { COMPRESSION_LABELS } from '../firehose-format';
+import { COMPRESSION_LABELS, formatSeconds } from '../firehose-format';
 import type { Compression, S3Delivery } from '../firehose-types';
 import { findKeyArnError } from './kms-key-arn';
 import { findNumberError, type NumberRange } from './number-range';
@@ -9,6 +9,7 @@ export const MAX_PREFIX_LENGTH = 1024;
 /** Marks an expression that Firehose fills in, for example "!{timestamp:yyyy}". */
 const EXPRESSION_START = '!{';
 export const ERROR_TYPE_EXPRESSION = '!{firehose:error-output-type}';
+export const ERROR_PREFIX_ERROR = `A bucket prefix with expressions needs an error output prefix with ${ERROR_TYPE_EXPRESSION}.`;
 
 /** The settings that a delivery and a backup have in common, as typed. */
 export interface S3DeliveryValues {
@@ -102,9 +103,7 @@ function findLengthError(prefix: string): string | undefined {
 function findErrorPrefixError({ prefix, errorPrefix }: S3DeliveryValues): string | undefined {
   const needsErrorType =
     prefix.includes(EXPRESSION_START) && !errorPrefix.includes(ERROR_TYPE_EXPRESSION);
-  return needsErrorType
-    ? `A bucket prefix with expressions needs an error output prefix with ${ERROR_TYPE_EXPRESSION}.`
-    : findLengthError(errorPrefix);
+  return needsErrorType ? ERROR_PREFIX_ERROR : findLengthError(errorPrefix);
 }
 
 export function findS3DeliveryErrors(
@@ -133,7 +132,7 @@ export function describeS3Delivery(values: S3DeliveryValues): FieldTexts {
     'S3 bucket prefix': values.prefix,
     'S3 bucket error output prefix': values.errorPrefix,
     'Buffer size': `${values.bufferSizeMb} MiB`,
-    'Buffer interval': `${values.bufferIntervalSeconds} seconds`,
+    'Buffer interval': formatSeconds(values.bufferIntervalSeconds),
     'Compression for data records': COMPRESSION_LABELS[values.compression],
     'Encryption for data records': values.usesKmsKey
       ? values.kmsKeyArn

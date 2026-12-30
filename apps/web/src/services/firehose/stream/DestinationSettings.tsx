@@ -17,6 +17,7 @@ import {
   BACKUP_MODE_LABELS,
   COMPRESSION_LABELS,
   enabledLabel,
+  formatSeconds,
   NOT_ENABLED,
 } from '../firehose-format';
 import type { Backup, HttpDestination, S3Delivery, S3Destination } from '../firehose-types';
@@ -48,7 +49,7 @@ const bucketLink = (bucket: string) => (
 function bufferItems(settings: Pick<S3Delivery, 'bufferSizeMb' | 'bufferIntervalSeconds'>) {
   return [
     { label: 'Buffer size', value: `${settings.bufferSizeMb} MiB` },
-    { label: 'Buffer interval', value: `${settings.bufferIntervalSeconds} seconds` },
+    { label: 'Buffer interval', value: formatSeconds(settings.bufferIntervalSeconds) },
   ];
 }
 
@@ -126,7 +127,7 @@ function S3Settings({ destination }: { destination: S3Destination }) {
                 value:
                   partitioningRetrySeconds === null
                     ? EMPTY_VALUE
-                    : `${partitioningRetrySeconds} seconds`,
+                    : formatSeconds(partitioningRetrySeconds),
               },
             ],
           },
@@ -149,7 +150,7 @@ function HttpSettings({ destination }: { destination: HttpDestination }) {
             label: 'Content encoding',
             value: destination.contentEncoding === 'GZIP' ? 'GZIP' : NOT_ENABLED,
           },
-          { label: 'Retry duration', value: `${destination.retrySeconds} seconds` },
+          { label: 'Retry duration', value: formatSeconds(destination.retrySeconds) },
           ...(destination.secretArn
             ? [{ label: 'Access key', value: <ResourceLink arn={destination.secretArn} /> }]
             : []),

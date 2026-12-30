@@ -156,6 +156,28 @@ describe('CreateFirehoseStreamPage', () => {
     expect(advanced).toHaveAttribute('aria-expanded', 'true');
   });
 
+  it('should refuse a key of a Lambda function until the function is turned on', async () => {
+    mockApi(ROUTES);
+    const user = await open(/Amazon S3/);
+    fill('Firehose stream name', 'orders');
+    fill('S3 bucket', 's3://lake');
+    await user.click(
+      within(screen.getByRole('radiogroup', { name: /^Dynamic partitioning/ })).getByRole('radio', {
+        name: 'Enabled',
+      }),
+    );
+    await create(user);
+    expect(await screen.findByText(/^Enter a prefix with a partition key/)).toBeInTheDocument();
+    expect(screen.getByText(/needs an error output prefix with/)).toBeInTheDocument();
+
+    fill('S3 bucket error output prefix', 'failed/!{firehose:error-output-type}/');
+    fill('S3 bucket prefix', '!{partitionKeyFromLambda:day}/');
+    expect(screen.getByText(/The key "day" comes from a Lambda function/)).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: /data transformation/i }));
+
+    expect(screen.queryByText(/comes from a Lambda function/)).not.toBeInTheDocument();
+  });
+
   it('should make the query and the prefix of the partition keys', async () => {
     const fetchMock = mockApi(ROUTES);
     const user = await open(/Amazon S3/);
@@ -182,7 +204,7 @@ describe('CreateFirehoseStreamPage', () => {
     expect(screen.getByRole('textbox', { name: 'S3 bucket prefix' })).toHaveValue(
       '!{partitionKeyFromQuery:team}/',
     );
-    fill(/^S3 bucket error output prefix/, 'failed/!{firehose:error-output-type}/');
+    fill('S3 bucket error output prefix', 'failed/!{firehose:error-output-type}/');
     await create(user);
 
     await waitFor(() =>
@@ -190,7 +212,7 @@ describe('CreateFirehoseStreamPage', () => {
         expect.objectContaining({
           destination: expect.objectContaining({
             isPartitioned: true,
-            partitionQuery: '{team:.team}',
+            partitionQuery: '{"team":.team}',
             prefix: '!{partitionKeyFromQuery:team}/',
             bufferSizeMb: 128,
             partitioningRetrySeconds: 300,

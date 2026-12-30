@@ -51,7 +51,9 @@ function findDraftErrors(draft: ReadyDraft) {
     sourceStream: findSourceStreamError(draft),
     name: findNameError(nameOf(draft)),
     transformation: findTransformationErrors(draft.transformation),
-    s3: isS3 ? findS3DestinationErrors(draft.s3) : {},
+    s3: isS3
+      ? findS3DestinationErrors(draft.s3, { hasFunction: draft.transformation.usesLambda })
+      : {},
     http: isS3 ? {} : findHttpDestinationErrors(draft.http),
     backup: findBackupErrors(backupOf(draft)),
     encryption: draft.source === 'DirectPut' ? findEncryptionError(draft.encryption) : undefined,

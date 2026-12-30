@@ -7,6 +7,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { InfoLink } from '../../../components/InfoLink';
 import { LambdaFunctionField } from '../../../components/LambdaFunctionField';
 import { lambdaPaths } from '../../lambda/lambda-paths';
+import { useMissingFunction } from './missing-function';
 import { NumberField } from './NumberField';
 import {
   LAMBDA_BUFFER_RANGE,
@@ -28,6 +29,8 @@ interface TransformationFieldsProps {
   /** Not for an HTTP endpoint: the emulator sends it the records as they came. */
   canDecompress: boolean;
   isNew: boolean;
+  /** Why the function can't be turned off. */
+  functionStaysReason?: string;
   onChange: (changes: Partial<TransformationValues>) => void;
 }
 
@@ -36,6 +39,7 @@ function LambdaFields({
   errors,
   onChange,
 }: Pick<TransformationFieldsProps, 'values' | 'errors' | 'onChange'>) {
+  const missingFunction = useMissingFunction(values.functionArn);
   return (
     <SpaceBetween size="l">
       <SpaceBetween size="xs">
@@ -56,6 +60,12 @@ function LambdaFields({
           Create function
         </Button>
       </SpaceBetween>
+      {missingFunction && (
+        <Alert type="warning">
+          There is no Lambda function {missingFunction} in the emulator. Without it, the stream
+          loses every record and does not report an error.
+        </Alert>
+      )}
       <NumberField
         label="Buffer size"
         description="The AWS Lambda function has a 6 MB invocation payload quota. Your data can expand in size after it's processed by the AWS Lambda function. A smaller buffer size allows for more room should the data expand after processing."
@@ -84,6 +94,7 @@ export function TransformationFields({
   errors,
   canDecompress,
   isNew,
+  functionStaysReason,
   onChange,
 }: TransformationFieldsProps) {
   return (
@@ -96,6 +107,8 @@ export function TransformationFields({
       >
         <Checkbox
           checked={values.usesLambda}
+          disabled={functionStaysReason !== undefined}
+          description={functionStaysReason}
           onChange={({ detail }) => onChange({ usesLambda: detail.checked })}
         >
           Turn on data transformation

@@ -13,7 +13,7 @@ import { TagsTable } from '../../../components/TagsTable';
 import { ResourceLink } from '../../eventbridge/components/ResourceLink';
 import { SERVICE_ACCESS_DESCRIPTION } from '../create/AdvancedSettings';
 import { ERROR_LOGGING_NOTE } from '../fields/ErrorLoggingField';
-import { enabledLabel, encryptionLabel } from '../firehose-format';
+import { enabledLabel, encryptionLabel, formatSeconds } from '../firehose-format';
 import { type EditPageId, firehosePaths } from '../firehose-paths';
 import { isActive, isEncryptionMoving } from '../firehose-queries';
 import type { FirehoseStreamDetails } from '../firehose-types';
@@ -99,7 +99,7 @@ function TransformationSettings({ stream }: { stream: FirehoseStreamDetails }) {
                     value:
                       lambda.bufferIntervalSeconds === null
                         ? '-'
-                        : `${lambda.bufferIntervalSeconds} seconds`,
+                        : formatSeconds(lambda.bufferIntervalSeconds),
                   },
                 ]
               : []),

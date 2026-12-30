@@ -74,7 +74,7 @@ The console's "How it works" with its picture is left out.
 - "S3 bucket" with "Browse", "Create", "Format: s3://bucket".
 - "New line delimiter", "Dynamic partitioning" with "Info", each "Not enabled" or "Enabled". On the edit page dynamic partitioning can't be changed, and the page says why.
 - With dynamic partitioning: "Multi record deaggregation" (then "Multi record deaggregation type" "JSON" or "Delimited" and "Delimiter", convention; `\n`, `\r` and `\t` stand for a new line, a carriage return and a tab, and `\\` for a backslash), "Inline parsing for JSON" (then "Dynamic partitioning keys" with "Key name" and "JQ expression", "Add dynamic partitioning key" and "Apply dynamic partitioning keys", which adds a folder to the prefix for each key that has none yet), "Retry duration" (300 seconds).
-- "S3 bucket prefix - optional" ("S3 bucket prefix" with partitioning, where it is needed), "S3 bucket error output prefix - optional", "S3 bucket and S3 error output prefix time zone" with "Info".
+- "S3 bucket prefix - optional" ("S3 bucket prefix" with partitioning, where it is needed), "S3 bucket error output prefix - optional", "S3 bucket and S3 error output prefix time zone" with "Info". With partitioning Playground leaves out "optional" at the error output prefix too, which the console shows: the bucket prefix then always has an expression, and Firehose refuses the stream without an error output prefix.
 - "Buffer hints, compression, file extension and encryption" (closed at first): "Buffer size" (5 MiB, from 1 to 128; with partitioning 128, from 64), "Buffer interval" (300 seconds, from 0 to 900; with partitioning from 60), "Compression for data records" ("Not enabled", "GZIP", "Snappy", "Zip", "Hadoop-Compatible Snappy"), "File extension format - optional", "Encryption for data records" ("Use the encryption setting of the S3 bucket", "Use SSE-KMS").
 - The form refuses a prefix with a key that nobody makes: Firehose takes it, but then every record fails.
 - A query for the partition keys that another tool wrote and that is no plain list of keys is shown as it is, in one field.
@@ -127,12 +127,15 @@ Firehose has one switch for all processors (the function, the decompression, the
 - Records that still wait when the stream is deleted are not delivered.
 - Even with an interval of 0 the records go out after about a second.
 - The new line delimiter comes between the records of an object, not after the last one.
-- JQ takes a key with a hyphen or with a digit in front only in quotation marks. A wrong JQ expression is not refused, and neither is a prefix with a key that the query does not make. The records go to `metadata-extraction-failed/`.
+- JQ takes some keys only in quotation marks: one with a hyphen, one with a digit in front and the keywords `as`, `def`, `foreach` and `reduce`. Playground writes every key in quotation marks. A wrong JQ expression is not refused, and neither is a prefix with a key that the query does not make. The records go to `metadata-extraction-failed/`.
 - Records that a function returns as `ProcessingFailed` go to `processing-failed/`, and what an endpoint refused to `http-endpoint-failed/`, both below the error output prefix.
 - The delimiter of the deaggregation is sent as base64. Another text is kept, but then the records are not separated.
 - A function can be stored by its name instead of its ARN.
 - The emulator encrypts and delivers without the KMS permissions that AWS asks of the role.
-- When the function does not exist, or when the role may not write to the bucket, the records are lost: no object, no metric and no log.
+- When the function does not exist, or when the role may not write to the bucket, the records are lost: no object, not even in the backup, no metric and no log. The function field warns about a function that does not exist.
+- Firehose runs the function also when the role may not invoke it.
+- Of two parameters with the same key, an HTTP endpoint gets only the last. The form takes each key once.
+- A prefix can take a key from a Lambda function while there is none, and then every record fails. The form refuses such a prefix, and the function can't be turned off while the prefix needs one of its keys.
 - Decompression works only with the records of a subscription filter of CloudWatch Logs. Other records are refused with `InvalidSourceException`. An HTTP endpoint gets the records still compressed.
 - The time zone counts for the date in the names of the objects too. A compression adds its file extension, for example `.gz`.
 - A stream that reads from Kinesis refuses `PutRecord` and server-side encryption.

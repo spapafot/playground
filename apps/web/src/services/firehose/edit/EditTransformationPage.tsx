@@ -1,6 +1,7 @@
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
 
+import { functionKeysIn } from '../fields/partition-query';
 import {
   describeTransformation,
   findTransformationErrors,
@@ -10,6 +11,7 @@ import {
   type TransformationValues,
 } from '../fields/transformation-values';
 import { TransformationFields } from '../fields/TransformationFields';
+import type { FirehoseStreamDetails } from '../firehose-types';
 import { EditStreamPage, findUnknownDestination } from './EditStreamPage';
 import { type SectionDefinition, SectionForm } from './SectionForm';
 
@@ -33,6 +35,18 @@ const DEFINITION: SectionDefinition<'transformation', TransformationValues, Tran
     ],
   };
 
+/** Without the function nobody would make the keys, and every record would fail. */
+function findReasonToKeepFunction({
+  destination,
+  transformation,
+}: FirehoseStreamDetails): string | undefined {
+  if (destination.type !== 'S3' || transformation.lambda === null) return undefined;
+  const [key] = functionKeysIn(destination.prefix);
+  return key === undefined
+    ? undefined
+    : `The S3 bucket prefix takes the key "${key}" from this function. To turn the function off, change the prefix in the destination settings first.`;
+}
+
 export function EditTransformationPage() {
   return (
     <EditStreamPage title={TITLE} findReasonAgainst={findUnknownDestination}>
@@ -54,6 +68,7 @@ export function EditTransformationPage() {
                 errors={errors}
                 canDecompress={openedWith.destination.type === 'S3'}
                 isNew={false}
+                functionStaysReason={findReasonToKeepFunction(openedWith)}
                 onChange={change}
               />
             </Container>

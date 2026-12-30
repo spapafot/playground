@@ -1,5 +1,5 @@
 import { errorsOfChanges, type FieldTexts, keepStored } from '../../../utils/edited-form';
-import { NOT_ENABLED, enabledLabel } from '../firehose-format';
+import { enabledLabel, formatSeconds, NOT_ENABLED } from '../firehose-format';
 import type {
   ContentEncoding,
   Deaggregation,
@@ -13,6 +13,7 @@ import { readDelimiter, showDelimiter } from './delimiter-text';
 import { DEFAULT_RETRY_SECONDS, findNumberError, RETRY_RANGE } from './number-range';
 import {
   buildPartitionQuery,
+  functionKeysIn,
   parsePartitionQuery,
   type PartitionKey,
   queryKeysIn,
@@ -23,6 +24,8 @@ import {
   DEFAULT_BUFFER_SIZE,
   DELIVERY_LIMITS,
   describeS3Delivery,
+  ERROR_PREFIX_ERROR,
+  ERROR_TYPE_EXPRESSION,
   findS3DeliveryErrors,
   NEW_S3_DELIVERY,
   PARTITIONED_LIMITS,
@@ -124,9 +127,9 @@ export const HTTP_LIMITS: BufferLimits = {
 const FILE_EXTENSION_PATTERN = /^\.[0-9a-z!\-_.*'()]+$/;
 const MAX_FILE_EXTENSION_LENGTH = 128;
 const PARTITION_KEY_NAME_PATTERN = /^[\w-]+$/;
-const PARTITION_EXPRESSION = /!\{partitionKeyFrom(?:Query|Lambda):[^}]+\}/;
 const HTTPS_URL_PATTERN = /^https:\/\/[^\s/]+/;
 const MAX_ENDPOINT_NAME_LENGTH = 256;
+const KEY_ONLY_ONCE = 'Enter each key only once.';
 
 export function limitsOf({ isPartitioned }: Pick<S3DestinationValues, 'isPartitioned'>) {
   return isPartitioned ? PARTITIONED_LIMITS : DELIVERY_LIMITS;
@@ -245,40 +248,48 @@ function findPartitionKeyNameError(
   if (!name) return 'Enter a key name.';
   if (!PARTITION_KEY_NAME_PATTERN.test(name))
     return 'Use only letters, numbers, underscores and hyphens.';
-  return before.some((key) => key.name.trim() === name) ? 'Enter each key only once.' : undefined;
+  return before.some((key) => key.name.trim() === name) ? KEY_ONLY_ONCE : undefined;
 }
 
 /** A key that nobody makes: Firehose takes the prefix, but then every record fails. */
-function findPrefixKeyError({
-  prefix,
-  hasInlineParsing,
-  partitionKeys,
-  customQuery,
-}: S3DestinationValues): string | undefined {
-  if (!PARTITION_EXPRESSION.test(prefix)) {
+function findPrefixKeyError(
+  { prefix, hasInlineParsing, partitionKeys, customQuery }: S3DestinationValues,
+  hasFunction: boolean,
+): string | undefined {
+  const queryKeys = queryKeysIn(prefix);
+  const [functionKey] = functionKeysIn(prefix);
+  if (queryKeys.length === 0 && functionKey === undefined) {
     return 'Enter a prefix with a partition key, for example !{partitionKeyFromQuery:team}/ or !{partitionKeyFromLambda:team}/.';
   }
+  if (functionKey !== undefined && !hasFunction) {
+    return `The key "${functionKey}" comes from a Lambda function, but the data transformation is off.`;
+  }
   if (!hasInlineParsing) {
-    return queryKeysIn(prefix).length > 0
+    return queryKeys.length > 0
       ? 'A prefix with partitionKeyFromQuery needs the inline parsing for JSON.'
       : undefined;
   }
   // The keys of a query in another form are not known
   if (customQuery !== null) return undefined;
   const names = partitionKeys.map(({ name }) => name.trim());
-  const unknown = queryKeysIn(prefix).find((name) => !names.includes(name));
+  const unknown = queryKeys.find((name) => !names.includes(name));
   return unknown === undefined
     ? undefined
     : `The key "${unknown}" is not one of the dynamic partitioning keys.`;
 }
 
-function findPartitioningErrors(values: S3DestinationValues): S3DestinationErrors {
+function findPartitioningErrors(
+  values: S3DestinationValues,
+  hasFunction: boolean,
+): S3DestinationErrors {
   if (!values.isPartitioned) return {};
   const usesKeys = values.hasInlineParsing && values.customQuery === null;
-  const prefix = findPrefixKeyError(values);
+  const prefix = findPrefixKeyError(values, hasFunction);
   return {
     // Without one, the error of any other prefix stays
     ...(prefix && { prefix }),
+    // The prefix has a key in the end, so this one is needed even before the user typed the key
+    ...(!values.errorPrefix.includes(ERROR_TYPE_EXPRESSION) && { errorPrefix: ERROR_PREFIX_ERROR }),
     delimiter:
       values.deaggregation === 'DELIMITED' && !values.delimiter
         ? 'Enter the delimiter.'
@@ -299,26 +310,39 @@ const S3_ERROR_SOURCES = {
   partitionKeys: ['partitionKeys', 'hasInlineParsing', 'isPartitioned'],
 } as const;
 
-/** `opened` for an edit: a stored value that the user left alone is no error. */
+interface S3DestinationContext {
+  /** Whether a Lambda function transforms the records, which can make keys for the prefix. */
+  hasFunction: boolean;
+  /** For an edit: a stored value that the user left alone is no error. */
+  opened?: S3DestinationValues;
+}
+
 export function findS3DestinationErrors(
   values: S3DestinationValues,
-  opened?: S3DestinationValues,
+  { hasFunction, opened }: S3DestinationContext,
 ): S3DestinationErrors {
   const errors: S3DestinationErrors = {
     ...findS3DeliveryErrors(values, limitsOf(values)),
     fileExtension: findFileExtensionError(values.fileExtension),
-    ...findPartitioningErrors(values),
+    ...findPartitioningErrors(values, hasFunction),
   };
   return errorsOfChanges(errors, values, opened, S3_ERROR_SOURCES);
+}
+
+/** The endpoint gets only the last of two parameters with the same key. */
+function findParameterErrors({ attributes }: HttpDestinationValues) {
+  const names = attributes.map(({ name }) => name.trim());
+  return names.map((name, index) => {
+    if (!name) return 'Enter a key.';
+    return names.indexOf(name) < index ? KEY_ONLY_ONCE : undefined;
+  });
 }
 
 export function findHttpDestinationErrors(
   values: HttpDestinationValues,
   opened?: HttpDestinationValues,
 ): HttpDestinationErrors {
-  const attributes = values.attributes.map(({ name }) =>
-    name.trim() ? undefined : 'Enter a key.',
-  );
+  const attributes = findParameterErrors(values);
   const errors: HttpDestinationErrors = {
     url: HTTPS_URL_PATTERN.test(values.url.trim())
       ? undefined
@@ -353,7 +377,7 @@ export function describeDestination(values: DestinationValues): FieldTexts {
       'Multi record deaggregation': describeDeaggregation(values),
       'Inline parsing for JSON': toPartitionQuery(values) ?? NOT_ENABLED,
       'S3 bucket and S3 error output prefix time zone': values.timeZone,
-      'Retry duration': `${values.retrySeconds} seconds`,
+      'Retry duration': formatSeconds(values.retrySeconds),
       'File extension format': values.fileExtension,
     };
   }
@@ -362,8 +386,8 @@ export function describeDestination(values: DestinationValues): FieldTexts {
     'HTTP endpoint URL': values.url,
     'Content encoding': values.contentEncoding === 'GZIP' ? 'GZIP' : NOT_ENABLED,
     Parameters: values.attributes.map(({ name, value }) => `${name}=${value}`).join(', '),
-    'Retry duration': `${values.retrySeconds} seconds`,
+    'Retry duration': formatSeconds(values.retrySeconds),
     'Buffer size': `${values.bufferSizeMb} MiB`,
-    'Buffer interval': `${values.bufferIntervalSeconds} seconds`,
+    'Buffer interval': formatSeconds(values.bufferIntervalSeconds),
   };
 }

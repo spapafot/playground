@@ -1,4 +1,5 @@
 import { errorsOfChanges, type FieldTexts, keepStored } from '../../../utils/edited-form';
+import { formatSeconds } from '../firehose-format';
 import type { Transformation } from '../firehose-types';
 import { findNumberError, type NumberRange } from './number-range';
 
@@ -99,7 +100,7 @@ export function describeTransformation(values: TransformationValues): FieldTexts
     ...(values.usesLambda && {
       'AWS Lambda function': values.functionArn,
       'Buffer size': `${values.bufferSizeMb} MB`,
-      'Buffer interval': `${values.bufferIntervalSeconds} seconds`,
+      'Buffer interval': formatSeconds(values.bufferIntervalSeconds),
     }),
     'Decompress source records from Amazon CloudWatch Logs': onOff(values.decompressesLogs),
     'Extract message fields only from log events': onOff(values.extractsMessages),
