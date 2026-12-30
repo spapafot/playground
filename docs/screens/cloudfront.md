@@ -51,7 +51,7 @@ The API is mounted at `/api/cloudfront`.
 ## Distributions
 
 - Title "Distributions" with the number and Info. Buttons: Refresh, "Enable", "Disable", "Delete", "Create distribution". "Enable" needs a disabled distribution, "Disable" an enabled one and "Delete" a disabled one.
-- Search "Search all distributions".
+- The console searches with "Search all distributions". Playground's lists all say "Find", here "Find distributions".
 - Columns: Name (the value of the tag "Name"), ID, Status (Enabled, Disabled), Description, Type (Standard), Domain name (standard), Alternate domain names, Origins, Last modified ("Deploying" while a change is in progress).
 - One distribution can be selected at a time. The console takes several.
 - The console's filter for the type and its column "Pricing plan" are left out, because every distribution here is a standard one that is paid as you go.
@@ -75,7 +75,7 @@ A wizard for the plan "Pay as you go". The console begins with "Choose a plan", 
 
 - "Origin type": Amazon S3, Elastic Load Balancer, API Gateway, Lambda function URL, Other. The console has "Lambda Web function", "Elemental MediaPackage" and "VPC origin" and not the function URL; nothing in the emulator answers for those three.
 - "Origin": "S3 origin", "Elastic Load Balancing origin", "API Gateway origin", "Lambda function URL origin" (convention) or "Custom origin", with "Choose an AWS origin, or enter your origin's domain name." The field lists the resources of the account. The console has a "Browse" button for that.
-- "Origin path - optional": "The directory path within your origin where your content is stored."
+- "Origin path - optional": "The directory path within your origin where your content is stored." For an API: "A REST API needs its stage here, such as /prod." (convention).
 - A bucket that serves a website: "This S3 bucket has static web hosting enabled." and the button "Use website endpoint" (convention).
 - "Settings": "CloudFront provides default origin and cache settings based on what origin you selected."
   - "Allow private S3 bucket access to CloudFront - Recommended", or for a function URL "Allow private Lambda function access to CloudFront - Recommended".
@@ -105,13 +105,13 @@ Left out: the logging rows, "Cache tag header", "Continuous deployment" and the 
 
 ### Edit settings
 
-- "General": Description, "Alternate domain name (CNAME) - optional" with "Add item", "Custom SSL certificate - optional", "Security policy" with a certificate, "Supported HTTP versions" (HTTP/2, HTTP/3), "Default root object - optional".
+- "General": Description, "Alternate domain name (CNAME) - optional" with "Add item", "Custom SSL certificate - optional" with "Remove certificate" (convention), "Security policy" with a certificate, "Supported HTTP versions" (HTTP/2, HTTP/3), "Default root object - optional".
 - "Connectivity": "Price class" ("Use all edge locations (best performance)", "Use only North America and Europe", "Use North America, Europe, Asia, Middle East, and Africa"), "IPv6" (Off, On).
 - Buttons "Cancel", "Save changes".
 
 ### Origins
 
-- "Origins": "Edit", "Delete", "Create origin". Filter "Filter origins by property or value". Columns: Origin name, Origin domain, Origin path, Origin type, Origin Shield region, Origin access.
+- "Origins": "Edit", "Delete", "Create origin". Columns: Origin name, Origin domain, Origin path, Origin type, Origin Shield region, Origin access.
 - "Origin groups": "Edit", "Delete", "Create origin group". Columns: Origin group name, Origins, Failover criteria. Empty: "No origin groups", "You don't have any origin groups."
 - A bucket whose policy doesn't let the distribution read it shows an alert with "Copy policy" and "Update bucket policy" (convention). The console says so after the save and links to S3.
 
@@ -149,7 +149,7 @@ Left out: the logging rows, "Cache tag header", "Continuous deployment" and the 
 
 ### Invalidations
 
-- Buttons "View details", "Copy to new", "Create invalidation". Filter "Filter invalidations by property or value". Columns: Invalidation ID, Status, Date created. Empty: "No invalidations", "You don't have any invalidations."
+- Buttons "View details", "Copy to new", "Create invalidation". Columns: Invalidation ID, Status, Date created. Empty: "No invalidations", "You don't have any invalidations."
 - "Create invalidation": "Choose which cached resources will be invalidated so that endpoints will load them again." with "Object paths to invalidate", one in each line. The console also has "By cache tags".
 - Page of an invalidation: Date created, Status and "Object paths", with "Copy to new".
 
@@ -159,7 +159,7 @@ Left out: the logging rows, "Cache tag header", "Continuous deployment" and the 
 
 ## Origin access
 
-- "Origin access controls": "View details", "Edit", "Delete", "Create control setting". Search "Search origin access controls". Columns: ID, Name, Origin type, Description. The console has a second tab, "Identities (legacy)".
+- "Origin access controls": "View details", "Edit", "Delete", "Create control setting". Columns: ID, Name, Origin type, Description. The console has a second tab, "Identities (legacy)".
 - Dialog "Create new OAC": "Name" ("The name must be unique. Valid characters: letters, numbers and most special characters. Use up to 64 characters."), "Description - optional" ("The description can have up to 256 characters."), "Signing behavior" (Do not sign requests, Sign requests (recommended) with "Do not override authorization header"), "Origin type" (S3, Lambda) and "Use SigV4a signing protocol".
 - The page of a control (convention) has its settings and the origins that use it.
 
@@ -172,6 +172,8 @@ Left out: the logging rows, "Cache tag header", "Continuous deployment" and the 
 - A private bucket answers 403 until its policy names the distribution. A function URL with the authentication type AWS_IAM answers signed requests without a permission for CloudFront, which AWS needs.
 - These settings take effect: origin path, custom headers, response timeout, failover of an origin group, viewer protocol policy, allowed methods, compression, cache policies, legacy cache settings, default root object and error pages.
 - The emulator stores the price class, HTTP/2 and HTTP/3, IPv6 and Origin Shield, but there is one edge on this machine, and it speaks HTTP/1.1.
+- An origin that can't be reached fails over only when 502 or 504 is among the criteria, because the emulator counts it as one of these. A behavior with an origin group can allow every method, which AWS refuses.
+- The website of a bucket and a load balancer without a certificate answer only HTTP, an API only HTTPS. The other protocol gets 502 or 504.
 - An error page and the error that it replaces are cached for the error caching minimum TTL, by the same key as an answer. With `CachingDisabled` the query string is no part of that key.
 - An update must name every member of an origin and of a behavior. Only a create fills in the missing ones. It answers `PreconditionFailed` (412) for an old ETag.
 - The emulator takes the same path pattern twice, the same origin name twice, an origin domain with a protocol, an origin path without a slash and the alternate domain name of another distribution. Playground refuses all of them but the last.

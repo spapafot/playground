@@ -1,0 +1,188 @@
+import Container from '@cloudscape-design/components/container';
+import FormField from '@cloudscape-design/components/form-field';
+import Header from '@cloudscape-design/components/header';
+import Input from '@cloudscape-design/components/input';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import { useSearchParams } from 'react-router-dom';
+
+import { cloudFrontApi } from '../cloudfront-api';
+import { orEmpty } from '../cloudfront-format';
+import { cloudFrontPaths } from '../cloudfront-paths';
+import type { DistributionDetail, Origin } from '../cloudfront-types';
+import { AdditionalSettings } from '../distribution/AdditionalSettings';
+import { FormPage } from '../distribution/FormPage';
+import { LoadedDistribution, PartNotFound } from '../distribution/LoadedDistribution';
+import { usePartForm } from '../distribution/use-part-form';
+import {
+  ADDITIONAL_FIELDS,
+  canSignRequests,
+  fromOriginValues,
+  type OriginErrors,
+  originKindOf,
+  type OriginValues,
+  protocolFor,
+  reapplyOrigin,
+  toOriginValues,
+  validateOrigin,
+} from './origin-form';
+import { OriginAccessField } from './OriginAccessField';
+import { ALL_ORIGIN_KINDS, OriginDomainField } from './OriginDomainField';
+import {
+  OriginHeaderFields,
+  OriginPathField,
+  OriginProtocolFields,
+  OriginShieldFields,
+  OriginTimeoutFields,
+} from './OriginFields';
+
+/** What a message says that the next save replaces. */
+function describeOrigin(values: OriginValues) {
+  return {
+    'Origin domain': values.domainName,
+    'Origin path': values.path,
+    Protocol: values.protocolPolicy,
+    'HTTP port': values.httpPort,
+    'HTTPS port': values.httpsPort,
+    'Minimum Origin SSL protocol': values.sslProtocols.at(-1) ?? '',
+    'Origin access': values.access,
+    'Origin access control': values.originAccessControlId ?? '',
+    'Custom headers': values.customHeaders.map(({ name, value }) => `${name}: ${value}`).join(', '),
+    'Origin Shield region': values.hasShield ? values.shieldRegion : '',
+    'Connection attempts': values.connectionAttempts,
+    'Connection timeout': values.connectionTimeout,
+    'Response timeout': values.responseTimeout,
+    'Response completion timeout': values.hasCompletionTimeout
+      ? values.responseCompletionTimeout
+      : '',
+    'Keep-alive timeout': values.keepAliveTimeout,
+    'Origin IP address type': values.ipAddressType,
+    'Origin HTTP version': values.httpVersion,
+  };
+}
+
+interface OriginFormProps {
+  distribution: DistributionDetail;
+  /** Nothing for a new origin. */
+  originId?: string;
+}
+
+function OriginForm({ distribution, originId }: OriginFormProps) {
+  const { id: distributionId } = distribution;
+  const stored = distribution.origins.find((origin) => origin.id === originId);
+  const takenNames = [...distribution.origins, ...distribution.originGroups].map(({ id }) => id);
+  const { values, change, errors, isNew, pageProps } = usePartForm<
+    Origin,
+    OriginValues,
+    OriginErrors
+  >({
+    distribution,
+    findPart: (state) => state.origins.find((origin) => origin.id === originId),
+    toValues: toOriginValues,
+    toSettings: fromOriginValues,
+    validate: (current, opened) => validateOrigin(current, opened, { takenNames, stored }),
+    save: (origin, loaded) =>
+      loaded
+        ? cloudFrontApi.updateOrigin(distributionId, { ...origin, loaded })
+        : cloudFrontApi.createOrigin(distributionId, origin),
+    label: 'origin',
+    nameOf: (origin) => origin.id,
+    backPath: cloudFrontPaths.distribution(distributionId, 'origins'),
+    reapply: reapplyOrigin,
+    describe: describeOrigin,
+  });
+  const isCustom = originKindOf(values.domainName, stored) === 'custom';
+  const fields = { values, errors, onChange: change };
+
+  function changeDomain(domainName: string): void {
+    // The console names an origin after its domain until the user enters a name
+    const isNameUntouched = values.name === values.domainName;
+    change({
+      domainName,
+      ...(isNew && { protocolPolicy: protocolFor(domainName) }),
+      ...(isNew && isNameUntouched && { name: domainName }),
+    });
+  }
+
+  return (
+    <FormPage
+      title={isNew ? 'Create origin' : 'Edit origin'}
+      submitLabel={isNew ? 'Create origin' : 'Save changes'}
+      {...pageProps}
+    >
+      <Container header={<Header variant="h2">Settings</Header>}>
+        <SpaceBetween size="l">
+          <OriginDomainField
+            label="Origin domain"
+            description="Choose an AWS origin, or enter your origin's domain name."
+            constraintText="Enter a valid DNS domain name, such as an S3 bucket or HTTP server."
+            placeholder="Choose origin domain"
+            kinds={ALL_ORIGIN_KINDS}
+            value={values.domainName}
+            error={errors.domainName}
+            onChange={changeDomain}
+          />
+          {isCustom && values.domainName.trim() && <OriginProtocolFields {...fields} />}
+          <OriginPathField
+            {...fields}
+            description="Enter a URL path to append to the origin domain name for origin requests."
+          />
+          {isNew ? (
+            <FormField
+              label="Name"
+              description="Enter a name for this origin."
+              constraintText="The name can't be changed later."
+              errorText={errors.name}
+            >
+              <Input
+                value={values.name}
+                onChange={({ detail }) => change({ name: detail.value })}
+              />
+            </FormField>
+          ) : (
+            <FormField label="Name" description="The name of an origin can't be changed.">
+              {orEmpty(values.name)}
+            </FormField>
+          )}
+          {canSignRequests(values.domainName) && (
+            <OriginAccessField
+              {...fields}
+              hasIdentity={Boolean(stored?.originAccessIdentity) && !isCustom}
+            />
+          )}
+          <OriginHeaderFields {...fields} />
+          <OriginShieldFields {...fields} />
+          <AdditionalSettings hasError={ADDITIONAL_FIELDS.some((field) => errors[field])}>
+            <OriginTimeoutFields {...fields} isCustom={isCustom} />
+          </AdditionalSettings>
+        </SpaceBetween>
+      </Container>
+    </FormPage>
+  );
+}
+
+export function CreateOriginPage() {
+  return (
+    <LoadedDistribution isForm>
+      {(distribution) => <OriginForm distribution={distribution} />}
+    </LoadedDistribution>
+  );
+}
+
+export function EditOriginPage() {
+  const originId = useSearchParams()[0].get('origin') ?? '';
+  return (
+    <LoadedDistribution isForm>
+      {(distribution) =>
+        distribution.origins.some((origin) => origin.id === originId) ? (
+          <OriginForm distribution={distribution} originId={originId} />
+        ) : (
+          <PartNotFound
+            part="Origin"
+            name={originId}
+            backHref={cloudFrontPaths.distribution(distribution.id, 'origins')}
+          />
+        )
+      }
+    </LoadedDistribution>
+  );
+}

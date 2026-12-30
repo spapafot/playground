@@ -1,0 +1,185 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { errorBody, getRequestBodies, renderApp } from '../../../test/test-utils';
+import {
+  ALL_VIEWER_EXCEPT_HOST,
+  BUCKET_DOMAIN,
+  CACHING_DISABLED,
+  CACHING_OPTIMIZED,
+  DISTRIBUTION_ID,
+  LOAD_BALANCER_DOMAIN,
+  mockCloudFront,
+  WEBSITE_DOMAIN,
+} from '../cloudfront-test-data';
+import type { CreateDistributionInput } from '../cloudfront-types';
+
+const LIST = '/api/cloudfront/distributions';
+const created = {
+  [`POST ${LIST}`]: { status: 201, body: { distribution: { id: DISTRIBUTION_ID } } },
+};
+
+/** Opens the wizard and goes to the step with the origin. */
+async function openOriginStep(): Promise<UserEvent> {
+  const user = userEvent.setup();
+  renderApp('/cloudfront/distributions/create');
+  await user.type(await screen.findByRole('textbox', { name: /^Distribution name/ }), 'shop');
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  return user;
+}
+
+async function finish(user: UserEvent): Promise<void> {
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  await user.click(await screen.findByRole('button', { name: 'Create distribution' }));
+}
+
+describe('CreateDistributionPage', () => {
+  it('should create a distribution for a private bucket with the recommended settings', async () => {
+    const fetchMock = mockCloudFront(created);
+    const user = await openOriginStep();
+
+    await user.click(screen.getByRole('combobox', { name: /^S3 origin/ }));
+    await user.click(await screen.findByRole('option', { name: /shop-site/ }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByText(/Because you granted CloudFront access/)).toBeInTheDocument();
+    expect(await screen.findByText('CachingOptimized')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Create distribution' }));
+
+    expect(await screen.findByText('Distribution shop was created.')).toBeInTheDocument();
+    expect(await screen.findByText('Details')).toBeInTheDocument();
+    const [input] = getRequestBodies(fetchMock, 'POST', LIST) as CreateDistributionInput[];
+    expect(input).toMatchObject({
+      name: 'shop',
+      grantsOriginAccess: true,
+      origin: {
+        id: BUCKET_DOMAIN,
+        kind: 's3',
+        domainName: BUCKET_DOMAIN,
+        originAccessControlId: null,
+        protocolPolicy: null,
+        connectionAttempts: 3,
+      },
+      behavior: {
+        pathPattern: null,
+        targetOriginId: BUCKET_DOMAIN,
+        cachePolicyId: CACHING_OPTIMIZED,
+        allowedMethods: ['GET', 'HEAD'],
+      },
+    });
+  });
+
+  it('should cache nothing for a load balancer, and connect to it over HTTP', async () => {
+    const fetchMock = mockCloudFront(created);
+    const user = await openOriginStep();
+
+    await user.click(screen.getByRole('radio', { name: /^Elastic Load Balancer/ }));
+    await user.click(screen.getByRole('combobox', { name: /^Elastic Load Balancing origin/ }));
+    await user.click(await screen.findByRole('option', { name: /shop-lb/ }));
+    expect(screen.queryByRole('checkbox', { name: /^Allow private/ })).not.toBeInTheDocument();
+    await finish(user);
+
+    await waitFor(() => expect(getRequestBodies(fetchMock, 'POST', LIST)).toHaveLength(1));
+    expect(getRequestBodies(fetchMock, 'POST', LIST)[0]).toMatchObject({
+      grantsOriginAccess: false,
+      origin: { kind: 'custom', domainName: LOAD_BALANCER_DOMAIN, protocolPolicy: 'http-only' },
+      behavior: {
+        cachePolicyId: CACHING_DISABLED,
+        originRequestPolicyId: ALL_VIEWER_EXCEPT_HOST,
+        allowedMethods: ['GET', 'HEAD', 'OPTIONS', 'PUT', 'POST', 'PATCH', 'DELETE'],
+      },
+    });
+  });
+
+  it('should send what the user customized, and nothing of it after going back', async () => {
+    const fetchMock = mockCloudFront(created);
+    const user = await openOriginStep();
+
+    await user.type(screen.getByRole('combobox', { name: /^S3 origin/ }), BUCKET_DOMAIN);
+    await user.click(screen.getByRole('radio', { name: 'Customize origin settings' }));
+    const attempts = screen.getByRole('textbox', { name: /^Connection attempts/ });
+    await user.clear(attempts);
+    await user.type(attempts, '9');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByText('Enter a whole number from 1 to 3.')).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Use recommended origin settings' }));
+    await user.click(screen.getByRole('radio', { name: 'Customize cache settings' }));
+    await user.click(screen.getByRole('radio', { name: 'HTTPS only' }));
+    await finish(user);
+
+    await waitFor(() => expect(getRequestBodies(fetchMock, 'POST', LIST)).toHaveLength(1));
+    expect(getRequestBodies(fetchMock, 'POST', LIST)[0]).toMatchObject({
+      origin: { connectionAttempts: 3 },
+      behavior: { viewerProtocolPolicy: 'https-only', cachePolicyId: CACHING_OPTIMIZED },
+    });
+  });
+
+  it('should offer the website endpoint, which speaks only HTTP and needs no access', async () => {
+    const fetchMock = mockCloudFront(created);
+    const user = await openOriginStep();
+
+    await user.type(screen.getByRole('combobox', { name: /^S3 origin/ }), BUCKET_DOMAIN);
+    await user.click(await screen.findByRole('button', { name: 'Use website endpoint' }));
+    expect(screen.queryByRole('checkbox', { name: /^Allow private/ })).not.toBeInTheDocument();
+    await finish(user);
+
+    await waitFor(() => expect(getRequestBodies(fetchMock, 'POST', LIST)).toHaveLength(1));
+    expect(getRequestBodies(fetchMock, 'POST', LIST)[0]).toMatchObject({
+      grantsOriginAccess: false,
+      origin: { kind: 'custom', domainName: WEBSITE_DOMAIN, protocolPolicy: 'http-only' },
+    });
+  });
+
+  it('should warn about a domain that nothing in the emulator answers for', async () => {
+    mockCloudFront();
+    const user = await openOriginStep();
+
+    await user.click(screen.getByRole('radio', { name: /^Other/ }));
+    await user.type(screen.getByRole('combobox', { name: /^Custom origin/ }), 'www.example.com');
+
+    expect(await screen.findByText(/the distribution will answer 502/)).toBeInTheDocument();
+  });
+
+  it('should need a name and an origin, and open the tags when one has an error', async () => {
+    mockCloudFront();
+    const user = userEvent.setup();
+    renderApp('/cloudfront/distributions/create');
+
+    await user.click(await screen.findByRole('button', { name: 'Tags - optional' }));
+    await user.click(screen.getByRole('button', { name: 'Add new tag' }));
+    await user.type(screen.getByRole('textbox', { name: 'Key' }), 'Name');
+    await user.click(screen.getByRole('button', { name: 'Tags - optional' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+
+    expect(screen.getByText('Enter a name with up to 256 characters.')).toBeInTheDocument();
+    expect(screen.getByText('The distribution name is stored in this tag.')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Tags - optional' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    await user.clear(screen.getByRole('textbox', { name: 'Key' }));
+    await user.type(screen.getByRole('textbox', { name: 'Key' }), 'team');
+    await user.type(screen.getByRole('textbox', { name: /^Distribution name/ }), 'shop');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByText('Choose an origin, or enter its domain name.')).toBeInTheDocument();
+  });
+
+  it('should keep the input when the create fails', async () => {
+    mockCloudFront({
+      [`POST ${LIST}`]: {
+        status: 400,
+        body: errorBody('InvalidArgument', 'The bucket does not exist.'),
+      },
+    });
+    const user = await openOriginStep();
+
+    await user.type(screen.getByRole('combobox', { name: /^S3 origin/ }), BUCKET_DOMAIN);
+    await finish(user);
+
+    expect(await screen.findByText('Failed to create distribution')).toBeInTheDocument();
+    expect(screen.getByText('The bucket does not exist.')).toBeInTheDocument();
+    const main = screen.getByRole('main');
+    expect(within(main).getByText(BUCKET_DOMAIN)).toBeInTheDocument();
+  });
+});

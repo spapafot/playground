@@ -1,0 +1,201 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { getRequestBodies, renderApp } from '../../../test/test-utils';
+import {
+  defaultBehavior,
+  DISTRIBUTION_API,
+  DISTRIBUTION_PATH,
+  legacyBehavior,
+  mockChangedElsewhere,
+  mockCloudFront,
+  sampleDistribution,
+} from '../cloudfront-test-data';
+import type { Behavior } from '../cloudfront-types';
+
+const BEHAVIORS = `${DISTRIBUTION_API}/behaviors`;
+const ORDER = `${DISTRIBUTION_API}/behavior-order`;
+
+async function choose(user: UserEvent, field: RegExp, option: RegExp): Promise<void> {
+  await user.click(screen.getByRole('button', { name: field }));
+  await user.click(await screen.findByRole('option', { name: option }));
+}
+
+async function openTab(): Promise<UserEvent> {
+  renderApp(`${DISTRIBUTION_PATH}?tab=behaviors`);
+  await screen.findByRole('rowheader', { name: '/images/*' });
+  return userEvent.setup();
+}
+
+function shownPatterns(): (string | null)[] {
+  return screen.getAllByRole('rowheader').map((header) => header.textContent);
+}
+
+describe('the form of a behavior', () => {
+  it('should create a behavior', async () => {
+    const fetchMock = mockCloudFront({
+      [`POST ${BEHAVIORS}`]: { status: 201, body: { behavior: { pathPattern: '/api/*' } } },
+    });
+    renderApp(`${DISTRIBUTION_PATH}/behaviors/create`);
+    const user = userEvent.setup();
+    const pattern = await screen.findByRole('textbox', { name: /^Path pattern/ });
+
+    await user.type(pattern, '/old/*');
+    await user.click(screen.getByRole('button', { name: 'Create behavior' }));
+    expect(screen.getByText(/^Another behavior of the distribution/)).toBeInTheDocument();
+    expect(screen.getByText('Choose an origin or an origin group.')).toBeInTheDocument();
+    expect(screen.getByText('Choose a cache policy.')).toBeInTheDocument();
+    await user.clear(pattern);
+    await user.type(pattern, '/api/*');
+    await choose(user, /^Origin and origin groups/, /^both/);
+    await choose(user, /^Cache policy/, /^shop-cache/);
+    await user.click(screen.getByRole('radio', { name: /^GET, HEAD, OPTIONS$/ }));
+    await user.click(screen.getByRole('checkbox', { name: /OPTIONS/ }));
+    await user.click(screen.getByRole('button', { name: 'Create behavior' }));
+
+    expect(await screen.findByText('Behavior /api/* was created.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', BEHAVIORS)).toEqual([
+      {
+        ...defaultBehavior,
+        pathPattern: '/api/*',
+        targetOriginId: 'both',
+        cachePolicyId: 'own-cache',
+        allowedMethods: ['GET', 'HEAD', 'OPTIONS'],
+        cachedMethods: ['GET', 'HEAD', 'OPTIONS'],
+      },
+    ]);
+  });
+
+  it('should keep the legacy cache settings and unusual methods that the user left alone', async () => {
+    const stored: Behavior = { ...legacyBehavior, allowedMethods: ['HEAD'], cachedMethods: [] };
+    const fetchMock = mockCloudFront(
+      { [`PUT ${BEHAVIORS}`]: { status: 204 } },
+      { ...sampleDistribution, behaviors: [stored, defaultBehavior] },
+    );
+    renderApp(`${DISTRIBUTION_PATH}/behaviors/edit?pattern=%2Fold%2F*`);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('radio', { name: 'HTTPS only' }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText('Behavior /old/* was updated.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', BEHAVIORS)).toEqual([
+      { ...stored, viewerProtocolPolicy: 'https-only', loaded: stored },
+    ]);
+  });
+
+  it('should change the legacy cache settings', async () => {
+    const fetchMock = mockCloudFront({ [`PUT ${BEHAVIORS}`]: { status: 204 } });
+    renderApp(`${DISTRIBUTION_PATH}/behaviors/edit?pattern=%2Fold%2F*`);
+    const user = userEvent.setup();
+
+    const cookies = await screen.findByRole('textbox', { name: /^Cookie names/ });
+    await user.type(cookies, '{Enter}size');
+    await user.clear(screen.getByRole('textbox', { name: /^Maximum TTL/ }));
+    await user.type(screen.getByRole('textbox', { name: /^Maximum TTL/ }), '30');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(screen.getByText('Enter a value from the minimum to the maximum TTL.')).toBeVisible();
+    await user.type(screen.getByRole('textbox', { name: /^Maximum TTL/ }), '00');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(getRequestBodies(fetchMock, 'PUT', BEHAVIORS)).toHaveLength(1));
+    expect(getRequestBodies(fetchMock, 'PUT', BEHAVIORS)[0]).toMatchObject({
+      legacyCache: { ...legacyBehavior.legacyCache, cookieNames: ['theme', 'size'], maxTtl: 3000 },
+    });
+  });
+
+  it('should edit the default behavior, which has no pattern to change', async () => {
+    const fetchMock = mockCloudFront({ [`PUT ${BEHAVIORS}`]: { status: 204 } });
+    renderApp(`${DISTRIBUTION_PATH}/behaviors/edit`);
+    const user = userEvent.setup();
+
+    expect(await screen.findByText('Default (*)')).toBeInTheDocument();
+    await choose(user, /^Response headers policy/, /^SimpleCORS/);
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(getRequestBodies(fetchMock, 'PUT', BEHAVIORS)).toHaveLength(1));
+    expect(getRequestBodies(fetchMock, 'PUT', BEHAVIORS)[0]).toEqual({
+      ...defaultBehavior,
+      responseHeadersPolicyId: 'cors',
+      loaded: defaultBehavior,
+    });
+  });
+
+  it('should not undo a change that was made elsewhere', async () => {
+    const changed = { ...defaultBehavior, isCompressed: false, originRequestPolicyId: 'other' };
+    const fetchMock = mockChangedElsewhere('/behaviors', {
+      ...sampleDistribution,
+      behaviors: [changed],
+    });
+    renderApp(`${DISTRIBUTION_PATH}/behaviors/edit`);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('radio', { name: 'HTTP and HTTPS' }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(/^The behavior changed since/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(getRequestBodies(fetchMock, 'PUT', BEHAVIORS)).toHaveLength(2));
+    expect(getRequestBodies(fetchMock, 'PUT', BEHAVIORS)[1]).toEqual({
+      ...changed,
+      viewerProtocolPolicy: 'allow-all',
+      loaded: changed,
+    });
+  });
+});
+
+describe('the Behaviors tab', () => {
+  it('should save a new order', async () => {
+    const fetchMock = mockCloudFront({ [`PUT ${ORDER}`]: { status: 204 } });
+    const user = await openTab();
+    expect(shownPatterns()).toEqual(['/old/*', '/images/*', 'Default (*)']);
+
+    await user.click(screen.getByRole('radio', { name: 'Select /images/*' }));
+    await user.click(screen.getByRole('button', { name: 'Move up' }));
+    expect(shownPatterns()).toEqual(['/images/*', '/old/*', 'Default (*)']);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('The order of the behaviors was saved.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', ORDER)).toEqual([
+      { pathPatterns: ['/images/*', '/old/*'], loaded: ['/old/*', '/images/*'] },
+    ]);
+  });
+
+  it('should ask before a tab or a button loses the new order', async () => {
+    mockCloudFront();
+    const user = await openTab();
+    await user.click(screen.getByRole('radio', { name: 'Select /old/*' }));
+    await user.click(screen.getByRole('button', { name: 'Move down' }));
+
+    await user.click(screen.getByRole('tab', { name: 'General' }));
+    const question = screen.getByRole('dialog', { name: /^Leave without saving/ });
+    await user.click(within(question).getByRole('button', { name: 'Cancel' }));
+    expect(shownPatterns()).toEqual(['/images/*', '/old/*', 'Default (*)']);
+    await user.click(screen.getByRole('button', { name: 'Create behavior' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Leave' }));
+
+    expect(await screen.findByRole('textbox', { name: /^Path pattern/ })).toBeInTheDocument();
+  });
+
+  it('should move and delete every behavior but the default one', async () => {
+    const pattern = encodeURIComponent('/old/*');
+    const fetchMock = mockCloudFront({
+      [`DELETE ${BEHAVIORS}?pathPattern=${pattern}`]: { status: 204 },
+    });
+    const user = await openTab();
+
+    await user.click(screen.getByRole('radio', { name: 'Select Default (*)' }));
+    expect(screen.getByRole('button', { name: 'Move up' })).toBeDisabled();
+    expect(screen.getByText("The default behavior can't be deleted.")).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Select /old/*' }));
+    await user.click(screen.getAllByRole('button', { name: 'Delete' }).at(-1)!);
+    await user.type(within(screen.getByRole('dialog')).getByRole('textbox'), 'delete');
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
+
+    expect(await screen.findByText('Behavior /old/* was deleted.')).toBeInTheDocument();
+    expect(
+      getRequestBodies(fetchMock, 'DELETE', `${BEHAVIORS}?pathPattern=${pattern}`),
+    ).toHaveLength(1);
+  });
+});
