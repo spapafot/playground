@@ -12,7 +12,7 @@ const ADDED_ZONE = 'us-east-1c';
 const METRICS_TIMEOUT_MS = 30_000;
 const METRICS_POLL_MS = 2000;
 
-/** A web ACL that lets everything through; Playground has no page to create one. */
+/** A web ACL that lets everything through. */
 export async function createWebAcl(clientSettings, name) {
   const client = new WAFV2Client(clientSettings);
   const { Summary: summary } = await client.send(

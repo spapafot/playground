@@ -120,7 +120,7 @@ A change set for a new stack does not take a stack policy, a timeout, terminatio
 
 ### Resources, Outputs, Parameters
 
-- **Resources:** "Logical ID", "Physical ID" (link to the page of the resource in Playground), "Type", "Status". A type without a page is text.
+- **Resources:** "Logical ID", "Physical ID" (link to the page of the resource in Playground), "Type", "Status". A type without a page is text, and so is a record of Route 53, whose ID names no hosted zone.
 - **Outputs:** "Key", "Value", "Description", "Export name" (link to "Exports").
 - **Parameters:** "Key", "Value", "Resolved value". A NoEcho parameter shows `****`.
 - Each has a search, sorting, pages and a refresh.

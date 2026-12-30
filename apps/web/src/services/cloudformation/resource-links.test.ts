@@ -74,6 +74,22 @@ describe('stackResourceHref', () => {
       '/stepfunctions/state-machines/orders/aliases/live',
     ],
     ['AWS::CloudFormation::Stack', STACK_ID, cloudformationPaths.stack(STACK_ID)],
+    [
+      'AWS::Kinesis::StreamConsumer',
+      `arn:aws:kinesis:${ACCOUNT}:stream/clicks/consumer/reports:1764577800`,
+      '/kinesis/data-streams/details/clicks',
+    ],
+    [
+      'AWS::WAFv2::WebACL',
+      'shop-acl|1a2b|CLOUDFRONT',
+      '/waf/web-acls?webAcl=global%2Fshop-acl%2F1a2b',
+    ],
+    ['AWS::WAFv2::IPSet', 'office|1a2b|REGIONAL', '/waf/ip-sets/regional/office/1a2b'],
+    [
+      'AWS::WAFv2::LoggingConfiguration',
+      `arn:aws:wafv2:${ACCOUNT}:regional/webacl/shop-acl/1a2b`,
+      '/waf/web-acls/regional/shop-acl/1a2b/logging',
+    ],
   ])('should lead a resource of the type %s to its page', (type, physicalId, expected) => {
     expect(href(type, physicalId)).toBe(expected);
   });
@@ -86,6 +102,8 @@ describe('stackResourceHref', () => {
     ['AWS::AutoScaling::AutoScalingGroup', 'web'],
     ['AWS::Bedrock::Guardrail', `arn:aws:bedrock:${ACCOUNT}:guardrail/g1`],
     ['AWS::CloudFormation::Stack', STACK_ID],
+    ['AWS::CloudFront::Distribution', 'E1SHOP'],
+    ['AWS::CloudFront::OriginAccessControl', 'E1CONTROL'],
     ['AWS::CloudWatch::Alarm', 'errors'],
     ['AWS::CloudWatch::Dashboard', 'shop'],
     ['AWS::Cognito::IdentityPool', 'us-east-1:1111'],
@@ -111,13 +129,23 @@ describe('stackResourceHref', () => {
     ['AWS::IAM::Group', 'admins'],
     ['AWS::IAM::ManagedPolicy', 'arn:aws:iam::000000000000:policy/read'],
     ['AWS::IAM::User', 'ana'],
+    ['AWS::Kinesis::Stream', 'clicks'],
+    ['AWS::KinesisFirehose::DeliveryStream', 'clicks'],
     ['AWS::Pipes::Pipe', 'orders'],
     ['AWS::RDS::DBCluster', 'shop'],
     ['AWS::RDS::DBInstance', 'shop'],
     ['AWS::RDS::DBSubnetGroup', 'shop'],
+    ['AWS::Route53::CidrCollection', '1a2b'],
+    ['AWS::Route53::HealthCheck', '1a2b'],
+    ['AWS::Route53::HostedZone', 'Z1SHOP'],
     ['AWS::SNS::Subscription', `arn:aws:sns:${ACCOUNT}:orders:1111`],
     ['AWS::Scheduler::ScheduleGroup', 'nightly'],
     ['AWS::SecretsManager::Secret', `arn:aws:secretsmanager:${ACCOUNT}:secret:db-AbCdEf`],
+    ['AWS::WAFv2::IPSet', 'office|1a2b|REGIONAL'],
+    ['AWS::WAFv2::LoggingConfiguration', `arn:aws:wafv2:${ACCOUNT}:global/webacl/shop/1a2b`],
+    ['AWS::WAFv2::RegexPatternSet', 'paths|1a2b|REGIONAL'],
+    ['AWS::WAFv2::RuleGroup', 'shared|1a2b|REGIONAL'],
+    ['AWS::WAFv2::WebACL', 'shop-acl|1a2b|REGIONAL'],
   ])('should lead %s to a page that exists', (type, physicalId) => {
     const pathname = (href(type, physicalId) ?? '').split('?')[0] ?? '';
 
@@ -135,7 +163,8 @@ describe('stackResourceHref', () => {
   });
 
   it.each([
-    ['AWS::Kinesis::Stream', 'clicks'],
+    ['AWS::Route53::RecordSet', 'www.shop.test'],
+    ['AWS::WAFv2::WebACL', 'shop-acl'],
     ['AWS::Events::Rule', 'nightly'],
     ['AWS::Cognito::UserPoolClient', '1h57kf5cpq17m0eml12EXAMPLE'],
     ['AWS::EC2::EIP', '192.0.2.10'],

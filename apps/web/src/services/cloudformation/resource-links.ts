@@ -1,6 +1,7 @@
 import { amplifyPaths } from '../amplify/amplify-paths';
 import { apigatewayPaths } from '../apigateway/apigateway-paths';
 import { safeguardsPaths } from '../bedrock/safeguards/safeguards-paths';
+import { cloudFrontPaths } from '../cloudfront/cloudfront-paths';
 import { cloudwatchPaths } from '../cloudwatch/cloudwatch-paths';
 import { cognitoPaths } from '../cognito/cognito-paths';
 import { identityPoolsPaths } from '../cognito/identity-pools/identity-pools-paths';
@@ -9,11 +10,14 @@ import { ec2Paths } from '../ec2/ec2-paths';
 import { ecrPaths } from '../ecr/ecr-paths';
 import { ecsPaths } from '../ecs/ecs-paths';
 import { eventbridgePaths } from '../eventbridge/eventbridge-paths';
+import { firehosePaths } from '../firehose/firehose-paths';
 import { iamPaths } from '../iam/iam-paths';
+import { kinesisPaths } from '../kinesis/kinesis-paths';
 import { kmsPaths } from '../kms/kms-paths';
 import { lambdaPaths } from '../lambda/lambda-paths';
 import { rdsPaths } from '../rds/rds-paths';
 import { resourceHref } from '../resource-pages';
+import { route53Paths } from '../route53/route53-paths';
 import { s3Paths } from '../s3/s3-paths';
 import { snsPaths } from '../sns/sns-paths';
 import { sqsPaths } from '../sqs/sqs-paths';
@@ -26,6 +30,8 @@ import {
   networkAclPaths,
   vpcPaths,
 } from '../vpc/vpc-paths';
+import { wafKeyFromArn, wafPaths } from '../waf/waf-paths';
+import type { WafKey } from '../waf/waf-types';
 import { cloudformationPaths } from './cloudformation-paths';
 import type { StackResource } from './cloudformation-types';
 
@@ -69,13 +75,27 @@ function loadBalancerHref(arn: string): string | null {
   return name ? ec2Paths.loadBalancer(name) : null;
 }
 
+/** "<name>|<id>|<scope>" */
+function wafResource(toHref: (key: WafKey) => string): FindPage {
+  return (physicalId) => {
+    const [name, id, scope] = physicalId.split('|');
+    const isScope = scope === 'REGIONAL' || scope === 'CLOUDFRONT';
+    return name && id && isScope ? toHref({ name, id, scope }) : null;
+  };
+}
+
+function wafLoggingHref(webAclArn: string): string | null {
+  const key = wafKeyFromArn(webAclArn);
+  return key && wafPaths.logging(key);
+}
+
 /**
  * The page of a resource by its CloudFormation type. The physical ID is what CloudFormation calls
  * the resource: a name for most types, a URL for a queue, an ARN or an ID for others.
  *
  * Types without a page in Playground are missing here, and so are those whose physical ID does
- * not say enough: a rule doesn't name its event bus, an app client not its user pool, and an
- * Elastic IP address is not its allocation ID.
+ * not say enough: a rule doesn't name its event bus, an app client not its user pool, a record not
+ * its hosted zone, and an Elastic IP address is not its allocation ID.
  */
 const PAGES = new Map<string, FindPage>(
   Object.entries({
@@ -87,6 +107,8 @@ const PAGES = new Map<string, FindPage>(
     'AWS::Bedrock::Guardrail': afterArnPart(':guardrail/', safeguardsPaths.guardrail),
     'AWS::CertificateManager::Certificate': (arn) => resourceHref(arn),
     'AWS::CloudFormation::Stack': (stackId) => cloudformationPaths.stack(stackId),
+    'AWS::CloudFront::Distribution': (id) => cloudFrontPaths.distribution(id),
+    'AWS::CloudFront::OriginAccessControl': cloudFrontPaths.accessControl,
     'AWS::CloudWatch::Alarm': cloudwatchPaths.alarm,
     'AWS::CloudWatch::Dashboard': cloudwatchPaths.dashboard,
     'AWS::Cognito::IdentityPool': (id) => identityPoolsPaths.pool(id),
@@ -120,6 +142,9 @@ const PAGES = new Map<string, FindPage>(
     'AWS::IAM::Role': (name) => iamPaths.role(name),
     'AWS::IAM::User': (name) => iamPaths.user(name),
     'AWS::KMS::Key': kmsPaths.customerKey,
+    'AWS::Kinesis::Stream': (name) => kinesisPaths.stream(name),
+    'AWS::Kinesis::StreamConsumer': (arn) => resourceHref(arn),
+    'AWS::KinesisFirehose::DeliveryStream': (name) => firehosePaths.stream(name),
     'AWS::Lambda::Alias': functionPart(lambdaPaths.alias),
     'AWS::Lambda::Function': (name) => lambdaPaths.function(name),
     'AWS::Lambda::Version': functionPart((name, version) => lambdaPaths.version(name, version)),
@@ -128,6 +153,9 @@ const PAGES = new Map<string, FindPage>(
     'AWS::RDS::DBCluster': rdsPaths.cluster,
     'AWS::RDS::DBInstance': rdsPaths.instance,
     'AWS::RDS::DBSubnetGroup': rdsPaths.subnetGroup,
+    'AWS::Route53::CidrCollection': route53Paths.cidrCollection,
+    'AWS::Route53::HealthCheck': (id) => route53Paths.healthCheck(id),
+    'AWS::Route53::HostedZone': route53Paths.hostedZone,
     'AWS::S3::Bucket': (name) => s3Paths.bucket(name),
     'AWS::SNS::Subscription': snsPaths.subscription,
     'AWS::SNS::Topic': snsPaths.topic,
@@ -138,6 +166,11 @@ const PAGES = new Map<string, FindPage>(
     'AWS::StepFunctions::StateMachine': (arn) => resourceHref(arn),
     'AWS::StepFunctions::StateMachineAlias': stateMachinePart(stepFunctionsPaths.alias),
     'AWS::StepFunctions::StateMachineVersion': stateMachinePart(stepFunctionsPaths.version),
+    'AWS::WAFv2::IPSet': wafResource(wafPaths.ipSet),
+    'AWS::WAFv2::LoggingConfiguration': wafLoggingHref,
+    'AWS::WAFv2::RegexPatternSet': wafResource(wafPaths.regexPatternSet),
+    'AWS::WAFv2::RuleGroup': wafResource((key) => wafPaths.ruleGroup(key)),
+    'AWS::WAFv2::WebACL': wafResource((key) => wafPaths.webAcl(key)),
   } satisfies Record<string, FindPage>),
 );
 
