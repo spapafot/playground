@@ -90,6 +90,10 @@ describe('resourceHref', () => {
       'arn:aws:kinesis:us-east-1:000000000000:stream/clicks/consumer/reports:1764577800',
       '/kinesis/data-streams/details/clicks',
     ],
+    [
+      'arn:aws:firehose:us-east-1:000000000000:deliverystream/orders',
+      '/firehose/streams/details/orders',
+    ],
   ])('should lead %s to its page', (arn, href) => {
     expect(resourceHref(arn)).toBe(href);
   });

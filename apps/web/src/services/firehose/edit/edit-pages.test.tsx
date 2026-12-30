@@ -1,0 +1,291 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { changedElsewhere } from '../../../test/changed-elsewhere';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import type { EditPageId } from '../firehose-paths';
+import {
+  DATA_STREAM_ARN,
+  FUNCTION_ARN,
+  HTTP_BACKUP,
+  HTTP_DESTINATION,
+  HTTP_STREAM,
+  KEY_ARN,
+  ROLE_ARN,
+  S3_DESTINATION,
+  STREAM,
+  STREAM_PATH,
+  STREAM_URL,
+} from '../firehose-test-data';
+import type { FirehoseStreamDetails } from '../firehose-types';
+
+type Routes = Parameters<typeof mockApi>[0];
+type User = ReturnType<typeof userEvent.setup>;
+
+const ROLES_URL = '/api/firehose/service-roles';
+const OTHER_ROLE_ARN = 'arn:aws:iam::000000000000:role/second-delivery';
+
+const LISTS: Routes = {
+  'GET /api/lambda/functions': { body: { functions: [] } },
+  'GET /api/kms/keys?manager=customer': { body: { keys: [] } },
+  [`GET ${ROLES_URL}`]: {
+    body: {
+      roles: [ROLE_ARN, OTHER_ROLE_ARN].map((arn) => ({
+        arn,
+        name: arn.split('/')[1],
+        servicePrincipals: ['firehose.amazonaws.com'],
+      })),
+    },
+  },
+};
+
+function mockStream(stream: FirehoseStreamDetails = STREAM, routes: Routes = {}) {
+  return mockApi({ ...LISTS, [`GET ${STREAM_URL}`]: { body: { stream } }, ...routes });
+}
+
+function open(page: EditPageId) {
+  renderApp(`${STREAM_PATH}/${page}`);
+  return userEvent.setup();
+}
+
+const save = (user: User) => user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+const fill = async (name: string | RegExp, value: string) =>
+  fireEvent.change(await screen.findByRole('textbox', { name }), { target: { value } });
+
+const chooseIn = async (user: User, field: RegExp, option: string | RegExp) =>
+  user.click(
+    within(await screen.findByRole('radiogroup', { name: field })).getByRole('radio', {
+      name: option,
+    }),
+  );
+
+/** The configuration tab with the success message, which every edit page leads to. */
+async function expectSaved(message: string) {
+  expect(await screen.findByText(message)).toBeInTheDocument();
+  expect(await screen.findByRole('tab', { name: 'Configuration', selected: true })).toBeVisible();
+}
+
+describe('the edit pages of a Firehose stream', () => {
+  it('should add a Lambda function to the transformation', async () => {
+    const url = `${STREAM_URL}/transformation`;
+    const fetchMock = mockStream(STREAM, { [`PUT ${url}`]: { status: 204 } });
+    const user = open('edit-transformation');
+
+    await user.click(await screen.findByRole('checkbox', { name: /data transformation/i }));
+    await save(user);
+    expect(await screen.findByText('Choose a function or enter its ARN.')).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('combobox', { name: 'AWS Lambda function' }), {
+      target: { value: FUNCTION_ARN },
+    });
+    await save(user);
+
+    await expectSaved('The transformation settings of orders were saved.');
+    expect(getRequestBodies(fetchMock, 'PUT', url)).toEqual([
+      {
+        value: {
+          ...STREAM.transformation,
+          lambda: { functionArn: FUNCTION_ARN, bufferSizeMb: 1, bufferIntervalSeconds: 60 },
+        },
+        loaded: STREAM.transformation,
+      },
+    ]);
+  });
+
+  it('should send the destination with the change and everything else as it was', async () => {
+    const url = `${STREAM_URL}/destination`;
+    const fetchMock = mockStream(STREAM, { [`PUT ${url}`]: { status: 204 } });
+    const user = open('edit-destination');
+
+    await fill(/^S3 bucket prefix/, 'incoming/');
+    await save(user);
+
+    await expectSaved('The destination settings of orders were saved.');
+    expect(getRequestBodies(fetchMock, 'PUT', url)).toEqual([
+      { value: { ...S3_DESTINATION, prefix: 'incoming/' }, loaded: S3_DESTINATION },
+    ]);
+  });
+
+  it('should keep a change from elsewhere when the destination is saved again', async () => {
+    const url = `${STREAM_URL}/destination`;
+    const changed = { ...S3_DESTINATION, compression: 'GZIP' as const, prefix: 'theirs/' };
+    const fetchMock = mockStream(
+      STREAM,
+      changedElsewhere({
+        read: `GET ${STREAM_URL}`,
+        save: `PUT ${url}`,
+        before: { stream: STREAM },
+        after: { stream: { ...STREAM, destination: changed } },
+      }),
+    );
+    const user = open('edit-destination');
+
+    await fill(/^S3 bucket prefix/, 'mine/');
+    await save(user);
+    expect(await screen.findByText(/theirs\//)).toBeInTheDocument();
+    await save(user);
+
+    await expectSaved('The destination settings of orders were saved.');
+    expect(getRequestBodies(fetchMock, 'PUT', url)[1]).toEqual({
+      value: { ...changed, prefix: 'mine/' },
+      loaded: changed,
+    });
+  });
+
+  it('should show why a save was refused and keep what was typed', async () => {
+    mockStream(STREAM, {
+      [`PUT ${STREAM_URL}/destination`]: {
+        status: 400,
+        body: errorBody('InvalidArgumentException', 'The role is not allowed.'),
+      },
+    });
+    const user = open('edit-destination');
+
+    await fill(/^S3 bucket prefix/, 'incoming/');
+    await save(user);
+
+    expect(await screen.findByText(/The role is not allowed/)).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /^S3 bucket prefix/ })).toHaveValue('incoming/');
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+  });
+
+  it('should ask for the access key again when the endpoint changes', async () => {
+    const url = `${STREAM_URL}/destination`;
+    const fetchMock = mockStream(HTTP_STREAM, { [`PUT ${url}`]: { status: 204 } });
+    const user = open('edit-destination');
+
+    await fill('HTTP endpoint URL', 'https://second.example.com/in');
+    fireEvent.change(screen.getByPlaceholderText('Enter an access key'), {
+      target: { value: 'open-sesame' },
+    });
+    await save(user);
+
+    await expectSaved('The destination settings of orders were saved.');
+    expect(getRequestBodies(fetchMock, 'PUT', url)).toEqual([
+      {
+        value: {
+          ...HTTP_DESTINATION,
+          url: 'https://second.example.com/in',
+          accessKey: 'open-sesame',
+        },
+        loaded: HTTP_DESTINATION,
+      },
+    ]);
+  });
+
+  it('should not let the backup of a delivery to Amazon S3 be turned off', async () => {
+    const backup = { ...HTTP_BACKUP, mode: 'Enabled' as const };
+    mockStream({ ...STREAM, backup });
+    open('edit-backup');
+
+    const modes = within(await screen.findByRole('radiogroup', { name: /^Source record backup/ }));
+    expect(modes.getByRole('radio', { name: /Not enabled/ })).toBeDisabled();
+  });
+
+  it('should back up all records of an endpoint', async () => {
+    const url = `${STREAM_URL}/backup`;
+    const fetchMock = mockStream(HTTP_STREAM, { [`PUT ${url}`]: { status: 204 } });
+    const user = open('edit-backup');
+
+    await chooseIn(user, /^Source record backup/, /All data/);
+    await save(user);
+
+    await expectSaved('The backup settings of orders were saved.');
+    expect(getRequestBodies(fetchMock, 'PUT', url)).toEqual([
+      { value: { ...HTTP_BACKUP, mode: 'AllData' }, loaded: HTTP_BACKUP },
+    ]);
+  });
+
+  it('should turn on the encryption with a key of the account', async () => {
+    const url = `${STREAM_URL}/encryption`;
+    const fetchMock = mockStream(STREAM, { [`PUT ${url}`]: { status: 204 } });
+    const user = open('edit-encryption');
+
+    await user.click(
+      await screen.findByRole('checkbox', { name: /^Enable server-side encryption/ }),
+    );
+    await user.click(screen.getByRole('radio', { name: 'Use customer managed key' }));
+    fireEvent.change(await screen.findByRole('combobox', { name: /key/i }), {
+      target: { value: KEY_ARN },
+    });
+    await save(user);
+
+    await expectSaved('The server-side encryption of orders was saved.');
+    expect(getRequestBodies(fetchMock, 'PUT', url)).toEqual([
+      {
+        value: { isEnabled: true, keyArn: KEY_ARN },
+        loaded: { isEnabled: false, keyArn: null },
+      },
+    ]);
+  });
+
+  it('should say why a stream from Kinesis has no encryption of its own', async () => {
+    mockStream({ ...STREAM, kinesisSource: { streamArn: DATA_STREAM_ARN, roleArn: ROLE_ARN } });
+    open('edit-encryption');
+
+    expect(await screen.findByText(/does not support SSE for Firehose stream/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
+  });
+
+  it('should turn on the error logging and say that nothing is written', async () => {
+    const url = `${STREAM_URL}/error-logging`;
+    const fetchMock = mockStream(STREAM, { [`PUT ${url}`]: { status: 204 } });
+    const user = open('edit-error-logging');
+
+    await chooseIn(user, /^Amazon CloudWatch error logging/, 'Enabled');
+    await save(user);
+
+    await expectSaved('The error logging of orders was saved.');
+    expect(getRequestBodies(fetchMock, 'PUT', url)).toEqual([{ value: true, loaded: false }]);
+  });
+
+  it('should save another service role', async () => {
+    const url = `${STREAM_URL}/service-role`;
+    const fetchMock = mockStream(STREAM, { [`PUT ${url}`]: { status: 204 } });
+    const user = open('edit-service-access');
+
+    await user.click(await screen.findByRole('button', { name: /^Service role/ }));
+    await user.click(await screen.findByRole('option', { name: /second-delivery/ }));
+    await save(user);
+
+    await expectSaved('The service role of orders was saved.');
+    expect(getRequestBodies(fetchMock, 'PUT', url)).toEqual([
+      { value: OTHER_ROLE_ARN, loaded: ROLE_ARN },
+    ]);
+  });
+
+  it('should save the tags', async () => {
+    const url = `${STREAM_URL}/tags`;
+    const fetchMock = mockStream(
+      { ...STREAM, tags: { team: 'web' } },
+      { [`PUT ${url}`]: { status: 204 } },
+    );
+    const user = open('manage-tags');
+
+    await user.click(await screen.findByRole('button', { name: 'Add new tag' }));
+    await user.type(screen.getAllByPlaceholderText('Enter key')[1]!, 'stage');
+    await save(user);
+
+    await expectSaved('The tags of orders were saved.');
+    expect(getRequestBodies(fetchMock, 'PUT', url)).toEqual([
+      { tags: { team: 'web', stage: '' }, loaded: { team: 'web' } },
+    ]);
+  });
+
+  it('should wait until the stream is active', async () => {
+    let status = 'CREATING';
+    mockStream(STREAM, {
+      [`GET ${STREAM_URL}`]: () => ({ body: { stream: { ...STREAM, status } } }),
+    });
+    open('edit-destination');
+
+    expect(await screen.findByText(/as soon as the Firehose stream is active/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+    status = 'ACTIVE';
+    await waitFor(
+      () => expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled(),
+      { timeout: 3000 },
+    );
+  });
+});

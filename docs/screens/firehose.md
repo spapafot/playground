@@ -58,7 +58,7 @@ The console's "How it works" with its picture is left out.
 - **Firehose stream name:** filled in with "PUT-S3-" or "KDS-S3-" and five letters ("PUT-HTP-" and "KDS-HTP-" for an HTTP endpoint, convention). It follows the source and the destination until the user changes it.
 - **Transform and convert records - optional:**
   - "Transform source records with AWS Lambda", "Turn on data transformation": "AWS Lambda function", "Create function", "Buffer size" (MB, 1; "Minimum: 0.2 MB, maximum: 3 MB."), "Buffer interval" (seconds, 60; "Minimum: 0 seconds, maximum: 900 seconds."). There is no separate field for the version or alias: the ARN can end in one, and the field says so.
-  - "Decompress source records from Amazon CloudWatch Logs", "Turn on decompression"; "Extract message fields only from log events", "Turn on message extraction". A note says that the emulator then takes records from CloudWatch Logs only. Not for an HTTP endpoint.
+  - "Decompress source records from Amazon CloudWatch Logs", "Turn on decompression"; "Extract message fields only from log events", "Turn on message extraction". A note says that the stream then takes records from CloudWatch Logs only. Left out for an HTTP endpoint, because the emulator does not decompress the records for it.
 - **Destination settings** for Amazon S3: see "Fields of a delivery to Amazon S3".
 - **Destination settings** for an HTTP endpoint (convention): "HTTP endpoint name - optional", "HTTP endpoint URL", "Access key - optional", "Content encoding" ("Not enabled", "GZIP"), "Retry duration" (300), "Parameters - optional" with "Add parameter", then the buffer hints (1 to 64 MiB, 5; 0 to 900 seconds, 300). A note says which addresses the emulator reaches.
 - **Backup settings:** "Source record backup in Amazon S3", "Not enabled" or "Enabled". For an HTTP endpoint "Failed data only" or "All data", which always need a bucket. The interval of a backup is at least 60 seconds.
@@ -72,7 +72,7 @@ The console's "How it works" with its picture is left out.
 ### Fields of a delivery to Amazon S3
 
 - "S3 bucket" with "Browse", "Create", "Format: s3://bucket".
-- "New line delimiter", "Dynamic partitioning" with "Info", each "Not enabled" or "Enabled". On the edit page dynamic partitioning is off, with the sentence of the console.
+- "New line delimiter", "Dynamic partitioning" with "Info", each "Not enabled" or "Enabled". On the edit page dynamic partitioning can't be changed, and the page says why.
 - With dynamic partitioning: "Multi record deaggregation" (then "Multi record deaggregation type" "JSON" or "Delimited" and "Delimiter", convention), "Inline parsing for JSON" (then "Dynamic partitioning keys" with "Key name" and "JQ expression", "Add dynamic partitioning key" and "Apply dynamic partitioning keys", which writes the prefix from them), "Retry duration" (300 seconds).
 - "S3 bucket prefix - optional" ("S3 bucket prefix" with partitioning, where it is needed), "S3 bucket error output prefix - optional", "S3 bucket and S3 error output prefix time zone" with "Info".
 - "Buffer hints, compression, file extension and encryption" (closed at first): "Buffer size" (5 MiB, from 1 to 128; with partitioning 128, from 64), "Buffer interval" (300 seconds, from 0 to 900; with partitioning from 60), "Compression for data records" ("Not enabled", "GZIP", "Snappy", "Zip", "Hadoop-Compatible Snappy"), "File extension format - optional", "Encryption for data records" ("Use the encryption setting of the S3 bucket", "Use SSE-KMS").
@@ -123,7 +123,8 @@ Each page has its title, one container, "Cancel" and "Save changes". After a sav
 - A wrong JQ expression is not refused. The records go to `metadata-extraction-failed/`.
 - Records that a function returns as `ProcessingFailed` go to `processing-failed/`, and what an endpoint refused to `http-endpoint-failed/`, both below the error output prefix.
 - When the function does not exist, or when the role may not write to the bucket, the records are lost: no object, no metric and no log.
-- Decompression works only with the records of a subscription filter of CloudWatch Logs. Other records are refused with `InvalidSourceException`.
+- Decompression works only with the records of a subscription filter of CloudWatch Logs. Other records are refused with `InvalidSourceException`. An HTTP endpoint gets the records still compressed.
+- The time zone counts for the date in the names of the objects too. A compression adds its file extension, for example `.gz`.
 - A stream that reads from Kinesis refuses `PutRecord` and server-side encryption.
 - Server-side encryption takes about 3 seconds to turn on or off, and the stream stays active. A key that is disabled is refused.
 - An endpoint has to be `https`. The emulator reaches its own addresses only, for example the URL of a Lambda function.

@@ -8,6 +8,7 @@ import { ec2Paths } from './ec2/ec2-paths';
 import { ecrPaths } from './ecr/ecr-paths';
 import { ecsPaths } from './ecs/ecs-paths';
 import { eventbridgePaths } from './eventbridge/eventbridge-paths';
+import { firehosePaths } from './firehose/firehose-paths';
 import { iamPaths } from './iam/iam-paths';
 import { kinesisPaths } from './kinesis/kinesis-paths';
 import { kmsPaths } from './kms/kms-paths';
@@ -88,6 +89,7 @@ const PAGES = new Map<string, FindPage>(
       const streamName = DATA_STREAM_PATTERN.exec(resourceOf(arn))?.[1];
       return streamName ? kinesisPaths.stream(streamName) : null;
     },
+    firehose: (arn, name) => (arn.includes(':deliverystream/') ? firehosePaths.stream(name) : null),
     kms: (arn, name) => (arn.includes(':key/') ? kmsPaths.customerKey(name) : null),
     // ECS adds ":<key>:<version stage>:<version>" to the ARN
     secretsmanager: (arn) =>
