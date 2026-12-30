@@ -147,6 +147,25 @@ describe('log streaming pages', () => {
     ]);
   });
 
+  it('should keep a saved stream that is not in the list', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...mocks({ type: 'FIREHOSE_STREAM', arn: STREAM_ARN }),
+      '/api/firehose/streams': { body: { streams: [] } },
+    });
+    renderApp(`${PAGE_PATH}/edit/user-activity-logs`);
+    const field = await screen.findByRole('combobox', { name: 'Amazon Data Firehose stream' });
+    expect(field).toHaveValue(STREAM_ARN);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByRole('heading', { level: 1, name: /Log streaming/ })).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', securityApiUrls.userActivityLogs)).toEqual([]);
+  });
+
   it('should check the ARN of a stream and keep the saved destination of another type', async () => {
     // Arrange
     const user = userEvent.setup();

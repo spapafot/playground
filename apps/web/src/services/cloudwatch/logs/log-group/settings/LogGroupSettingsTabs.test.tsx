@@ -103,7 +103,7 @@ describe('log group settings tabs', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Create Kinesis subscription filter' }));
     const dialog = await screen.findByRole('dialog');
     await user.type(
-      within(dialog).getByRole('textbox', { name: 'Kinesis data stream ARN' }),
+      within(dialog).getByRole('combobox', { name: 'Kinesis data stream ARN' }),
       STREAM_ARN,
     );
     await user.type(
