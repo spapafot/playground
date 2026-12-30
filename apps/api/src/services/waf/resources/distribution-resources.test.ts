@@ -39,7 +39,10 @@ const PATH = '/web-acls/global/shop/1/resources';
 /** What each distribution stores. The members beside the web ACL must stay. */
 let configs: Record<string, DistributionConfig>;
 
-const summary = (arn: string) => ({ Id: arn.split('/')[1], ARN: arn });
+const summary = (arn: string) => {
+  const id = arn.split('/')[1] ?? '';
+  return { Id: id, ARN: arn, WebACLId: configs[id]?.WebACLId };
+};
 const listOf = (...arns: string[]) => ({
   DistributionList: { Items: arns.map(summary), IsTruncated: false } as never,
 });
@@ -86,6 +89,21 @@ describe('distributions as resources of a web ACL', () => {
       },
       { arn: APP, name: 'app', type: 'AMPLIFY', webAcl: null },
     ]);
+  });
+
+  it('should be offered without one that is deleted while the list is read', async () => {
+    const missing = Object.assign(new Error('Gone'), {
+      name: 'NoSuchDistribution',
+      $metadata: { httpStatusCode: 404 },
+    });
+    cloudFrontMock.on(GetDistributionConfigCommand, { Id: 'E1SITE' }).rejects(missing);
+    cloudFrontMock.on(ListTagsForResourceCommand, { Resource: DOCS }).rejects(missing);
+
+    const { status, body } = await send('GET', '/resources?scope=CLOUDFRONT');
+
+    expect(status).toBe(200);
+    expect(body.resources.map(({ arn }: { arn: string }) => arn)).toEqual([SITE, APP]);
+    expect(cloudFrontMock.commandCalls(GetDistributionConfigCommand)).toHaveLength(0);
   });
 
   it('should be listed for their web ACL, from every page', async () => {

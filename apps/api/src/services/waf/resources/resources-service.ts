@@ -54,14 +54,17 @@ function distributionIdFromArn(arn: string): string | null {
   return DISTRIBUTION_ARN.exec(arn)?.groups?.['id'] ?? null;
 }
 
+function toDistributionWebAcl(arn: string | null): ResourceWebAclDto | null {
+  return arn ? { arn, name: nameFromWebAclArn(arn) } : null;
+}
+
 async function getWebAclOf(
   context: WafContext,
   resourceArn: string,
 ): Promise<ResourceWebAclDto | null> {
   const distributionId = distributionIdFromArn(resourceArn);
   if (distributionId) {
-    const arn = await readWebAclArn(context.cloudFront(), distributionId);
-    return arn ? { arn, name: nameFromWebAclArn(arn) } : null;
+    return toDistributionWebAcl(await readWebAclArn(context.cloudFront(), distributionId));
   }
   const { WebACL: webAcl } = await context
     .waf()
@@ -143,9 +146,12 @@ export function createResourcesService(context: WafContext) {
   return {
     async listCandidates(scope: Scope): Promise<ResourceCandidateDto[]> {
       const resources = await listProtectableResources(context, scope);
-      return readEach(resources, async (resource) => ({
+      return readEach(resources, async ({ webAclArn, ...resource }) => ({
         ...resource,
-        webAcl: await getWebAclOf(context, resource.arn),
+        webAcl:
+          webAclArn === undefined
+            ? await getWebAclOf(context, resource.arn)
+            : toDistributionWebAcl(webAclArn),
       }));
     },
 

@@ -32,6 +32,11 @@ export interface ProtectableResource {
   type: ProtectableType;
 }
 
+export interface ListedResource extends ProtectableResource {
+  /** What a distribution stores for its web ACL, null for none. The other lists don't name it. */
+  webAclArn?: string | null;
+}
+
 const COGNITO_PAGE_SIZE = 60;
 const AMPLIFY_PAGE_SIZE = 100;
 const API_GATEWAY_PAGE_SIZE = 500;
@@ -113,10 +118,11 @@ async function listAmplifyApps({ amplify }: WafContext): Promise<ProtectableReso
   return apps.map((app) => ({ arn: app.appArn ?? '', name: app.name ?? '', type: 'AMPLIFY' }));
 }
 
-async function listDistributions({ cloudFront }: WafContext): Promise<ProtectableResource[]> {
+async function listDistributions({ cloudFront }: WafContext): Promise<ListedResource[]> {
   const distributions = await listTaggedDistributions(cloudFront());
-  return distributions.map(({ summary: { ARN: arn = '', Id: id = '' }, tags }) => ({
+  return distributions.map(({ summary: { ARN: arn = '', Id: id = '', WebACLId }, tags }) => ({
     arn,
+    webAclArn: WebACLId || null,
     // Several distributions can have the same name
     name: tags[NAME_TAG] ? `${tags[NAME_TAG]} (${id})` : id,
     type: DISTRIBUTION_TYPE,
@@ -127,8 +133,8 @@ async function listDistributions({ cloudFront }: WafContext): Promise<Protectabl
 export async function listProtectableResources(
   context: WafContext,
   scope: Scope,
-): Promise<ProtectableResource[]> {
-  const listers =
+): Promise<ListedResource[]> {
+  const listers: ((context: WafContext) => Promise<ListedResource[]>)[] =
     scope === 'CLOUDFRONT'
       ? [listDistributions, listAmplifyApps]
       : [listLoadBalancers, listRestApiStages, listUserPools];
