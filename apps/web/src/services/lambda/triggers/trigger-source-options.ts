@@ -85,7 +85,12 @@ export const TRIGGER_SOURCE_GROUPS: SelectProps.OptionGroup[] = [
         'aws database event-source-mapping nosql polling',
         SERVICE_ICONS.dynamodb,
       ),
-      option('kinesis', 'Kinesis', 'aws analytics event-source-mapping polling streaming'),
+      option(
+        'kinesis',
+        'Kinesis',
+        'aws analytics event-source-mapping polling streaming',
+        SERVICE_ICONS.kinesis,
+      ),
       option('kafka', 'MSK', 'aws cluster event-source-mapping Kafka polling streaming'),
     ],
   },
