@@ -415,10 +415,19 @@ export interface FunctionSummary {
   lastModifiedAt: string | null;
 }
 
+export interface KeyValueStore {
+  arn: string;
+  /** Null when the store can't be found. */
+  name: string | null;
+}
+
 export interface StageDetail {
   runtime: string;
   code: string;
+  /** Without it, `code` has replacement characters where the stored code has other bytes. */
+  isUtf8: boolean;
   lastModifiedAt: string | null;
+  keyValueStores: KeyValueStore[];
 }
 
 /** One event of one behavior that runs a function. */
@@ -440,8 +449,6 @@ export interface FunctionDetail extends Pick<
   development: StageDetail & { eTag: string };
   /** Null before the first publish. */
   live: StageDetail | null;
-  /** Without the name when the store can't be found. */
-  keyValueStores: { arn: string; name: string | null }[];
   tags: Tags;
   associations: FunctionAssociation[];
 }

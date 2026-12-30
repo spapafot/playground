@@ -367,7 +367,8 @@ export const help: ServiceHelp = {
     `,
     'Function runtime': `
       On AWS, version 1.0 knows only an older JavaScript, without const, let and async. The emulator
-      runs newer code there too, so test such a function on AWS before you rely on it.
+      runs newer code there too, so test such a function on AWS before you rely on it. A function with
+      a KeyValueStore needs version 2.0.
     `,
     'Function code': `
       The code needs a function with the name handler. It gets the event and returns the request, or
@@ -378,7 +379,7 @@ export const help: ServiceHelp = {
     'Associated KeyValueStore': `
       A store of keys and values that the function can read. The emulator doesn't let Playground read
       or change the values, so this page only names the store. It stays with the function when you
-      save.
+      save, and publishing copies it to the live stage.
     `,
     'Test configuration': `
       Runs the function once with an event that you describe, without a distribution. The names of
@@ -398,8 +399,8 @@ export const help: ServiceHelp = {
       for the viewer.
     `,
     'Publish a function': `
-      Copies the code and the runtime of the development stage to the live stage. Distributions that
-      use the function run the new code at once.
+      Copies the code, the runtime and the KeyValueStore of the development stage to the live stage.
+      Distributions that use the function run the new code at once.
     `,
   },
 };

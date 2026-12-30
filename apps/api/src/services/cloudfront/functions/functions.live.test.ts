@@ -2,7 +2,9 @@ import {
   CloudFrontClient,
   CreateKeyValueStoreCommand,
   DeleteKeyValueStoreCommand,
+  DescribeFunctionCommand,
   DescribeKeyValueStoreCommand,
+  GetFunctionCommand,
   UpdateFunctionCommand,
 } from '@aws-sdk/client-cloudfront';
 import { afterAll, beforeAll, expect, it } from 'vitest';
@@ -214,16 +216,52 @@ describeLive('CloudFront functions (live)', () => {
     expect(await getFunction(name)).toMatchObject({
       description: '',
       status: 'UNPUBLISHED',
-      development: { code: INDEX_CODE, runtime: 'cloudfront-js-2.0' },
+      development: {
+        code: INDEX_CODE,
+        runtime: 'cloudfront-js-2.0',
+        keyValueStores: [{ name: storeName }],
+      },
       live: null,
-      keyValueStores: [{ name: storeName }],
       tags: { team: 'web', stage: 'test' },
       associations: [],
     });
+    const { eTag } = (await getFunction(name)).development;
+    await expectOk('POST', pathOf(name, '/publish'), { eTag });
+    expect((await getFunction(name)).live?.keyValueStores).toMatchObject([{ name: storeName }]);
     const { functions } = await expectOk('GET', '/functions');
     expect(functions.filter((row: { name: string }) => row.name === name)).toHaveLength(1);
     const again = await send('POST', '/functions', { ...loaded, name, tags: {} });
     expect(again.status).toBe(409);
     expect(again.body.error.message).toContain('already exists');
+  });
+
+  it('should keep code that is no UTF-8 when only the details change', async () => {
+    // Arrange
+    const name = await createFunction();
+    const client = getCloudFront();
+    const code = Uint8Array.from([...new TextEncoder().encode(INDEX_CODE), 0x2f, 0x2f, 0xfc]);
+    const { ETag } = await client.send(
+      new DescribeFunctionCommand({ Name: name, Stage: 'DEVELOPMENT' }),
+    );
+    await client.send(
+      new UpdateFunctionCommand({
+        Name: name,
+        IfMatch: ETag,
+        FunctionConfig: { Comment: '', Runtime: 'cloudfront-js-2.0' },
+        FunctionCode: code,
+      }),
+    );
+    const { development } = await getFunction(name);
+    expect(development).toMatchObject({ code: `${INDEX_CODE}//\uFFFD`, isUtf8: false });
+
+    // Act
+    const loaded = { description: '', runtime: 'cloudfront-js-2.0' };
+    await expectOk('PUT', pathOf(name, '/details'), { ...loaded, description: 'New', loaded });
+
+    // Assert
+    const stored = await client.send(new GetFunctionCommand({ Name: name, Stage: 'DEVELOPMENT' }));
+    expect([...(stored.FunctionCode ?? [])]).toEqual([...code]);
+    expect(stored.ETag).toBe((await getFunction(name)).development.eTag);
+    expect((await getFunction(name)).description).toBe('New');
   });
 });

@@ -33,6 +33,7 @@ import {
 } from '../distributions/distribution-store.js';
 import { changeTags, readTags, toTagItems } from '../distributions/distribution-tags.js';
 import { mergeChanges, toItemList } from '../merge-changes.js';
+import { readAllItems } from '../read-all-items.js';
 import { deleteWithETag, saveWithETag } from '../save-with-etag.js';
 
 export interface FunctionRow {
@@ -46,10 +47,19 @@ export interface FunctionRow {
   lastModifiedAt: string | null;
 }
 
+export interface KeyValueStore {
+  arn: string;
+  /** Null when the store can't be found. */
+  name: string | null;
+}
+
 export interface StageDetail {
   runtime: string;
   code: string;
+  /** Without it, `code` has replacement characters where the stored code has other bytes. */
+  isUtf8: boolean;
   lastModifiedAt: string | null;
+  keyValueStores: KeyValueStore[];
 }
 
 export type ViewerEventField = Extract<
@@ -76,8 +86,6 @@ export interface FunctionDetail extends Pick<
   development: StageDetail & { eTag: string };
   /** Null before the first publish. */
   live: StageDetail | null;
-  /** Without the name when the store can't be found. */
-  keyValueStores: { arn: string; name: string | null }[];
   tags: TagMap;
   associations: Association[];
 }
@@ -108,7 +116,8 @@ export interface FunctionTestResult {
 
 interface StoredFunction {
   config: FunctionConfig;
-  code: string;
+  /** As CloudFront answered it. It goes back like that unless the user changes the code. */
+  code: Uint8Array;
 }
 
 const DEVELOPMENT = 'DEVELOPMENT';
@@ -125,6 +134,29 @@ const NEW_CODE = `function handler(event) {
   return request;
 }
 `;
+
+/** Both keep a byte order mark, so that a save of the text doesn't drop it. */
+const LENIENT_DECODER = new TextDecoder('utf-8', { ignoreBOM: true });
+const STRICT_DECODER = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true });
+
+function toText(code: Uint8Array): string {
+  return LENIENT_DECODER.decode(code);
+}
+
+function isUtf8(code: Uint8Array): boolean {
+  try {
+    STRICT_DECODER.decode(code);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function storeArnsOf(config: FunctionConfig | undefined): string[] {
+  return (config?.KeyValueStoreAssociations?.Items ?? []).map(
+    ({ KeyValueStoreARN }) => KeyValueStoreARN ?? '',
+  );
+}
 
 function toRow({ Name, Status, FunctionConfig, FunctionMetadata }: FunctionSummary): FunctionRow {
   return {
@@ -195,22 +227,21 @@ export function createFunctionsService(getClient: () => CloudFrontClient) {
     const { FunctionCode, ETag } = await getClient().send(
       new GetFunctionCommand({ Name: name, Stage: stage }),
     );
-    return { code: new TextDecoder().decode(FunctionCode), eTag: ETag };
+    return { code: FunctionCode ?? new Uint8Array(), eTag: ETag };
   }
 
   async function readStage(name: string, stage: FunctionStage) {
-    const [{ summary, eTag }, { code }] = await Promise.all([
+    // The ETag comes with the code, so nobody can publish other code than the one that they saw
+    const [{ summary }, { code, eTag }] = await Promise.all([
       describe(name, stage),
       readCode(name, stage),
     ]);
-    const { runtime, lastModifiedAt } = toRow(summary);
-    return { summary, detail: { runtime, code, lastModifiedAt, eTag: eTag ?? '' } };
+    return { summary, code, eTag: eTag ?? '' };
   }
 
-  async function readLiveStage(name: string): Promise<StageDetail | null> {
+  async function readLiveStage(name: string) {
     try {
-      const { runtime, code, lastModifiedAt } = (await readStage(name, LIVE)).detail;
-      return { runtime, code, lastModifiedAt };
+      return await readStage(name, LIVE);
     } catch (error) {
       if (isMissing(error)) return null;
       throw error;
@@ -222,60 +253,65 @@ export function createFunctionsService(getClient: () => CloudFrontClient) {
     return summary.FunctionMetadata?.FunctionARN ?? '';
   }
 
-  /** Playground only names them, so a store that can't be read doesn't stop the page. */
-  async function nameStores(config: FunctionConfig | undefined) {
-    const arns = (config?.KeyValueStoreAssociations?.Items ?? []).map(
-      ({ KeyValueStoreARN }) => KeyValueStoreARN ?? '',
-    );
-    if (arns.length === 0) return [];
-    const names = new Map<string, string>();
+  /**
+   * The names of the stores by their ARNs. Playground only names them, so a list that can't be read
+   * doesn't stop the page.
+   */
+  async function readStoreNames(): Promise<Map<string, string>> {
     try {
-      let marker: string | undefined;
-      do {
-        const { KeyValueStoreList } = await getClient().send(
-          new ListKeyValueStoresCommand({ Marker: marker }),
-        );
-        for (const { ARN = '', Name = '' } of KeyValueStoreList?.Items ?? []) names.set(ARN, Name);
-        marker = KeyValueStoreList?.NextMarker || undefined;
-      } while (marker);
+      const stores = await readAllItems(
+        async (Marker) =>
+          (await getClient().send(new ListKeyValueStoresCommand({ Marker }))).KeyValueStoreList,
+      );
+      return new Map(stores.map(({ ARN = '', Name = '' }) => [ARN, Name]));
     } catch {
-      // Their ARNs are shown instead
+      return new Map();
     }
-    return arns.map((arn) => ({ arn, name: names.get(arn) ?? null }));
   }
 
   async function listFunctions(): Promise<FunctionRow[]> {
-    const functions: FunctionRow[] = [];
-    let marker: string | undefined;
-    do {
-      const { FunctionList } = await getClient().send(
-        // Every function has this stage, and some have the live one too
-        new ListFunctionsCommand({ Stage: DEVELOPMENT, Marker: marker }),
-      );
-      functions.push(...(FunctionList?.Items ?? []).map(toRow));
-      marker = FunctionList?.NextMarker || undefined;
-    } while (marker);
-    return functions;
+    // Every function has this stage, and some have the live one too
+    const functions = await readAllItems(
+      async (Marker) =>
+        (await getClient().send(new ListFunctionsCommand({ Stage: DEVELOPMENT, Marker })))
+          .FunctionList,
+    );
+    return functions.map(toRow);
   }
 
   async function getFunction(name: string): Promise<FunctionDetail> {
-    const { summary, detail } = await readStage(name, DEVELOPMENT);
-    const arn = summary.FunctionMetadata?.FunctionARN ?? '';
-    const [live, keyValueStores, tags, distributions] = await Promise.all([
+    const development = await readStage(name, DEVELOPMENT);
+    const arn = development.summary.FunctionMetadata?.FunctionARN ?? '';
+    const [live, tags, distributions] = await Promise.all([
       readLiveStage(name),
-      nameStores(summary.FunctionConfig),
       readTags(getClient(), arn),
       listDistributionSummaries(getClient()),
     ]);
-    const { description, status } = toRow(summary);
+    const hasStores = [development, live].some(
+      (stage) => storeArnsOf(stage?.summary.FunctionConfig).length > 0,
+    );
+    const storeNames = hasStores ? await readStoreNames() : new Map<string, string>();
+    const toDetail = ({ summary, code }: { summary: FunctionSummary; code: Uint8Array }) => {
+      const { runtime, lastModifiedAt } = toRow(summary);
+      return {
+        runtime,
+        code: toText(code),
+        isUtf8: isUtf8(code),
+        lastModifiedAt,
+        keyValueStores: storeArnsOf(summary.FunctionConfig).map((storeArn) => ({
+          arn: storeArn,
+          name: storeNames.get(storeArn) ?? null,
+        })),
+      };
+    };
+    const { description, status } = toRow(development.summary);
     return {
       name,
       arn,
       description,
       status,
-      development: detail,
-      live,
-      keyValueStores,
+      development: { ...toDetail(development), eTag: development.eTag },
+      live: live && toDetail(live),
       tags,
       associations: distributions.flatMap((distribution) => associationsOf(distribution, arn)),
     };
@@ -319,7 +355,7 @@ export function createFunctionsService(getClient: () => CloudFrontClient) {
               Name: name,
               IfMatch: eTag,
               FunctionConfig: config,
-              FunctionCode: new TextEncoder().encode(code),
+              FunctionCode: code,
             }),
           ),
       },
@@ -346,12 +382,16 @@ export function createFunctionsService(getClient: () => CloudFrontClient) {
     { code, loaded }: { code: string; loaded?: string },
   ): Promise<void> {
     await saveFunction(name, (stored) => {
+      const current = { code: toText(stored.code) };
       const merged = mergeChanges('The code of the function', {
-        current: { code: stored.code },
+        current,
         edited: { code },
         ...(loaded !== undefined && { loaded: { code: loaded } }),
       });
-      return { ...stored, code: merged.code };
+      // The text can have replacement characters, so only new code is written from it
+      return merged.code === current.code
+        ? stored
+        : { ...stored, code: new TextEncoder().encode(merged.code) };
     });
   }
 

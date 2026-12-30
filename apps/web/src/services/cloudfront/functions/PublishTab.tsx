@@ -16,13 +16,16 @@ import { FormModal } from '../../../components/FormModal';
 import { InfoLink } from '../../../components/InfoLink';
 import { ResourceTable } from '../../../components/ResourceTable';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { isSameValue } from '../../../utils/changed-fields';
 import { formatDateTime } from '../../../utils/format';
 import { EVENT_LABELS } from '../behaviors/function-choice';
 import { behaviorLabel, orEmpty } from '../cloudfront-format';
 import { cloudFrontPaths } from '../cloudfront-paths';
-import type { FunctionAssociation, FunctionDetail } from '../cloudfront-types';
+import type { FunctionAssociation, FunctionDetail, StageDetail } from '../cloudfront-types';
 import { AddAssociationModal } from './AddAssociationModal';
 import { useFunction, usePublishFunction, useRemoveAssociation } from './function-queries';
+import { StoredCodeAlert } from './StoredCodeAlert';
+import type { CodeDraft } from './use-code-draft';
 
 const COLUMNS: TableProps.ColumnDefinition<FunctionAssociation>[] = [
   {
@@ -94,14 +97,23 @@ function RemoveAssociationModal({
   );
 }
 
+function isSameStage(development: StageDetail, live: StageDetail): boolean {
+  const arnsOf = ({ keyValueStores }: StageDetail) => keyValueStores.map(({ arn }) => arn);
+  return (
+    development.code === live.code &&
+    development.runtime === live.runtime &&
+    isSameValue(arnsOf(development), arnsOf(live))
+  );
+}
+
 interface PublishTabProps {
   edgeFunction: FunctionDetail;
-  hasUnsavedCode: boolean;
+  draft: CodeDraft;
   /** Runs `action` once the user agrees to lose unsaved code. */
   leave: (action: () => void) => void;
 }
 
-export function PublishTab({ edgeFunction, hasUnsavedCode, leave }: PublishTabProps) {
+export function PublishTab({ edgeFunction, draft, leave }: PublishTabProps) {
   const { name, development, live, associations } = edgeFunction;
   const navigate = useNavigate();
   const { notify } = useNotifications();
@@ -110,8 +122,7 @@ export function PublishTab({ edgeFunction, hasUnsavedCode, leave }: PublishTabPr
   const publish = usePublishFunction(name);
   const [isAdding, setIsAdding] = useState(false);
   const [toRemove, setToRemove] = useState<FunctionAssociation | null>(null);
-  const hasNewCode =
-    live !== null && (live.code !== development.code || live.runtime !== development.runtime);
+  const isNewer = live !== null && !isSameStage(development, live);
 
   function publishShown(): void {
     publish.mutate(development.eTag, {
@@ -126,7 +137,7 @@ export function PublishTab({ edgeFunction, hasUnsavedCode, leave }: PublishTabPr
           type: 'warning',
           header: 'The development stage was changed elsewhere',
           content:
-            'Nothing was published. The Build tab now shows the new code. Look at it, then publish again.',
+            'Nothing was published. This page now shows the new state. Look at it, then publish again.',
         });
       },
     });
@@ -154,12 +165,17 @@ export function PublishTab({ edgeFunction, hasUnsavedCode, leave }: PublishTabPr
             Publish this function to copy it from the development stage to the live stage. Then you
             can associate the live function with one or more cache behaviors.
           </Box>
-          {hasUnsavedCode && (
+          {draft.isUnsaved && (
             <Alert type="warning">
               The code has changes that aren&apos;t saved. Only the saved code is published.
             </Alert>
           )}
-          {hasNewCode && (
+          {draft.newStoredCode !== null && (
+            <StoredCodeAlert storedCode={draft.newStoredCode}>
+              It isn&apos;t the code that the Build tab showed you. Publishing puts this code live:
+            </StoredCodeAlert>
+          )}
+          {isNewer && (
             <Alert type="info">
               The development stage differs from the live stage. Distributions run the live stage
               until you publish.

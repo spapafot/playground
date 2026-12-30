@@ -18,12 +18,13 @@ import { useLeavePageGuard } from '../../../shell/use-leave-page-guard';
 import { formatDateTime } from '../../../utils/format';
 import { orEmpty } from '../cloudfront-format';
 import { cloudFrontPaths, type FunctionTab } from '../cloudfront-paths';
-import type { FunctionDetail } from '../cloudfront-types';
+import type { FunctionDetail, KeyValueStore } from '../cloudfront-types';
 import { LoadedResource } from '../forms/LoadedResource';
 import { ManageTagsModal } from '../ManageTagsModal';
 import { BuildTab } from './BuildTab';
 import { DeleteFunctionModal } from './DeleteFunctionModal';
 import { EditFunctionModal } from './EditFunctionModal';
+import { STAGE_LABELS } from './function-format';
 import { saveFunctionTags, useFunction, useTestFunction } from './function-queries';
 import { PublishTab } from './PublishTab';
 import { NEW_TEST_FORM } from './test-event';
@@ -63,8 +64,23 @@ function Details({ edgeFunction, onEdit }: { edgeFunction: FunctionDetail; onEdi
   );
 }
 
+/** Which stages have a store. After a change by another client, they can have different ones. */
+function storesOf({ development, live }: FunctionDetail) {
+  const stores = new Map<string, KeyValueStore & { stages: string[] }>();
+  for (const [stage, detail] of [
+    [STAGE_LABELS.DEVELOPMENT, development],
+    [STAGE_LABELS.LIVE, live],
+  ] as const) {
+    for (const store of detail?.keyValueStores ?? []) {
+      const known = stores.get(store.arn);
+      stores.set(store.arn, { ...store, stages: [...(known?.stages ?? []), stage] });
+    }
+  }
+  return [...stores.values()];
+}
+
 /** Only for a function that has a store, which Playground keeps and can't change. */
-function KeyValueStores({ stores }: { stores: FunctionDetail['keyValueStores'] }) {
+function KeyValueStores({ stores }: { stores: ReturnType<typeof storesOf> }) {
   return (
     <Container
       header={
@@ -75,9 +91,10 @@ function KeyValueStores({ stores }: { stores: FunctionDetail['keyValueStores'] }
     >
       <KeyValuePairs
         columns={3}
-        items={stores.flatMap(({ arn, name }) => [
+        items={stores.flatMap(({ arn, name, stages }) => [
           { label: 'Name', value: orEmpty(name) },
           { label: 'ARN', value: <CopyableValue label="ARN of the KeyValueStore" value={arn} /> },
+          { label: 'Stage', value: stages.join(', ') },
         ])}
       />
     </Container>
@@ -86,6 +103,7 @@ function KeyValueStores({ stores }: { stores: FunctionDetail['keyValueStores'] }
 
 function FunctionContent({ edgeFunction }: { edgeFunction: FunctionDetail }) {
   const { name, tags } = edgeFunction;
+  const stores = storesOf(edgeFunction);
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get(TAB_PARAM);
@@ -93,7 +111,7 @@ function FunctionContent({ edgeFunction }: { edgeFunction: FunctionDetail }) {
   const [dialog, setDialog] = useState<'edit' | 'tags' | 'delete' | null>(null);
   const close = () => setDialog(null);
   // Kept here, so what the user typed in one tab is still there after a look at another
-  const draft = useCodeDraft(edgeFunction);
+  const draft = useCodeDraft(edgeFunction, { isShown: activeTab === 'build' });
   const [testForm, setTestForm] = useState(NEW_TEST_FORM);
   const test = useTestFunction(name);
   /** What the user wanted to do while the code wasn't saved. */
@@ -118,16 +136,14 @@ function FunctionContent({ edgeFunction }: { edgeFunction: FunctionDetail }) {
         return (
           <TestTab
             isPublished={edgeFunction.live !== null}
-            hasUnsavedCode={draft.isUnsaved}
+            draft={draft}
             form={testForm}
             onFormChange={setTestForm}
             test={test}
           />
         );
       case 'publish':
-        return (
-          <PublishTab edgeFunction={edgeFunction} hasUnsavedCode={draft.isUnsaved} leave={leave} />
-        );
+        return <PublishTab edgeFunction={edgeFunction} draft={draft} leave={leave} />;
     }
   }
 
@@ -141,9 +157,7 @@ function FunctionContent({ edgeFunction }: { edgeFunction: FunctionDetail }) {
     >
       <SpaceBetween size="l">
         <Details edgeFunction={edgeFunction} onEdit={() => setDialog('edit')} />
-        {edgeFunction.keyValueStores.length > 0 && (
-          <KeyValueStores stores={edgeFunction.keyValueStores} />
-        )}
+        {stores.length > 0 && <KeyValueStores stores={stores} />}
         <ExpandableSection
           variant="container"
           headerText="Tags"

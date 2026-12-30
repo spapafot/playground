@@ -9,7 +9,7 @@ import {
   mockCloudFront,
   sampleDistribution,
 } from '../cloudfront-test-data';
-import type { FunctionDetail } from '../cloudfront-types';
+import type { FunctionDetail, StageDetail } from '../cloudfront-types';
 import { fromEventJson, NEW_TEST_FORM, toEventJson, validateTestEvent } from './test-event';
 
 const FUNCTIONS_API = '/api/cloudfront/functions';
@@ -18,21 +18,24 @@ const FUNCTIONS_PAGE = '/cloudfront/functions';
 const FUNCTION_PAGE = `${FUNCTIONS_PAGE}/details/rewrite`;
 const CODE = 'function handler(event) {\n  return event.request;\n}\n';
 const NEW_CODE = `${CODE}// new`;
+const OTHER_CODE = 'var other;';
 const CHANGED_AT = '2027-01-05T10:00:00.000Z';
+
+const STAGE: StageDetail = {
+  runtime: 'cloudfront-js-2.0',
+  code: CODE,
+  isUtf8: true,
+  lastModifiedAt: CHANGED_AT,
+  keyValueStores: [],
+};
 
 const sampleFunction: FunctionDetail = {
   name: 'rewrite',
   arn: FUNCTION_ARN,
   description: 'Adds index.html',
   status: 'DEPLOYED',
-  development: {
-    runtime: 'cloudfront-js-2.0',
-    code: CODE,
-    lastModifiedAt: CHANGED_AT,
-    eTag: 'tag-1',
-  },
-  live: { runtime: 'cloudfront-js-2.0', code: CODE, lastModifiedAt: CHANGED_AT },
-  keyValueStores: [],
+  development: { ...STAGE, eTag: 'tag-1' },
+  live: STAGE,
   tags: { team: 'web' },
   associations: [
     {
@@ -46,18 +49,34 @@ const sampleFunction: FunctionDetail = {
 
 type Routes = Parameters<typeof mockCloudFront>[0];
 
-/** The page of a function whose stored code is `stored.code`, which a test can change. */
+/**
+ * The page of a function whose stored code is `stored.code`, which a test can change. As in
+ * CloudFront, other code has another ETag, and only the newest one can be published.
+ */
 function mockFunction(routes: Routes = {}, edgeFunction: FunctionDetail = sampleFunction) {
-  const stored = { code: edgeFunction.development.code };
+  const stored = { code: edgeFunction.development.code, live: edgeFunction.live };
+  const eTagOf = (code: string) => (code === CODE ? 'tag-1' : `tag of ${code}`);
   const fetchMock = mockCloudFront({
     [FUNCTION_API]: () => ({
       body: {
         function: {
           ...edgeFunction,
-          development: { ...edgeFunction.development, code: stored.code },
+          development: {
+            ...edgeFunction.development,
+            code: stored.code,
+            eTag: eTagOf(stored.code),
+          },
+          live: stored.live,
         },
       },
     }),
+    [`POST ${FUNCTION_API}/publish`]: ({ body }) => {
+      if ((body as { eTag: string }).eTag !== eTagOf(stored.code)) {
+        return { status: 409, body: errorBody('ChangedSinceOpened', 'It was changed.') };
+      }
+      stored.live = { ...edgeFunction.development, code: stored.code };
+      return { status: 204 };
+    },
     [`PUT ${FUNCTION_API}/code`]: ({ body }) => {
       const change = body as { code: string; loaded: string };
       if (change.loaded !== stored.code) {
@@ -180,17 +199,39 @@ describe('the page of a function', () => {
     const user = await openFunction();
 
     fireEvent.change(await editor(), { target: { value: NEW_CODE } });
-    stored.code = 'var other;';
+    stored.code = OTHER_CODE;
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     expect(await screen.findByText(/changed since you opened this page/)).toBeInTheDocument();
     expect(await editor()).toHaveValue(NEW_CODE);
     await user.click(screen.getByRole('button', { name: 'Show the stored code' }));
-    expect(screen.getByText('var other;')).toBeInTheDocument();
+    expect(screen.getByText(OTHER_CODE)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(stored.code).toBe(NEW_CODE));
     expect(screen.queryByText(/changed since you opened this page/)).not.toBeInTheDocument();
+  });
+
+  it('should show the saved code also when the read after the save fails', async () => {
+    let hasSaved = false;
+    mockFunction({
+      [FUNCTION_API]: () =>
+        hasSaved
+          ? { status: 400, body: errorBody('InvalidArgument', 'Try it later.') }
+          : { body: { function: sampleFunction } },
+      [`PUT ${FUNCTION_API}/code`]: () => {
+        hasSaved = true;
+        return { status: 204 };
+      },
+    });
+    const user = await openFunction();
+
+    fireEvent.change(await editor(), { target: { value: NEW_CODE } });
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText('The code of rewrite was saved.')).toBeInTheDocument();
+    expect(await editor()).toHaveValue(NEW_CODE);
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
   });
 
   it('should refuse code of more than 10 KB', async () => {
@@ -285,13 +326,77 @@ describe('the page of a function', () => {
     ]);
   });
 
-  it('should name the key value store of a function', async () => {
-    const arn = 'arn:aws:cloudfront::000000000000:key-value-store/1';
-    mockFunction({}, { ...sampleFunction, keyValueStores: [{ arn, name: 'paths' }] });
-    await openFunction();
+  it('should say that stored code is no UTF-8, before a save replaces it', async () => {
+    mockFunction(
+      {},
+      {
+        ...sampleFunction,
+        development: { ...sampleFunction.development, code: '// gr\uFFFDn', isUtf8: false },
+      },
+    );
+    const user = await openFunction();
+
+    expect(screen.getByText(/^The stored code isn't valid UTF-8.* for good/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Live' }));
+    expect(screen.queryByText(/isn't valid UTF-8/)).not.toBeInTheDocument();
+  });
+
+  it('should drop a change that was taken back, and show the code that is stored now', async () => {
+    const { stored } = mockFunction();
+    const user = await openFunction();
+
+    fireEvent.change(await editor(), { target: { value: `${CODE}x` } });
+    stored.code = OTHER_CODE;
+    await user.click(screen.getByRole('tab', { name: 'Publish' }));
+    expect(await screen.findByText('The stored code was changed elsewhere')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Build' }));
+    expect(await editor()).toHaveValue(`${CODE}x`);
+    expect(screen.getByText(/^The editor shows your changes of the older/)).toBeInTheDocument();
+    fireEvent.change(await editor(), { target: { value: CODE } });
+
+    expect(await editor()).toHaveValue(OTHER_CODE);
+    expect(screen.queryByText('The stored code was changed elsewhere')).not.toBeInTheDocument();
+  });
+
+  it('should discard the changes of older code', async () => {
+    const { stored } = mockFunction();
+    const user = await openFunction();
+    fireEvent.change(await editor(), { target: { value: NEW_CODE } });
+    stored.code = OTHER_CODE;
+    await user.click(screen.getByRole('tab', { name: 'Publish' }));
+    await screen.findByText('The stored code was changed elsewhere');
+    await user.click(screen.getByRole('tab', { name: 'Build' }));
+
+    await user.click(screen.getByRole('button', { name: 'Discard my changes' }));
+
+    expect(await editor()).toHaveValue(OTHER_CODE);
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+  });
+
+  it('should name the key value stores of both stages', async () => {
+    const storeOf = (name: string) => ({
+      arn: `arn:aws:cloudfront::000000000000:key-value-store/${name}`,
+      name,
+    });
+    mockFunction(
+      {},
+      {
+        ...sampleFunction,
+        development: { ...sampleFunction.development, keyValueStores: [storeOf('paths')] },
+        live: { ...STAGE, keyValueStores: [storeOf('paths'), storeOf('old-paths')] },
+      },
+    );
+    const user = await openFunction('publish');
 
     expect(screen.getByRole('heading', { name: /^Associated KeyValueStore/ })).toBeInTheDocument();
     expect(screen.getByText('paths')).toBeInTheDocument();
+    expect(screen.getByText('Development, Live')).toBeInTheDocument();
+    expect(screen.getByText('old-paths')).toBeInTheDocument();
+    expect(screen.getByText(/^The development stage differs/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const dialog = screen.getByRole('dialog', { name: 'Edit function details' });
+    await user.click(within(dialog).getByRole('radio', { name: /^cloudfront-js-1\.0/ }));
+    expect(within(dialog).getByText(/^This function has a KeyValueStore/)).toBeInTheDocument();
   });
 
   it('should say that a function is missing', async () => {
@@ -422,34 +527,63 @@ describe('the test of a function', () => {
 });
 
 describe('publish and associations', () => {
-  it('should publish the code that the page shows', async () => {
-    let isStale = true;
-    const { fetchMock } = mockFunction(
-      {
-        [`POST ${FUNCTION_API}/publish`]: () => {
-          if (!isStale) return { status: 204 };
-          isStale = false;
-          return { status: 409, body: errorBody('ChangedSinceOpened', 'It was changed.') };
-        },
-      },
-      {
-        ...sampleFunction,
-        live: { runtime: 'cloudfront-js-1.0', code: 'old', lastModifiedAt: CHANGED_AT },
-      },
+  const PUBLISH_API = `${FUNCTION_API}/publish`;
+  const PUBLISHED = 'Function rewrite was published to the live stage.';
+  const CHANGED = 'The stored code was changed elsewhere';
+
+  it('should publish the stored code', async () => {
+    const { fetchMock, stored } = mockFunction(
+      {},
+      { ...sampleFunction, live: { ...STAGE, runtime: 'cloudfront-js-1.0', code: 'old' } },
     );
     const user = await openFunction('publish');
     expect(screen.getByText(/^The development stage differs/)).toBeInTheDocument();
+    expect(screen.queryByText(CHANGED)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Publish function' }));
+
+    expect(await screen.findByText(PUBLISHED)).toBeInTheDocument();
+    expect(stored.live?.code).toBe(CODE);
+    expect(getRequestBodies(fetchMock, 'POST', PUBLISH_API)).toEqual([{ eTag: 'tag-1' }]);
+  });
+
+  it.each([
+    ['has unsaved changes of older code', NEW_CODE],
+    ['showed older code', CODE],
+  ])('should show the stored code first when the Build tab %s', async (_case, typed) => {
+    const { stored } = mockFunction();
+    const user = await openFunction();
+    fireEvent.change(await editor(), { target: { value: `${CODE}x` } });
+    fireEvent.change(await editor(), { target: { value: typed } });
+    stored.code = OTHER_CODE;
+
+    await user.click(screen.getByRole('tab', { name: 'Publish' }));
+
+    expect(await screen.findByText(CHANGED)).toBeInTheDocument();
+    expect(screen.getByText(OTHER_CODE)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Publish function' }));
+    expect(await screen.findByText(PUBLISHED)).toBeInTheDocument();
+    expect(stored.live?.code).toBe(OTHER_CODE);
+  });
+
+  it('should publish nothing when the code changed while the tab was open', async () => {
+    const { fetchMock, stored } = mockFunction();
+    const user = await openFunction();
+    fireEvent.change(await editor(), { target: { value: NEW_CODE } });
+    await user.click(screen.getByRole('tab', { name: 'Publish' }));
+    expect(screen.getByText(/Only the saved code is published\.$/)).toBeInTheDocument();
+    stored.code = OTHER_CODE;
+
+    await user.click(screen.getByRole('button', { name: 'Publish function' }));
+
     expect(await screen.findByText(/^Nothing was published/)).toBeInTheDocument();
+    expect(await screen.findByText(OTHER_CODE)).toBeInTheDocument();
+    expect(stored.live?.code).toBe(CODE);
     await user.click(screen.getByRole('button', { name: 'Publish function' }));
-
-    expect(
-      await screen.findByText('Function rewrite was published to the live stage.'),
-    ).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'POST', `${FUNCTION_API}/publish`)).toEqual([
+    expect(await screen.findByText(PUBLISHED)).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', PUBLISH_API)).toEqual([
       { eTag: 'tag-1' },
-      { eTag: 'tag-1' },
+      { eTag: `tag of ${OTHER_CODE}` },
     ]);
   });
 

@@ -58,15 +58,16 @@ function summaryOf(config: FunctionConfig, stage: 'DEVELOPMENT' | 'LIVE' = 'DEVE
 function mockStage(
   stage: 'DEVELOPMENT' | 'LIVE',
   config = CONFIG,
-  code = CODE,
+  code: string | Uint8Array = CODE,
   eTag = 'tag',
 ): void {
   cloudFront
     .on(DescribeFunctionCommand, { Name: NAME, Stage: stage })
     .resolves({ FunctionSummary: summaryOf(config, stage), ETag: eTag });
-  cloudFront
-    .on(GetFunctionCommand, { Name: NAME, Stage: stage })
-    .resolves({ FunctionCode: encode(code), ETag: eTag });
+  cloudFront.on(GetFunctionCommand, { Name: NAME, Stage: stage }).resolves({
+    FunctionCode: typeof code === 'string' ? encode(code) : (code as never),
+    ETag: eTag,
+  });
 }
 
 function mockMissingStage(stage: 'DEVELOPMENT' | 'LIVE'): void {
@@ -130,7 +131,16 @@ describe('list of functions', () => {
 describe('detail of a function', () => {
   it('should answer both stages, the store, the tags and what runs the function', async () => {
     // Arrange
-    mockStage('LIVE', { Comment: '', Runtime: 'cloudfront-js-1.0' }, 'live code');
+    const oldStore = `${STORE_ARN}-old`;
+    mockStage(
+      'LIVE',
+      {
+        Comment: '',
+        Runtime: 'cloudfront-js-1.0',
+        KeyValueStoreAssociations: { Quantity: 1, Items: [{ KeyValueStoreARN: oldStore }] },
+      },
+      'live code',
+    );
     cloudFront.on(ListTagsForResourceCommand, { Resource: ARN }).resolves({
       Tags: { Items: [{ Key: 'team', Value: 'web' }] },
     });
@@ -170,9 +180,21 @@ describe('detail of a function', () => {
       arn: ARN,
       description: 'Adds index.html',
       status: 'DEPLOYED',
-      development: { runtime: 'cloudfront-js-2.0', code: CODE, lastModifiedAt, eTag: 'tag' },
-      live: { runtime: 'cloudfront-js-1.0', code: 'live code', lastModifiedAt },
-      keyValueStores: [{ arn: STORE_ARN, name: 'paths' }],
+      development: {
+        runtime: 'cloudfront-js-2.0',
+        code: CODE,
+        isUtf8: true,
+        lastModifiedAt,
+        keyValueStores: [{ arn: STORE_ARN, name: 'paths' }],
+        eTag: 'tag',
+      },
+      live: {
+        runtime: 'cloudfront-js-1.0',
+        code: 'live code',
+        isUtf8: true,
+        lastModifiedAt,
+        keyValueStores: [{ arn: oldStore, name: null }],
+      },
       tags: { team: 'web' },
       associations: [
         { ...usage, pathPattern: '/a/*' },
@@ -190,8 +212,26 @@ describe('detail of a function', () => {
 
     expect(body.function).toMatchObject({
       live: null,
-      keyValueStores: [{ arn: STORE_ARN, name: null }],
+      development: { keyValueStores: [{ arn: STORE_ARN, name: null }] },
     });
+  });
+
+  it('should answer the ETag of the read that brings the code', async () => {
+    cloudFront
+      .on(DescribeFunctionCommand, { Name: NAME, Stage: 'DEVELOPMENT' })
+      .resolves({ FunctionSummary: summaryOf(CONFIG), ETag: 'newer' });
+
+    const { body } = await send('GET', `/functions/${NAME}`);
+
+    expect(body.function.development).toMatchObject({ code: CODE, eTag: 'tag' });
+  });
+
+  it('should say that the code has bytes that are no UTF-8', async () => {
+    mockStage('DEVELOPMENT', CONFIG, Uint8Array.of(0x2f, 0x2f, 0xfc));
+
+    const { body } = await send('GET', `/functions/${NAME}`);
+
+    expect(body.function.development).toMatchObject({ code: '//\uFFFD', isUtf8: false });
   });
 
   it('should answer 404 for a missing function', async () => {
@@ -272,6 +312,37 @@ describe('changes of a function', () => {
 
     expect(status).toBe(204);
     expect(updates()).toEqual([{ code: CODE, config: { ...CONFIG, Comment: 'New' }, eTag: 'tag' }]);
+  });
+
+  it.each([
+    ['Latin-1', Uint8Array.of(0x2f, 0x2f, 0x67, 0x72, 0xfc, 0x6e)],
+    ['a byte order mark', Uint8Array.of(0xef, 0xbb, 0xbf, 0x2f, 0x2f, 0x0d, 0x0a)],
+  ])('should send code with %s back byte by byte with new details', async (_case, code) => {
+    mockStage('DEVELOPMENT', CONFIG, code);
+    const loaded = { description: 'Adds index.html', runtime: 'cloudfront-js-2.0' };
+
+    const { status } = await send('PUT', `/functions/${NAME}/details`, {
+      ...loaded,
+      description: 'New',
+      loaded,
+    });
+
+    expect(status).toBe(204);
+    const [call] = cloudFront.commandCalls(UpdateFunctionCommand);
+    expect([...(call?.args[0].input.FunctionCode ?? [])]).toEqual([...code]);
+  });
+
+  it('should keep a byte order mark in front of changed code', async () => {
+    mockStage('DEVELOPMENT', CONFIG, `\uFEFF${CODE}`);
+    const { body } = await send('GET', `/functions/${NAME}`);
+    const { code: loaded } = body.function.development;
+
+    await send('PUT', `/functions/${NAME}/code`, { code: `${loaded}// new`, loaded });
+
+    const [call] = cloudFront.commandCalls(UpdateFunctionCommand);
+    expect([...(call?.args[0].input.FunctionCode ?? [])]).toEqual([
+      ...new TextEncoder().encode(`\uFEFF${CODE}// new`),
+    ]);
   });
 
   it('should start again when somebody else saved in the moment between', async () => {

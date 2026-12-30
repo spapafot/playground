@@ -22,6 +22,7 @@ import { JsonBlock } from '../../../components/JsonBlock';
 import { JsonEditor } from '../../../components/JsonEditor';
 import type { FunctionStage, FunctionTest, FunctionTestResult } from '../cloudfront-types';
 import { STAGE_LABELS } from './function-format';
+import { StoredCodeAlert } from './StoredCodeAlert';
 import {
   EVENT_TYPE_LABELS,
   eventJsonError,
@@ -35,6 +36,7 @@ import {
   toEventJson,
   validateTestEvent,
 } from './test-event';
+import type { CodeDraft } from './use-code-draft';
 
 const EVENT_EDITOR_HEIGHT_PX = 360;
 /** From here on, a function comes close to the time that CloudFront gives it. */
@@ -237,14 +239,14 @@ function EventFields({ values, errors, onChange }: EventFieldsProps) {
 
 interface TestTabProps {
   isPublished: boolean;
-  hasUnsavedCode: boolean;
+  draft: CodeDraft;
   form: TestForm;
   onFormChange: (form: TestForm) => void;
   /** Belongs to the page, so another tab doesn't lose the result. */
   test: UseMutationResult<FunctionTestResult, ApiError, FunctionTest>;
 }
 
-export function TestTab({ isPublished, hasUnsavedCode, form, onFormChange, test }: TestTabProps) {
+export function TestTab({ isPublished, draft, form, onFormChange, test }: TestTabProps) {
   const fieldsRef = useRef<HTMLDivElement>(null);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const { stage, values, json } = form;
@@ -277,10 +279,15 @@ export function TestTab({ isPublished, hasUnsavedCode, form, onFormChange, test 
       }
     >
       <SpaceBetween size="l">
-        {hasUnsavedCode && stage === 'DEVELOPMENT' && (
+        {draft.isUnsaved && stage === 'DEVELOPMENT' && (
           <Alert type="warning">
             The code has changes that aren&apos;t saved. The test runs the saved code.
           </Alert>
+        )}
+        {draft.newStoredCode !== null && stage === 'DEVELOPMENT' && (
+          <StoredCodeAlert storedCode={draft.newStoredCode}>
+            It isn&apos;t the code that the Build tab showed you. The test runs this code:
+          </StoredCodeAlert>
         )}
         <div ref={fieldsRef}>
           <SpaceBetween size="l">

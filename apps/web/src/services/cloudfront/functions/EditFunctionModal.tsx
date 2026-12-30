@@ -78,7 +78,11 @@ export function EditFunctionModal({ edgeFunction, onDismiss }: EditFunctionModal
           error={hasSubmitted ? errors.description : undefined}
           onChange={(description) => form.change({ description })}
         />
-        <RuntimeField value={values.runtime} onChange={(runtime) => form.change({ runtime })} />
+        <RuntimeField
+          value={values.runtime}
+          hasKeyValueStore={form.state.development.keyValueStores.length > 0}
+          onChange={(runtime) => form.change({ runtime })}
+        />
         {form.hasChanged && <ChangedFieldsAlert setting="The function" replaced={form.replaced} />}
       </SpaceBetween>
     </FormModal>

@@ -5,6 +5,7 @@ const MAX_NAME_LENGTH = 64;
 const NAME_PATTERN = /^[A-Za-z0-9_-]+$/;
 
 export const DEFAULT_RUNTIME: FunctionRuntime = 'cloudfront-js-2.0';
+export const KEY_VALUE_STORE_RUNTIME: FunctionRuntime = 'cloudfront-js-2.0';
 
 export const RUNTIMES: readonly { value: FunctionRuntime; description: string }[] = [
   {
