@@ -21,7 +21,7 @@ What Playground has built of each service's AWS console, and what is missing. Ch
 | [EC2](service-coverage/ec2.md)                            | 188   | 5       | 0       | 11            | 35           |
 | [VPC](service-coverage/vpc.md)                            | 99    | 1       | 0       | 17            | 24           |
 | [Route 53](service-coverage/route53.md)                   | 58    | 0       | 0       | 1             | 6            |
-| [CloudFront](service-coverage/cloudfront.md)              | 74    | 0       | 0       | 2             | 17           |
+| [CloudFront](service-coverage/cloudfront.md)              | 87    | 0       | 1       | 2             | 20           |
 | [ECS](service-coverage/ecs.md)                            | 44    | 1       | 0       | 3             | 5            |
 | [ECR](service-coverage/ecr.md)                            | 30    | 0       | 0       | 0             | 2            |
 | [Cognito](service-coverage/cognito.md)                    | 91    | 1       | 0       | 2             | 6            |

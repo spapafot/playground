@@ -1,10 +1,10 @@
 # CloudFront screen specs
 
-CloudFront: distributions with their settings, origins, behaviors, error pages, invalidations and tags, policies, and origin access controls. Labels are verbatim from the real console unless marked "(convention)". `docs/service-coverage/cloudfront.md` records what is built and what is left out.
+CloudFront: distributions with their settings, origins, behaviors, error pages, invalidations and tags, policies, functions, and origin access controls. Labels are verbatim from the real console unless marked "(convention)". `docs/service-coverage/cloudfront.md` records what is built and what is left out.
 
 ## Captures
 
-Saved console pages of 2026-12-29: the list of distributions with its dialogs, the wizard "Create distribution" with each step, the page of a distribution with its tabs, "Edit settings", "Create origin", "Create behavior", "Create custom error response", "Create invalidation", the page of an invalidation, "Policies" with its three tabs, "Create cache policy", and "Origin access" with the dialog "Create new OAC". They are private: they hold domain names, an account and the user. Never copy a value from them.
+Saved console pages of 2026-12-29: the list of distributions with its dialogs, the wizard "Create distribution" with each step, the page of a distribution with its tabs, "Edit settings", "Create origin", "Create behavior", "Create custom error response", "Create invalidation", the page of an invalidation, "Policies" with its three tabs, "Create cache policy", "Functions", "Create function", the page of a function with its three tabs and a test result, and "Origin access" with the dialog "Create new OAC". They are private: they hold domain names, an account and the user. Never copy a value from them.
 
 Built without a capture (from console conventions):
 
@@ -19,13 +19,14 @@ Built without a capture (from console conventions):
 - The warning about an origin domain that nothing in the emulator answers for.
 - The buttons "Enable", "Disable" and "Delete" on the page of a distribution, the question about an order of behaviors that isn't saved, and the alert about another stored order.
 - "Create origin request policy", "Create response headers policy", the forms that edit a policy and the page of a policy. The labels of the first two come from the documentation of AWS.
-- The delete dialogs of origins, origin groups, behaviors, error responses, policies and origin access controls.
+- The edit dialog of a function, the dialogs "Add association" and "Remove association", the fields of a viewer response in a test, the result of a test that failed, the event as JSON, every status but "Deployed", and the question about code that isn't saved.
+- The delete dialogs of origins, origin groups, behaviors, error responses, policies, functions and origin access controls.
 
 ## Shared chrome
 
 - **Browser title:** the name of the page, followed by "| CloudFront | `<region>`". The console keeps "Distributions" on every page of a distribution.
 - **Breadcrumbs:** "CloudFront" > "Distributions" > `<distribution ID>` > the page.
-- **Side nav:** "Distributions", "Policies", and "Origin access" in the group "Security". The forms open with the nav closed, "Create origin" too, where the console leaves it open.
+- **Side nav:** "Distributions", "Policies", "Functions", and "Origin access" in the group "Security". The forms open with the nav closed, "Create origin" too, where the console leaves it open.
 - **Missing values** are "-".
 - **Address:** the emulator answers at `127.0.0.1:<port>`, by HTTP and HTTPS, and not at a cloudfront.net name. The address is text with a copy button and not a link: a click on a page of another address is a cross-site request, and the emulator refuses it with 403.
 
@@ -52,6 +53,9 @@ Built without a capture (from console conventions):
 | `/cloudfront/policies/:kind/create`                        | Create policy                                                                   |
 | `/cloudfront/policies/:kind/:id`                           | Page of a policy                                                                |
 | `/cloudfront/policies/:kind/:id/edit`                      | Edit policy                                                                     |
+| `/cloudfront/functions`                                    | Functions                                                                       |
+| `/cloudfront/functions/create`                             | Create function                                                                 |
+| `/cloudfront/functions/:name`                              | Page of a function, `?tab=` build, test, publish                                |
 | `/cloudfront/origin-access`                                | Origin access                                                                   |
 | `/cloudfront/origin-access/:id`                            | Page of an origin access control                                                |
 
@@ -152,7 +156,8 @@ Left out: the logging rows, "Cache tag header", "Continuous deployment" and the 
 - "Viewer": "Viewer protocol policy" (HTTP and HTTPS, Redirect HTTP to HTTPS, HTTPS only), "Allowed HTTP methods" (GET, HEAD; GET, HEAD, OPTIONS; GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE), and "Cache HTTP methods" with OPTIONS when it is allowed.
 - "Cache key and origin requests": "Cache policy and origin request policy (recommended)" with "Cache policy" (`CachingDisabled` at first), "Origin request policy - optional", or "Legacy cache settings" with "Headers", "Query strings", "Cookies" and "Object caching" (Use origin cache headers, Customize). Then "Response headers policy - optional". Each policy has a refresh button at its right, and below it "Create cache policy" (or the other kind), which opens a new tab, and "View policy" once one is chosen. Managed policies are listed without "Managed-".
 - "Additional settings", closed: "Smooth streaming".
-- Left out: "Restrict viewer access", "Function associations", field-level encryption, real-time logs and gRPC. A save keeps them as they are.
+- "Function associations - optional": "Choose an edge function to associate with this cache behavior, and the CloudFront event that invokes the function." A row for each of Viewer request, Viewer response, Origin request and Origin response, with the columns "Function type" (No association, CloudFront Functions for the viewer events only, Lambda@Edge), "Function ARN / Name" ("Choose a function", or a field "Lambda function ARN") and "Include body" for a Lambda@Edge function at a request event. The list has only published functions.
+- Left out: "Restrict viewer access", field-level encryption, real-time logs and gRPC. A save keeps them as they are.
 
 ### Error pages
 
@@ -208,6 +213,26 @@ Title "Policies" with the tabs "Cache", "Origin request" and "Response headers".
 
 The name, "Edit" and "Delete" for an own policy, "Details" (ID, Description, Type, Last modified), the settings, and "Distributions that use this policy" with the behaviors.
 
+## Functions
+
+- Title "Functions". The console has the tabs "Connection functions" and "KeyValueStores" too.
+- Buttons Refresh, "Delete", "Create function". Columns: Name, Status, Runtime, Description, Last modified. The status is "Unpublished" (convention), "Published" (convention) or "Deployed". The console has the button "Monitor" too, and shows times as "13 minutes ago".
+
+### Create function
+
+- "Function details": "Function name" ("Enter a name for the function.", "Use only letters, numbers, hyphens, or underscores with no spaces."), "Description - optional" ("Enter a description for the function."), "Runtime" with `cloudfront-js-1.0` ("The legacy runtime version, which includes support for ECMAScript 5.1.") and `cloudfront-js-2.0` ("This version supports JavaScript methods such as async/await. Note that if your function uses key value pairs, you must use this runtime version."). The console says "Select the version of JavaScript for this connection function to run in."; Playground leaves out "connection".
+- "Tags - optional", then "Cancel" and "Create". A new function returns the request as it is.
+
+### Page of a function
+
+- The name as the title, with "Delete". "Details" with "Edit": Name, Development runtime, ARN, Description, Live runtime, Last modified.
+- "Associated KeyValueStore" is there only for a function that has a store, without the console's buttons "Associate existing KeyValueStore" and "Create new KeyValueStore".
+- "Tags", closed, with "Manage tags".
+- **Build:** "Function code" with "Save changes", "Development" and "Live". Only the development stage can be edited. What is typed stays while the user looks at another tab. A link to another page, "View distribution" and a reload ask first (convention).
+- **Test:** "Test configuration" ("Define event fields to test against your function."): "Event Type" (Viewer request, Viewer response), "Stage" (Development, Live), "Request" with "HTTP method", "URL path", "IP address", "Headers - optional", "Cookies - optional" and "Query strings - optional". A viewer response has the status code, headers and cookies too. Buttons "Edit event JSON" and "Run test". From the JSON, "Edit event fields" leads back when the fields can show all of it (convention). The result: "Status", "Stage", "Compute Utilization", "Output" and "Execution logs" ("(Logs are only generated for console.log statements in your function code.)"). Left out: "Saved event configuration" and "Save event configuration".
+- **Publish:** "Live stage last modified time", "Publish this function to copy it from the development stage to the live stage. Then you can associate the live function with one or more cache behaviors.", "Publish function". It says when the two stages differ (convention). "Associated distributions" with "View distribution", "Remove association", "Add association" and the columns Distribution ID, Description, Cache behavior, Event type.
+- Dialog "Add association": Distribution, Event type, Cache behavior. A behavior whose event has a function can't be chosen.
+
 ## Origin access
 
 - Title "Origin access".
@@ -243,4 +268,11 @@ The name, "Edit" and "Delete" for an own policy, "Details" (ID, Description, Typ
 - The emulator compares whole names. A cookie such as `user_*` matches nothing, and neither does an allowed origin with an asterisk or without its protocol. AWS takes them, so the forms only warn.
 - Of the headers that CloudFront adds for the origin, the emulator sends `CloudFront-Viewer-Country` (always US), `CloudFront-Viewer-Address` and `CloudFront-Forwarded-Proto`, and not those about the device, the city and TLS.
 - CORS headers go only to a request that has an Origin header. A function URL refuses every request with that header (403), so CORS can't be tried in front of one whose origin request policy sends it on.
+- A function keeps a development and a live stage. Publishing copies one to the other, and distributions run the new code at once. The status stays DEPLOYED while the development stage has newer code, so the Publish tab compares the two.
+- The emulator saves code with an error in its syntax or without a handler. Only a test shows it, and a live function that fails gives viewers 503. Code of more than 10,240 bytes is refused without a message, which the form explains, and so is a name that is taken.
+- A test stops after two seconds. The compute utilization is the time on this machine, so it differs from AWS.
+- `cloudfront-js-1.0` also runs `const`, `let` and async functions, which AWS refuses.
+- A function that isn't published can't be associated (400), and one that a distribution uses can't be deleted (409). The emulator takes two functions for one event and a mix of CloudFront Functions and Lambda@Edge at the viewer events. AWS refuses both, and so does Playground.
+- Lambda@Edge needs the ARN of a version, and a role that trusts `edgelambda.amazonaws.com`. A version that doesn't exist is stored, and viewers get 502. Functions at the viewer events run, with the body too when the behavior includes it. Those at the origin events are stored and never run.
+- An update of a function drops its key value store unless it names it again. Playground sends it back with every save. The values of a store can't be read or written.
 - With a sampling rate of 0 the emulator never sends Server-Timing. AWS does for a request with `Pragma: server-timing`.

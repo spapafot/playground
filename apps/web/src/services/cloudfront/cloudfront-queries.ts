@@ -44,6 +44,9 @@ export const cloudFrontKeys = {
     ['cloudfront', 'distributions', 'detail', id, 'invalidations', invalidationId] as const,
   accessControls: ['cloudfront', 'access-controls'] as const,
   accessControl: (id: string) => ['cloudfront', 'access-controls', 'detail', id] as const,
+  functions: ['cloudfront', 'functions'] as const,
+  functionList: ['cloudfront', 'functions', 'list'] as const,
+  function: (name: string) => ['cloudfront', 'functions', 'detail', name] as const,
   policyOptions: ['cloudfront', 'policy-options'] as const,
   policies: ['cloudfront', 'policies'] as const,
   policyList: (kind: PolicyKind) => ['cloudfront', 'policies', kind, 'list'] as const,
@@ -59,6 +62,7 @@ export const DISTRIBUTION_CHANGE_KEYS: readonly QueryKey[] = [
   cloudFrontKeys.distributions,
   cloudFrontKeys.accessControls,
   cloudFrontKeys.policies,
+  cloudFrontKeys.functions,
   queryKeys.services,
 ];
 

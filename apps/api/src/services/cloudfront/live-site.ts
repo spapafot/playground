@@ -141,6 +141,10 @@ export async function createInput(domainName: string, grantsOriginAccess: boolea
     responseHeadersPolicyId: null,
     legacyCache: null,
     isSmoothStreaming: false,
+    viewerRequestFunction: null,
+    viewerResponseFunction: null,
+    originRequestFunction: null,
+    originResponseFunction: null,
   };
   return {
     name: `${LIVE_PREFIX}-shop`,

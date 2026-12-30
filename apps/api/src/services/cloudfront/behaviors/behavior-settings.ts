@@ -5,6 +5,13 @@ import type {
   Method,
 } from '@aws-sdk/client-cloudfront';
 import { forChangedFields, toItemList } from '../merge-changes.js';
+import {
+  type EdgeFunctions,
+  FUNCTION_FIELDS,
+  type FunctionField,
+  setEdgeFunction,
+  toEdgeFunctions,
+} from './edge-functions.js';
 
 /** The settings that cache and origin request policies replace. */
 export interface LegacyCacheSettings {
@@ -19,7 +26,7 @@ export interface LegacyCacheSettings {
   maxTtl: number;
 }
 
-export interface BehaviorSettings {
+export interface BehaviorSettings extends EdgeFunctions {
   /** Null for the default behavior, which takes every request that no other one matches. */
   pathPattern: string | null;
   /** The ID of an origin or of an origin group. */
@@ -82,6 +89,7 @@ export function toBehavior(behavior: AnyBehavior): BehaviorSettings {
     responseHeadersPolicyId: behavior.ResponseHeadersPolicyId || null,
     legacyCache: toLegacyCache(behavior),
     isSmoothStreaming: behavior.SmoothStreaming ?? false,
+    ...toEdgeFunctions(behavior),
   };
 }
 
@@ -143,6 +151,9 @@ export function applyBehavior<Behavior extends AnyBehavior>(
     };
   };
   const setCache = () => applyCache(next, stored, settings);
+  const functionWriters = Object.fromEntries(
+    FUNCTION_FIELDS.map((field) => [field, () => setEdgeFunction(next, field, settings[field])]),
+  ) as Record<FunctionField, () => void>;
   forChangedFields(toBehavior(stored), settings, {
     pathPattern: () => {
       if (settings.pathPattern !== null) {
@@ -162,6 +173,7 @@ export function applyBehavior<Behavior extends AnyBehavior>(
     responseHeadersPolicyId: () =>
       setOrRemove(next, 'ResponseHeadersPolicyId', settings.responseHeadersPolicyId),
     isSmoothStreaming: () => (next.SmoothStreaming = settings.isSmoothStreaming),
+    ...functionWriters,
   });
   return next;
 }

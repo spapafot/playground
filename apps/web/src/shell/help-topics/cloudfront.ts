@@ -282,5 +282,60 @@ export const help: ServiceHelp = {
       Tells how CloudFront handled the request, for example whether the answer came from the cache.
       The sampling rate is the percentage of the answers that get the header.
     `,
+    'Function associations': `
+      Functions that change a request or an answer on its way. A CloudFront function runs at the
+      viewer events. It has to be published. A Lambda@Edge function can run at all four events, and
+      you enter the ARN of one of its versions, not of the function itself.
+
+      The role of a Lambda@Edge function has to trust edgelambda.amazonaws.com. With "Include body",
+      the function also gets the body of the request.
+
+      The emulator runs both kinds at the viewer events. It keeps the functions of the origin events
+      without running them.
+    `,
+    Functions: `
+      Small JavaScript functions that CloudFront runs for a request or for an answer, for example to
+      redirect to another address or to add a header.
+
+      Each has a development stage, which you edit and test, and a live stage, which distributions
+      run. Unpublished means that there is no live stage yet, and Deployed that a distribution uses
+      the function.
+    `,
+    'Function runtime': `
+      On AWS, version 1.0 knows only an older JavaScript, without const, let and async. The emulator
+      runs newer code there too, so test such a function on AWS before you rely on it.
+    `,
+    'Function code': `
+      The code needs a function with the name handler. It gets the event and returns the request, or
+      a response. You can edit the development stage only. Publish it to change the live stage.
+
+      Saving doesn't check the code. Run a test to see its errors. The code can have up to 10 KB.
+    `,
+    'Associated KeyValueStore': `
+      A store of keys and values that the function can read. The emulator doesn't let Playground read
+      or change the values, so this page only names the store. It stays with the function when you
+      save.
+    `,
+    'Test configuration': `
+      Runs the function once with an event that you describe, without a distribution. The names of
+      headers are in lower case in the event, as CloudFront passes them on.
+
+      "Edit event JSON" shows the whole event. There you can add parts that have no field, such as
+      the attributes of a cookie.
+    `,
+    'Compute utilization': `
+      The time that the function took, as a percentage of the most that CloudFront allows. Up to 50
+      is well within the limit. From 71 on, CloudFront can stop the function on AWS.
+
+      The emulator measures the time on your computer, so the number differs from that on AWS.
+    `,
+    'Function output': `
+      What the function returned: the request that goes on to the cache and the origin, or a response
+      for the viewer.
+    `,
+    'Publish a function': `
+      Copies the code and the runtime of the development stage to the live stage. Distributions that
+      use the function run the new code at once.
+    `,
   },
 };

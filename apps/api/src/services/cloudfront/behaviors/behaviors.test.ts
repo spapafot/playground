@@ -51,6 +51,61 @@ describe('settings of a behavior', () => {
     ]);
   });
 
+  it('should change the function of one event and keep the others in their order', () => {
+    // Arrange
+    const version = 'arn:aws:lambda:us-east-1:000000000000:function:edge:1';
+    const own = 'arn:aws:cloudfront::000000000000:function/';
+    const stored = {
+      ...main,
+      FunctionAssociations: {
+        Quantity: 3,
+        Items: [
+          { EventType: 'viewer-response' as const, FunctionARN: `${own}a` },
+          { EventType: 'viewer-request' as const, FunctionARN: `${own}b` },
+          { EventType: 'viewer-request' as const, FunctionARN: `${own}twice` },
+        ],
+      },
+      LambdaFunctionAssociations: {
+        Quantity: 1,
+        Items: [{ EventType: 'origin-request' as const, LambdaFunctionARN: version }],
+      },
+    };
+    const settings = toBehavior(stored);
+    expect(settings).toMatchObject({
+      viewerRequestFunction: { kind: 'cloudfront-function', arn: `${own}b` },
+      originRequestFunction: { kind: 'lambda', arn: version, includesBody: false },
+      originResponseFunction: null,
+    });
+
+    // Act
+    const changed = applyBehavior(stored, {
+      ...settings,
+      viewerRequestFunction: null,
+      viewerResponseFunction: {
+        kind: 'cloudfront-function',
+        arn: `${own}c`,
+        includesBody: false,
+      },
+      originResponseFunction: { kind: 'lambda', arn: version, includesBody: true },
+    });
+
+    // Assert
+    expect(changed).toEqual({
+      ...stored,
+      FunctionAssociations: {
+        Quantity: 1,
+        Items: [{ EventType: 'viewer-response', FunctionARN: `${own}c` }],
+      },
+      LambdaFunctionAssociations: {
+        Quantity: 2,
+        Items: [
+          { EventType: 'origin-request', LambdaFunctionARN: version },
+          { EventType: 'origin-response', LambdaFunctionARN: version, IncludeBody: true },
+        ],
+      },
+    });
+  });
+
   it('should replace the legacy cache settings with a policy, and keep the rest', async () => {
     // Arrange
     const loaded = toBehavior(legacy);

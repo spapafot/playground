@@ -17,6 +17,7 @@ import {
 } from './cloudfront-schemas.js';
 import { createDistributionsService } from './distributions/distributions-service.js';
 import { createErrorResponsesService } from './error-responses/error-responses-service.js';
+import { createFunctionRoutes } from './functions/function-routes.js';
 import { createInvalidationsService } from './invalidations/invalidations-service.js';
 import { createOriginAccessService } from './origin-access/origin-access-service.js';
 import { createBucketAccessService } from './origins/bucket-access-service.js';
@@ -245,6 +246,7 @@ export function createCloudFrontRoutes(context: CloudFrontContext) {
     .route('/distributions', invalidationRoutes)
     .route('/origin-access-controls', originAccessRoutes)
     .route('/', createPolicyRoutes(cloudFront))
+    .route('/functions', createFunctionRoutes(cloudFront))
     .get('/origin-options/:kind', validate('param', originOptionKindSchema), async (c) =>
       c.json({
         originOptions: await originOptions.listOriginOptions(c.req.valid('param').kind),

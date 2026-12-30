@@ -3,6 +3,7 @@ import type {
   Behavior,
   Distribution,
   DistributionDetail,
+  FunctionSummary,
   Origin,
   OriginAccessControl,
   PolicyOption,
@@ -86,6 +87,10 @@ export const defaultBehavior: Behavior = {
   responseHeadersPolicyId: null,
   legacyCache: null,
   isSmoothStreaming: false,
+  viewerRequestFunction: null,
+  viewerResponseFunction: null,
+  originRequestFunction: null,
+  originResponseFunction: null,
 };
 
 export const legacyBehavior: Behavior = {
@@ -156,6 +161,17 @@ export const POLICY_OPTIONS: PolicyOptions = {
   responseHeadersPolicies: [policy('cors', 'Managed-SimpleCORS')],
 };
 
+export const FUNCTION_ARN = 'arn:aws:cloudfront::000000000000:function/rewrite';
+
+export const sampleFunctionRow: FunctionSummary = {
+  name: 'rewrite',
+  arn: FUNCTION_ARN,
+  description: 'Adds index.html',
+  runtime: 'cloudfront-js-2.0',
+  status: 'DEPLOYED',
+  lastModifiedAt: '2027-01-05T10:00:00.000Z',
+};
+
 /** The API as every page of a distribution needs it. */
 export function mockCloudFront(
   routes: Parameters<typeof mockApi>[0] = {},
@@ -172,6 +188,19 @@ export function mockCloudFront(
           access: 'granted',
           canGrant: false,
         },
+      },
+    },
+    '/api/cloudfront/functions': {
+      body: {
+        functions: [
+          sampleFunctionRow,
+          {
+            ...sampleFunctionRow,
+            name: 'draft',
+            arn: FUNCTION_ARN.replace('rewrite', 'draft'),
+            status: 'UNPUBLISHED',
+          },
+        ],
       },
     },
     '/api/cloudfront/policy-options': { body: POLICY_OPTIONS },

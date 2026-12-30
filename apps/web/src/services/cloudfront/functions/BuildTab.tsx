@@ -1,0 +1,112 @@
+import Button from '@cloudscape-design/components/button';
+import Container from '@cloudscape-design/components/container';
+import ExpandableSection from '@cloudscape-design/components/expandable-section';
+import Header from '@cloudscape-design/components/header';
+import SegmentedControl from '@cloudscape-design/components/segmented-control';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import { useState } from 'react';
+
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
+import { EmptyState } from '../../../components/EmptyState';
+import { InfoLink } from '../../../components/InfoLink';
+import { JsonBlock } from '../../../components/JsonBlock';
+import { JsonEditor } from '../../../components/JsonEditor';
+import { countUtf8Bytes } from '../../../utils/format';
+import type { FunctionDetail, FunctionStage } from '../cloudfront-types';
+import { STAGE_LABELS } from './function-format';
+import type { CodeDraft } from './use-code-draft';
+
+const MAX_CODE_BYTES = 10_240;
+const EDITOR_HEIGHT_PX = 400;
+
+function codeError(code: string): string | undefined {
+  if (!code) return 'Enter the code of the function.';
+  const size = countUtf8Bytes(code);
+  return size > MAX_CODE_BYTES
+    ? `The code can have up to 10 KB (${MAX_CODE_BYTES} bytes). It has ${size}.`
+    : undefined;
+}
+
+interface BuildTabProps {
+  edgeFunction: FunctionDetail;
+  draft: CodeDraft;
+}
+
+export function BuildTab({ edgeFunction, draft }: BuildTabProps) {
+  const [stage, setStage] = useState<FunctionStage>('DEVELOPMENT');
+  const { live } = edgeFunction;
+  const error = draft.isUnsaved ? codeError(draft.code) : undefined;
+  const isDevelopment = stage === 'DEVELOPMENT';
+
+  return (
+    <Container
+      header={
+        <Header
+          variant="h2"
+          info={<InfoLink topic="Function code" />}
+          actions={
+            isDevelopment && (
+              <DoubleClickGuard>
+                <Button
+                  disabled={!draft.isUnsaved || error !== undefined}
+                  loading={draft.isSaving}
+                  onClick={draft.save}
+                >
+                  Save changes
+                </Button>
+              </DoubleClickGuard>
+            )
+          }
+        >
+          Function code
+        </Header>
+      }
+    >
+      <SpaceBetween size="m">
+        <SegmentedControl
+          selectedId={stage}
+          label="Stage"
+          options={Object.entries(STAGE_LABELS).map(([id, text]) => ({ id, text }))}
+          onChange={({ detail }) => setStage(detail.selectedId as FunctionStage)}
+        />
+        {isDevelopment && (
+          <JsonEditor
+            key="development"
+            language="javascript"
+            ariaLabel="Code of the development stage"
+            height={EDITOR_HEIGHT_PX}
+            value={draft.code}
+            errorText={error}
+            onChange={draft.change}
+          />
+        )}
+        {!isDevelopment && live && (
+          <JsonEditor
+            key="live"
+            language="javascript"
+            ariaLabel="Code of the live stage"
+            readOnly
+            height={EDITOR_HEIGHT_PX}
+            value={live.code}
+            onChange={() => undefined}
+          />
+        )}
+        {!isDevelopment && !live && (
+          <EmptyState
+            title="No live stage"
+            description="Publish the function to copy the development stage to the live stage."
+          />
+        )}
+        {isDevelopment && draft.replacedCode !== null && (
+          <ChangedElsewhereAlert setting="The code of the function">
+            Saving again replaces the code that is stored now.
+            <ExpandableSection headerText="Show the stored code">
+              <JsonBlock text={draft.replacedCode} label="Stored code" />
+            </ExpandableSection>
+          </ChangedElsewhereAlert>
+        )}
+      </SpaceBetween>
+    </Container>
+  );
+}

@@ -8,6 +8,7 @@ import {
   defaultBehavior,
   DISTRIBUTION_API,
   DISTRIBUTION_PATH,
+  FUNCTION_ARN,
   legacyBehavior,
   mockChangedElsewhere,
   mockCloudFront,
@@ -66,6 +67,62 @@ describe('the form of a behavior', () => {
         cachePolicyId: 'own-cache',
         allowedMethods: ['GET', 'HEAD', 'OPTIONS'],
         cachedMethods: ['GET', 'HEAD', 'OPTIONS'],
+      },
+    ]);
+  });
+
+  it('should run functions at the events that the user chose', async () => {
+    const version = 'arn:aws:lambda:us-east-1:000000000000:function:edge:3';
+    const fetchMock = mockCloudFront({ [`PUT ${BEHAVIORS}`]: { status: 204 } });
+    renderApp(`${DISTRIBUTION_PATH}/behaviors/edit`);
+    const user = userEvent.setup();
+
+    await screen.findByRole('heading', { name: /^Function associations/ });
+    await choose(user, /^Function type of Viewer request/, /^Lambda@Edge/);
+    await user.type(
+      screen.getByRole('textbox', { name: 'Lambda function ARN of Viewer request' }),
+      version.replace(/:3$/, ''),
+    );
+    await choose(user, /^Function type of Viewer response/, /^CloudFront Functions/);
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(screen.getByText(/It ends with the number of the version\.$/)).toBeInTheDocument();
+    expect(screen.getByText('Choose a function.')).toBeInTheDocument();
+
+    // A function without a live stage can't be chosen
+    await user.click(screen.getByRole('button', { name: /^Function of Viewer response/ }));
+    expect(await screen.findByRole('option', { name: /^rewrite/ })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /^draft/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('option', { name: /^rewrite/ }));
+    await user.type(
+      screen.getByRole('textbox', { name: 'Lambda function ARN of Viewer request' }),
+      ':3',
+    );
+    expect(screen.getByText(/^Choose the same type for both viewer events/)).toBeInTheDocument();
+
+    await choose(user, /^Function type of Viewer request/, /^CloudFront Functions/);
+    await choose(user, /^Function of Viewer request/, /^rewrite/);
+    await choose(user, /^Function type of Viewer response/, /^No association/);
+    expect(screen.queryByText(/doesn't run them/)).not.toBeInTheDocument();
+    await choose(user, /^Function type of Origin request/, /^Lambda@Edge/);
+    await user.type(
+      screen.getByRole('textbox', { name: 'Lambda function ARN of Origin request' }),
+      version,
+    );
+    await user.click(screen.getByRole('checkbox', { name: 'Include body of Origin request' }));
+    expect(screen.getByText(/doesn't run them/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText('Behavior Default (*) was updated.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', BEHAVIORS)).toEqual([
+      {
+        ...defaultBehavior,
+        viewerRequestFunction: {
+          kind: 'cloudfront-function',
+          arn: FUNCTION_ARN,
+          includesBody: false,
+        },
+        originRequestFunction: { kind: 'lambda', arn: version, includesBody: true },
+        loaded: defaultBehavior,
       },
     ]);
   });

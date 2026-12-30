@@ -62,6 +62,15 @@ const CreatePolicyPage = lazy(async () => ({
 const EditPolicyPage = lazy(async () => ({
   default: (await import('./policies/PolicyFormPage')).EditPolicyPage,
 }));
+const FunctionsPage = lazy(async () => ({
+  default: (await import('./functions/FunctionsPage')).FunctionsPage,
+}));
+const CreateFunctionPage = lazy(async () => ({
+  default: (await import('./functions/CreateFunctionPage')).CreateFunctionPage,
+}));
+const FunctionPage = lazy(async () => ({
+  default: (await import('./functions/FunctionPage')).FunctionPage,
+}));
 const OriginAccessPage = lazy(async () => ({
   default: (await import('./origin-access/OriginAccessPage')).OriginAccessPage,
 }));
@@ -71,12 +80,18 @@ const AccessControlPage = lazy(async () => ({
 
 const DISTRIBUTIONS_TITLE = 'Distributions';
 const POLICIES_TITLE = 'Policies';
+const FUNCTIONS_TITLE = 'Functions';
 const ORIGIN_ACCESS_TITLE = 'Origin access';
 const CREATE_TITLE = 'Create distribution';
+const CREATE_FUNCTION_TITLE = 'Create function';
 
 const DISTRIBUTIONS_BREADCRUMB: Breadcrumb = {
   text: DISTRIBUTIONS_TITLE,
   href: cloudFrontPaths.distributions,
+};
+const FUNCTIONS_BREADCRUMB: Breadcrumb = {
+  text: FUNCTIONS_TITLE,
+  href: cloudFrontPaths.functions,
 };
 const ORIGIN_ACCESS_BREADCRUMB: Breadcrumb = {
   text: ORIGIN_ACCESS_TITLE,
@@ -144,6 +159,7 @@ export const cloudFrontService: ServiceDefinition = {
   navItems: [
     { type: 'link', text: DISTRIBUTIONS_TITLE, href: cloudFrontPaths.distributions },
     { type: 'link', text: POLICIES_TITLE, href: cloudFrontPaths.policies() },
+    { type: 'link', text: FUNCTIONS_TITLE, href: cloudFrontPaths.functions },
     {
       type: 'section',
       text: 'Security',
@@ -236,6 +252,31 @@ export const cloudFrontService: ServiceDefinition = {
       ],
       breadcrumbGroup: PolicyBreadcrumbs,
       closesNavigation: true,
+    },
+    {
+      path: cloudFrontPaths.functions,
+      component: FunctionsPage,
+      pageTitle: () => FUNCTIONS_TITLE,
+      breadcrumbs: () => [FUNCTIONS_BREADCRUMB],
+    },
+    {
+      path: cloudFrontPaths.createFunction,
+      component: CreateFunctionPage,
+      pageTitle: () => CREATE_FUNCTION_TITLE,
+      breadcrumbs: () => [
+        FUNCTIONS_BREADCRUMB,
+        { text: CREATE_FUNCTION_TITLE, href: cloudFrontPaths.createFunction },
+      ],
+      closesNavigation: true,
+    },
+    {
+      path: `${cloudFrontPaths.functions}/:functionName`,
+      component: FunctionPage,
+      pageTitle: ({ functionName = '' }) => functionName,
+      breadcrumbs: ({ functionName = '' }) => [
+        FUNCTIONS_BREADCRUMB,
+        { text: functionName, href: cloudFrontPaths.function(functionName) },
+      ],
     },
     {
       path: cloudFrontPaths.originAccess,

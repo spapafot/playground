@@ -27,6 +27,13 @@ const CACHE_FIELDS = [
   'legacyCache',
 ] as const satisfies readonly (keyof BehaviorSettings)[];
 
+/** Fields that depend on each other: a viewer event excludes the other kind of function. */
+const FIELD_GROUPS: (keyof BehaviorSettings)[][] = [
+  [...CACHE_FIELDS],
+  ['allowedMethods', 'cachedMethods'],
+  ['viewerRequestFunction', 'viewerResponseFunction'],
+];
+
 function patternsOf(behaviors: readonly CacheBehavior[]): string[] {
   return behaviors.map((behavior) => behavior.PathPattern ?? '');
 }
@@ -72,7 +79,7 @@ export function createBehaviorsService(getClient: () => CloudFrontClient) {
       const merged = mergeChanges(
         'The default behavior',
         { current: toBehavior(stored), edited, loaded },
-        { groups: [[...CACHE_FIELDS], ['allowedMethods', 'cachedMethods']] },
+        { groups: FIELD_GROUPS },
       );
       return { ...config, DefaultCacheBehavior: applyBehavior(stored, merged) };
     });
@@ -89,7 +96,7 @@ export function createBehaviorsService(getClient: () => CloudFrontClient) {
       const merged = mergeChanges(
         `The behavior ${pattern}`,
         { current: toBehavior(stored), edited, loaded },
-        { groups: [[...CACHE_FIELDS], ['allowedMethods', 'cachedMethods']] },
+        { groups: FIELD_GROUPS },
       );
       if (merged.pathPattern && merged.pathPattern !== pattern) {
         assertNewPattern(behaviors, merged.pathPattern);

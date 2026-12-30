@@ -1,6 +1,20 @@
 import { errorsOfChanges, type FieldTexts, reapplyFields } from '../../../utils/edited-form';
 import { VIEWER_PROTOCOL_LABELS } from '../cloudfront-format';
-import type { Behavior, LegacyCacheSettings, PolicyOptions } from '../cloudfront-types';
+import type {
+  Behavior,
+  FunctionField,
+  LegacyCacheSettings,
+  PolicyOptions,
+} from '../cloudfront-types';
+import {
+  describeFunctions,
+  type FunctionChoice,
+  fromFunctionChoices,
+  functionErrors,
+  NO_FUNCTIONS,
+  toFunctionChoices,
+  VIEWER_FUNCTION_FIELDS,
+} from './function-choice';
 
 const MAX_PATTERN_LENGTH = 255;
 const PATH_PATTERN = /^[A-Za-z0-9_\-.*$/~"'@:+&?]+$/;
@@ -25,7 +39,7 @@ export const OBJECT_CACHING_LABELS = { origin: 'Use origin cache headers', custo
 /** What the console means with "Use origin cache headers". */
 const ORIGIN_TTLS = { minTtl: 0, defaultTtl: 86_400, maxTtl: 31_536_000 };
 
-export interface BehaviorValues {
+export interface BehaviorValues extends Record<FunctionField, FunctionChoice> {
   pathPattern: string;
   targetOriginId: string;
   isCompressed: boolean;
@@ -60,7 +74,8 @@ export type BehaviorErrors = Partial<
     | 'cookieNames'
     | 'minTtl'
     | 'maxTtl'
-    | 'defaultTtl',
+    | 'defaultTtl'
+    | FunctionField,
     string
   >
 >;
@@ -88,6 +103,7 @@ export const NEW_BEHAVIOR_VALUES: BehaviorValues = {
   maxTtl: String(ORIGIN_TTLS.maxTtl),
   defaultTtl: String(ORIGIN_TTLS.defaultTtl),
   isSmoothStreaming: false,
+  ...NO_FUNCTIONS,
 };
 
 function linesOf(text: string): string[] {
@@ -134,6 +150,7 @@ export function toBehaviorValues(behavior: Behavior | undefined): BehaviorValues
     responseHeadersPolicyId: behavior.responseHeadersPolicyId,
     ...(behavior.legacyCache && toLegacyValues(behavior.legacyCache)),
     isSmoothStreaming: behavior.isSmoothStreaming,
+    ...toFunctionChoices(behavior),
   };
 }
 
@@ -176,6 +193,7 @@ export function fromBehaviorValues(values: BehaviorValues, isDefault: boolean): 
     responseHeadersPolicyId: values.responseHeadersPolicyId,
     legacyCache: usesPolicies ? null : toLegacyCache(values),
     isSmoothStreaming: values.isSmoothStreaming,
+    ...fromFunctionChoices(values),
   };
 }
 
@@ -225,6 +243,7 @@ export function describeBehavior(
     'Response headers policy':
       policyName('responseHeadersPolicies', values.responseHeadersPolicyId) ?? '',
     'Smooth streaming': values.isSmoothStreaming ? 'Yes' : 'No',
+    ...describeFunctions(values),
   };
 }
 
@@ -275,6 +294,7 @@ export function validateBehavior(
     ...(values.usesPolicies
       ? !values.cachePolicyId && { cachePolicyId: 'Choose a cache policy.' }
       : legacyErrors(values)),
+    ...functionErrors(values),
   };
   const ttlFields = ['minTtl', 'maxTtl', 'defaultTtl', 'usesOriginTtls', 'usesPolicies'] as const;
   return errorsOfChanges(errors, values, opened, {
@@ -285,6 +305,7 @@ export function validateBehavior(
     minTtl: ttlFields,
     maxTtl: ttlFields,
     defaultTtl: ttlFields,
+    viewerResponseFunction: VIEWER_FUNCTION_FIELDS,
   });
 }
 
@@ -296,6 +317,7 @@ export function reapplyBehavior(
 ): BehaviorValues {
   const values = reapplyFields(opened, current, reopened, [
     ['allowedMethods', 'cachesOptions'],
+    VIEWER_FUNCTION_FIELDS,
     [
       'usesPolicies',
       'cachePolicyId',

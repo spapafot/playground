@@ -26,6 +26,7 @@ import {
   validateBehavior,
 } from './behavior-form';
 import { CacheKeyFields, ResponseHeadersPolicyField, ViewerFields } from './BehaviorFields';
+import { FunctionFields } from './FunctionFields';
 import { usePolicyName } from './PolicySelect';
 
 const NO = 'no';
@@ -167,6 +168,7 @@ function BehaviorForm({ distribution, editedPattern }: BehaviorFormProps) {
           </ExpandableSection>
         </SpaceBetween>
       </Container>
+      <FunctionFields {...fields} />
     </FormPage>
   );
 }

@@ -75,7 +75,20 @@ export interface LegacyCacheSettings {
   maxTtl: number;
 }
 
-export interface Behavior {
+export type FunctionField =
+  | 'viewerRequestFunction'
+  | 'viewerResponseFunction'
+  | 'originRequestFunction'
+  | 'originResponseFunction';
+
+/** A function that a behavior runs at one of the four events of a request. */
+export interface EdgeFunction {
+  kind: 'cloudfront-function' | 'lambda';
+  arn: string;
+  includesBody: boolean;
+}
+
+export interface Behavior extends Record<FunctionField, EdgeFunction | null> {
   /** Null for the default behavior. */
   pathPattern: string | null;
   /** The ID of an origin or of an origin group. */
@@ -271,4 +284,76 @@ export interface OriginOption {
   name: string;
   domainName: string;
   websiteDomainName: string | null;
+}
+
+export type FunctionRuntime = 'cloudfront-js-1.0' | 'cloudfront-js-2.0';
+export type FunctionStage = 'DEVELOPMENT' | 'LIVE';
+/** The events that can run a CloudFront function. */
+export type ViewerEventField = Extract<
+  FunctionField,
+  'viewerRequestFunction' | 'viewerResponseFunction'
+>;
+
+export interface FunctionSummary {
+  name: string;
+  arn: string;
+  description: string;
+  runtime: string;
+  status: string;
+  lastModifiedAt: string | null;
+}
+
+export interface StageDetail {
+  runtime: string;
+  code: string;
+  lastModifiedAt: string | null;
+}
+
+/** One event of one behavior that runs a function. */
+export interface AssociationPlace {
+  distributionId: string;
+  /** Null for the default behavior. */
+  pathPattern: string | null;
+  event: ViewerEventField;
+}
+
+export interface FunctionAssociation extends AssociationPlace {
+  description: string | null;
+}
+
+export interface FunctionDetail extends Pick<
+  FunctionSummary,
+  'name' | 'arn' | 'description' | 'status'
+> {
+  development: StageDetail & { eTag: string };
+  /** Null before the first publish. */
+  live: StageDetail | null;
+  /** Without the name when the store can't be found. */
+  keyValueStores: { arn: string; name: string | null }[];
+  tags: Tags;
+  associations: FunctionAssociation[];
+}
+
+export interface FunctionSettings {
+  description: string;
+  runtime: string;
+}
+
+export interface NewFunction extends FunctionSettings {
+  name: string;
+  tags: Tags;
+}
+
+export interface FunctionTest {
+  stage: FunctionStage;
+  /** JSON. */
+  event: string;
+}
+
+export interface FunctionTestResult {
+  /** JSON, or empty after an error. */
+  output: string;
+  errorMessage: string | null;
+  logs: string[];
+  computeUtilization: number | null;
 }

@@ -3,12 +3,16 @@ import type { PolicyKind } from './cloudfront-types';
 export const CLOUDFRONT_BASE_PATH = '/cloudfront';
 
 const DISTRIBUTIONS = `${CLOUDFRONT_BASE_PATH}/distributions`;
+const FUNCTIONS = `${CLOUDFRONT_BASE_PATH}/functions`;
 const POLICIES = `${CLOUDFRONT_BASE_PATH}/policies`;
 const ORIGIN_ACCESS = `${CLOUDFRONT_BASE_PATH}/origin-access`;
 
 /** The page of a distribution opens one of these with `?tab=`. */
 export type DistributionTab =
   'general' | 'origins' | 'behaviors' | 'errors' | 'invalidations' | 'tags';
+
+/** The page of a function opens one of these with `?tab=`. */
+export type FunctionTab = 'build' | 'test' | 'publish';
 
 function distributionPath(id: string, part = ''): string {
   return `${DISTRIBUTIONS}/${encodeURIComponent(id)}${part}`;
@@ -46,6 +50,10 @@ export const cloudFrontPaths = {
   policy: (kind: PolicyKind, id: string) => `${POLICIES}/${kind}/${encodeURIComponent(id)}`,
   editPolicy: (kind: PolicyKind, id: string) =>
     `${POLICIES}/${kind}/${encodeURIComponent(id)}/edit`,
+  functions: FUNCTIONS,
+  createFunction: `${FUNCTIONS}/create`,
+  function: (name: string, tab?: FunctionTab) =>
+    withQuery(`${FUNCTIONS}/${encodeURIComponent(name)}`, 'tab', tab),
   originAccess: ORIGIN_ACCESS,
   accessControl: (id: string) => `${ORIGIN_ACCESS}/${encodeURIComponent(id)}`,
 };
