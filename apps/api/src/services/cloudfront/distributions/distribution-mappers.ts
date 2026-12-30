@@ -15,6 +15,7 @@ import {
   toOrigin,
   toOriginGroup,
 } from '../origins/origin-settings.js';
+import { type LegacyLoggingSettings, toLegacyLogging } from '../logging/legacy-logging.js';
 import { type GeoRestrictionSettings, toGeoRestriction } from '../security/geo-restriction.js';
 import { type DistributionSettings, toSettings } from './distribution-settings.js';
 import { NAME_TAG } from './distribution-tags.js';
@@ -53,6 +54,7 @@ export interface DistributionDetailDto {
   /** An ARN of WAF, or null for no web ACL. */
   webAclArn: string | null;
   geoRestriction: GeoRestrictionSettings;
+  legacyLogging: LegacyLoggingSettings;
   tags: TagMap;
 }
 
@@ -96,6 +98,7 @@ export function toDistributionDetail(
     errorResponses: (config.CustomErrorResponses?.Items ?? []).map(toErrorResponse),
     webAclArn: config.WebACLId || null,
     geoRestriction: toGeoRestriction(config),
+    legacyLogging: toLegacyLogging(config),
     tags,
   };
 }

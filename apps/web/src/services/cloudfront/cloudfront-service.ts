@@ -27,6 +27,15 @@ const EditProtectionsPage = lazy(async () => ({
 const EditGeoRestrictionPage = lazy(async () => ({
   default: (await import('./security/EditGeoRestrictionPage')).EditGeoRestrictionPage,
 }));
+const CreateLogDeliveryPage = lazy(async () => ({
+  default: (await import('./logging/LogDeliveryFormPage')).CreateLogDeliveryPage,
+}));
+const EditLogDeliveryPage = lazy(async () => ({
+  default: (await import('./logging/LogDeliveryFormPage')).EditLogDeliveryPage,
+}));
+const LegacyLoggingPage = lazy(async () => ({
+  default: (await import('./logging/LegacyLoggingPage')).LegacyLoggingPage,
+}));
 const CreateOriginPage = lazy(async () => ({
   default: (await import('./origins/OriginFormPage')).CreateOriginPage,
 }));
@@ -253,6 +262,9 @@ export const cloudFrontService: ServiceDefinition = {
     formRoute('errors/create', 'Create custom error response', CreateErrorResponsePage),
     formRoute('errors/:errorCode/edit', 'Edit custom error response', EditErrorResponsePage),
     formRoute('invalidations/create', 'Create invalidation', CreateInvalidationPage),
+    formRoute('logging/create', 'Add Amazon S3 destination', CreateLogDeliveryPage),
+    formRoute('logging/legacy', 'Amazon S3 (Legacy) destination', LegacyLoggingPage),
+    formRoute('logging/:deliveryId/edit', 'Edit Amazon S3 destination', EditLogDeliveryPage),
     {
       path: `${DISTRIBUTION_PATTERN}/invalidations/:invalidationId`,
       component: InvalidationPage,

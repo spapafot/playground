@@ -1,6 +1,6 @@
 # CloudFront screen specs
 
-CloudFront: distributions with their settings, security, origins, behaviors, error pages, invalidations and tags, policies, functions, public keys, key groups, and origin access controls. Labels are verbatim from the real console unless marked "(convention)". `docs/service-coverage/cloudfront.md` records what is built and what is left out.
+CloudFront: distributions with their settings, security, origins, behaviors, error pages, invalidations, access logs and tags, policies, functions, public keys, key groups, and origin access controls. Labels are verbatim from the real console unless marked "(convention)". `docs/service-coverage/cloudfront.md` records what is built and what is left out.
 
 ## Captures
 
@@ -21,6 +21,7 @@ Built without a capture (from console conventions):
 - The buttons "Enable", "Disable" and "Delete" on the page of a distribution, the question about an order of behaviors that isn't saved, and the alert about another stored order.
 - "Create origin request policy", "Create response headers policy", the forms that edit a policy and the page of a policy. The labels of the first two come from the documentation of AWS.
 - The edit dialog of a function, the dialogs "Add association" and "Remove association", the fields of a viewer response in a test, the result of a test that failed, the event as JSON, every status but "Deployed", and the question about code that isn't saved.
+- "Add Amazon S3 destination", "Edit Amazon S3 destination" and the same pages for "Amazon S3 (Legacy)", the items of the menus "Manage" and "Add", and a filled table of log destinations. The labels of the fields come from the documentation of AWS.
 - The page of a public key and the dialog that edits its description, "Edit key group", the page of a key group, and filled lists of both.
 - "Trusted authorization type", "Trusted key groups" and "Trusted signer" of a behavior. The labels come from the documentation of AWS.
 - The delete dialogs of origins, origin groups, behaviors, error responses, policies, functions, public keys, key groups and origin access controls.
@@ -35,41 +36,44 @@ Built without a capture (from console conventions):
 
 ## Playground routes
 
-| Path                                                       | Page                                                                                      |
-| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `/cloudfront`                                              | Redirects to the list                                                                     |
-| `/cloudfront/distributions`                                | Distributions                                                                             |
-| `/cloudfront/distributions/create`                         | Create distribution                                                                       |
-| `/cloudfront/distributions/:id`                            | Page of a distribution, `?tab=` security, origins, behaviors, errors, invalidations, tags |
-| `/cloudfront/distributions/:id/edit`                       | Edit settings                                                                             |
-| `/cloudfront/distributions/:id/security/edit`              | Edit security protections                                                                 |
-| `/cloudfront/distributions/:id/restrictions/edit`          | Edit geographic restrictions                                                              |
-| `/cloudfront/distributions/:id/origins/create`             | Create origin                                                                             |
-| `/cloudfront/distributions/:id/origins/edit?origin=`       | Edit origin                                                                               |
-| `/cloudfront/distributions/:id/origin-groups/create`       | Create origin group                                                                       |
-| `/cloudfront/distributions/:id/origin-groups/edit?group=`  | Edit origin group                                                                         |
-| `/cloudfront/distributions/:id/behaviors/create`           | Create behavior                                                                           |
-| `/cloudfront/distributions/:id/behaviors/edit?pattern=`    | Edit behavior, without `pattern` the default one                                          |
-| `/cloudfront/distributions/:id/errors/create`              | Create custom error response                                                              |
-| `/cloudfront/distributions/:id/errors/:code/edit`          | Edit custom error response                                                                |
-| `/cloudfront/distributions/:id/invalidations/create?copy=` | Create invalidation, `copy` takes the paths of an earlier one                             |
-| `/cloudfront/distributions/:id/invalidations/:id`          | Page of an invalidation                                                                   |
-| `/cloudfront/policies/:kind`                               | Policies, `:kind` is cache, origin-request or response-headers                            |
-| `/cloudfront/policies/:kind/create`                        | Create policy                                                                             |
-| `/cloudfront/policies/:kind/:id`                           | Page of a policy                                                                          |
-| `/cloudfront/policies/:kind/:id/edit`                      | Edit policy                                                                               |
-| `/cloudfront/functions`                                    | Functions                                                                                 |
-| `/cloudfront/functions/create`                             | Create function                                                                           |
-| `/cloudfront/functions/:name`                              | Page of a function, `?tab=` build, test, publish                                          |
-| `/cloudfront/public-keys`                                  | Public keys                                                                               |
-| `/cloudfront/public-keys/create`                           | Create public key                                                                         |
-| `/cloudfront/public-keys/:id`                              | Page of a public key                                                                      |
-| `/cloudfront/key-groups`                                   | Key groups                                                                                |
-| `/cloudfront/key-groups/create`                            | Create key group                                                                          |
-| `/cloudfront/key-groups/:id`                               | Page of a key group                                                                       |
-| `/cloudfront/key-groups/:id/edit`                          | Edit key group                                                                            |
-| `/cloudfront/origin-access`                                | Origin access                                                                             |
-| `/cloudfront/origin-access/:id`                            | Page of an origin access control                                                          |
+| Path                                                       | Page                                                                                               |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `/cloudfront`                                              | Redirects to the list                                                                              |
+| `/cloudfront/distributions`                                | Distributions                                                                                      |
+| `/cloudfront/distributions/create`                         | Create distribution                                                                                |
+| `/cloudfront/distributions/:id`                            | Page of a distribution, `?tab=` security, origins, behaviors, errors, invalidations, logging, tags |
+| `/cloudfront/distributions/:id/edit`                       | Edit settings                                                                                      |
+| `/cloudfront/distributions/:id/security/edit`              | Edit security protections                                                                          |
+| `/cloudfront/distributions/:id/restrictions/edit`          | Edit geographic restrictions                                                                       |
+| `/cloudfront/distributions/:id/origins/create`             | Create origin                                                                                      |
+| `/cloudfront/distributions/:id/origins/edit?origin=`       | Edit origin                                                                                        |
+| `/cloudfront/distributions/:id/origin-groups/create`       | Create origin group                                                                                |
+| `/cloudfront/distributions/:id/origin-groups/edit?group=`  | Edit origin group                                                                                  |
+| `/cloudfront/distributions/:id/behaviors/create`           | Create behavior                                                                                    |
+| `/cloudfront/distributions/:id/behaviors/edit?pattern=`    | Edit behavior, without `pattern` the default one                                                   |
+| `/cloudfront/distributions/:id/errors/create`              | Create custom error response                                                                       |
+| `/cloudfront/distributions/:id/errors/:code/edit`          | Edit custom error response                                                                         |
+| `/cloudfront/distributions/:id/invalidations/create?copy=` | Create invalidation, `copy` takes the paths of an earlier one                                      |
+| `/cloudfront/distributions/:id/invalidations/:id`          | Page of an invalidation                                                                            |
+| `/cloudfront/distributions/:id/logging/create`             | Add Amazon S3 destination                                                                          |
+| `/cloudfront/distributions/:id/logging/:id/edit`           | Edit Amazon S3 destination                                                                         |
+| `/cloudfront/distributions/:id/logging/legacy`             | Add or edit Amazon S3 (Legacy) destination                                                         |
+| `/cloudfront/policies/:kind`                               | Policies, `:kind` is cache, origin-request or response-headers                                     |
+| `/cloudfront/policies/:kind/create`                        | Create policy                                                                                      |
+| `/cloudfront/policies/:kind/:id`                           | Page of a policy                                                                                   |
+| `/cloudfront/policies/:kind/:id/edit`                      | Edit policy                                                                                        |
+| `/cloudfront/functions`                                    | Functions                                                                                          |
+| `/cloudfront/functions/create`                             | Create function                                                                                    |
+| `/cloudfront/functions/:name`                              | Page of a function, `?tab=` build, test, publish                                                   |
+| `/cloudfront/public-keys`                                  | Public keys                                                                                        |
+| `/cloudfront/public-keys/create`                           | Create public key                                                                                  |
+| `/cloudfront/public-keys/:id`                              | Page of a public key                                                                               |
+| `/cloudfront/key-groups`                                   | Key groups                                                                                         |
+| `/cloudfront/key-groups/create`                            | Create key group                                                                                   |
+| `/cloudfront/key-groups/:id`                               | Page of a key group                                                                                |
+| `/cloudfront/key-groups/:id/edit`                          | Edit key group                                                                                     |
+| `/cloudfront/origin-access`                                | Origin access                                                                                      |
+| `/cloudfront/origin-access/:id`                            | Page of an origin access control                                                                   |
 
 The API is mounted at `/api/cloudfront`.
 
@@ -138,9 +142,11 @@ With protections:
 
 ### General
 
-"Settings" with "Edit": Name with a pencil, Description, Price class, Supported HTTP versions, Default root object, IPv6 (convention). "Domains and certificate" with "Manage": the alternate domain names, "Custom SSL certificate" and "Security policy". Without a name: "No domains", "This distribution serves content only from its CloudFront domain name."
+"Settings" with "Edit": Name with a pencil, Description, Price class, Supported HTTP versions, Standard logging, Cookie logging, Default root object, IPv6 (convention). "Domains and certificate" with "Manage": the alternate domain names, "Custom SSL certificate" and "Security policy". Without a name: "No domains", "This distribution serves content only from its CloudFront domain name."
 
-Left out: the logging rows, "Cache tag header", "Continuous deployment" and the metrics.
+"Standard logging" is "On" when access logs go to any destination, and "Cookie logging" shows the setting of the distribution.
+
+Left out: "Cache tag header", "Continuous deployment" and the metrics.
 
 ### Security
 
@@ -210,6 +216,23 @@ The container of the wizard's step "Enable security". Turning the protections of
 - Buttons "View details", "Copy to new", "Create invalidation". Columns: Invalidation ID, Status, Date created. Empty: "No invalidations", "You don't have any invalidations."
 - "Create invalidation": "Choose which cached resources will be invalidated so that endpoints will load them again." with "Object paths to invalidate", one in each line. The console also has "By cache tags".
 - Page of an invalidation: "Invalidation details" with "Copy to new": Date created, Status and "Object paths". The ID is only in the breadcrumb.
+
+### Logging
+
+- "Access log destinations" with the number, the menus "Manage" (Edit, Delete) and "Add" (Amazon S3, Amazon S3 (Legacy)), and the columns Destination, Type, Selected fields, Partitioning and Output format. Without one: "There are no access log destinations" with "Create access log delivery". The console has no search field here.
+- The documentation also names "CloudWatch Logs" and "Firehose" in the menu "Add", and "Settings" with "Cookie logging" in "Manage". Playground adds destinations in S3 only. It lists the others, and they can be deleted. "Cookie logging" is a field of the legacy destination, because it has no effect on the others in the emulator.
+- Left out: "Attached real-time access logs".
+
+### Add and edit Amazon S3 destination (built without a capture)
+
+- "Destination": "Destination" (a bucket, with "Create bucket") and "Prefix - optional". The console has one field for both, `<bucket>.s3.amazonaws.com/<prefix>`.
+- "Additional settings": "Field selection" (all fields but `timestamp` at first; `date` and `time` have to stay), "Partitioning" (empty for the default), "Hive-compatible file format", "Output format" (JSON at first, Plain, W3C, Raw, Parquet) and "Field delimiter" (Tab at first, Space, Comma), which JSON and Parquet don't have.
+- An edit shows the bucket and the format as text, because AWS lets nobody change them.
+- Deleting a destination deletes the delivery and its delivery destination in CloudWatch Logs, unless another delivery uses that. The delivery source stays, as in the console.
+
+### Add and edit Amazon S3 (Legacy) destination (built without a capture)
+
+- "S3 bucket" with "Create bucket", "Log prefix - optional" and "Cookie logging" (Off, On). A distribution has one legacy destination. Deleting it turns the setting off.
 
 ### Tags
 
@@ -331,7 +354,7 @@ The name, "Edit" and "Delete" for an own policy, "Details" (ID, Description, Typ
 - With a sampling rate of 0 the emulator never sends Server-Timing. AWS does for a request with `Pragma: server-timing`.
 - A distribution stores its web ACL itself, as on AWS, and AWS WAF refuses to associate one. So the pages of AWS WAF change the distribution. A new web ACL works at once, also for a distribution that isn't deployed yet: a blocked request gets 403.
 - A web ACL needs the scope "CloudFront (Global)", and one that protects a distribution can't be deleted. The emulator stores any text that is no ARN without a complaint.
-- The rule group for known bad inputs blocks every request to 127.0.0.1 with its rule `Host_localhost_HEADER`. In the web ACL that Playground makes, this rule only counts. The rule group with IP addresses of bad reputation, and the one against DDoS attacks, block nothing here.
+- The rule group for known bad inputs blocks every request to 127.0.0.1 with its rule `Host_localhost_HEADER`. In the web ACL that Playground makes, this rule only counts. The rule group with IP addresses of bad reputation, and the one against DDoS attacks, block nothing here. The core rules refuse a request without the header `User-Agent`, as on AWS, so a script has to send one.
 - When the web ACL can't be set on the distribution, a new one is deleted again.
 - Geographic restrictions work: the answer is 403. A request from this machine counts as one from the United States, unless its header `CloudFront-Viewer-Country` names another country. AWS doesn't take the country from the viewer. A geo-based rule of AWS WAF ignores the header: for it, every request comes from the United States.
 - A list without a country is refused, and so is a code that CloudFront doesn't know. AWS WAF knows Kosovo (XK), CloudFront doesn't. The emulator takes the same country twice.
@@ -341,3 +364,11 @@ The name, "Edit" and "Delete" for an own policy, "Details" (ID, Description, Typ
 - The emulator takes a public key with P-384 and a key without a name. AWS refuses both, and so does the form.
 - The names of public keys and key groups are unique, and upper and lower case count. A public key that is in a group can't be deleted (409), and neither can a key group that a behavior trusts (409).
 - A distribution can trust four key groups at most, over all its behaviors.
+- Access logs arrive in the bucket a few seconds after a request, as a compressed file for each request. The folders AWSLogs, the account and `cloudfront` stand below the prefix of the bucket too. AWS leaves them out when there is a prefix.
+- Of the output formats, only JSON looks different. Plain, W3C, Raw and Parquet are the same lines of text without a heading. Without a delimiter the fields follow each other without a gap, so the form always sends one.
+- The emulator replaces `{distribution_id}`, `{accountid}`, `{region}`, `{yyyy}`, `{MM}`, `{dd}` and `{HH}` in the partitioning, and leaves `{DistributionId}` and `{distributionid}`, which the documentation of AWS names, as they are. The form warns about these two. With Hive-compatible paths it names only the folders of the account and the service, not those of the date.
+- A distribution can have one delivery source (400 for a second one), and Playground uses the one that is there. The emulator takes a destination whose bucket doesn't exist, and nothing arrives. It takes records without the date and the time too. AWS refuses them, and so does the form.
+- The emulator needs no bucket policy for the deliveries. AWS adds one to the bucket when its console adds the destination. Playground doesn't.
+- The legacy logging needs a bucket with ACLs enabled: "The S3 bucket that you specified for CloudFront logs does not enable ACL access" (400). It gives the account of the logs access in the ACL of the bucket. When it is turned off, CloudFront forgets the bucket and the prefix, and keeps the choice about cookies.
+- "Cookie logging" decides only about the cookies in the legacy logs. The other destinations have them when the field `cs-cookie` is chosen. On AWS the setting counts for both.
+- The delete of a distribution leaves its deliveries behind in CloudWatch Logs, where no page shows them. Playground deletes those that it made.

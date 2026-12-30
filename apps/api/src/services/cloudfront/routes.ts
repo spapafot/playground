@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../validation.js';
 import { editBody } from '../shared/edit-body.js';
+import { afterFinalStep } from '../shared/reported-rollback.js';
 import { createBehaviorsService } from './behaviors/behaviors-service.js';
 import type { CloudFrontContext } from './cloudfront-context.js';
 import {
@@ -20,6 +21,8 @@ import { createErrorResponsesService } from './error-responses/error-responses-s
 import { createFunctionRoutes } from './functions/function-routes.js';
 import { createInvalidationsService } from './invalidations/invalidations-service.js';
 import { createKeyRoutes } from './keys/key-routes.js';
+import { createLogDeliveriesService } from './logging/log-deliveries-service.js';
+import { createLoggingRoutes } from './logging/logging-routes.js';
 import { createOriginAccessService } from './origin-access/origin-access-service.js';
 import { createBucketAccessService } from './origins/bucket-access-service.js';
 import {
@@ -61,6 +64,7 @@ export function createCloudFrontRoutes(context: CloudFrontContext) {
   const errorResponses = createErrorResponsesService(cloudFront);
   const invalidations = createInvalidationsService(cloudFront);
   const originOptions = createOriginOptionsService(context);
+  const logDeliveries = createLogDeliveriesService(cloudFront, context.logs);
 
   const distributionRoutes = new Hono()
     .get('/', async (c) => c.json({ distributions: await distributions.listDistributions() }))
@@ -74,7 +78,11 @@ export function createCloudFrontRoutes(context: CloudFrontContext) {
       c.json({ distribution: await distributions.getDistribution(c.req.param('id')) }),
     )
     .delete('/:id', async (c) => {
-      await distributions.deleteDistribution(c.req.param('id'));
+      const id = c.req.param('id');
+      await distributions.deleteDistribution(id);
+      await afterFinalStep('The distribution was deleted. Its log destinations were not:', () =>
+        logDeliveries.deleteAllLogDeliveries(id),
+      );
       return c.body(null, NO_CONTENT);
     })
     .put('/:id/state', validate('json', z.object({ isEnabled: z.boolean() })), async (c) => {
@@ -250,6 +258,7 @@ export function createCloudFrontRoutes(context: CloudFrontContext) {
     .route('/distributions', behaviorRoutes)
     .route('/distributions', invalidationRoutes)
     .route('/distributions', createSecurityRoutes(cloudFront, protections))
+    .route('/distributions', createLoggingRoutes(cloudFront, logDeliveries))
     .get('/web-acls', async (c) => c.json({ webAcls: await protections.listWebAcls() }))
     .route('/origin-access-controls', originAccessRoutes)
     .route('/', createPolicyRoutes(cloudFront))

@@ -140,6 +140,7 @@ export const sampleDistribution: DistributionDetail = {
   ],
   webAclArn: null,
   geoRestriction: { type: 'none', countries: [] },
+  legacyLogging: { isEnabled: false, bucket: '', prefix: '', includesCookies: false },
   tags: { Name: 'shop', team: 'web' },
 };
 
@@ -204,6 +205,7 @@ export function mockCloudFront(
   return mockApi({
     '/api/cloudfront/distributions': { body: { distributions: [sampleRow] } },
     [DISTRIBUTION_API]: { body: { distribution } },
+    [`${DISTRIBUTION_API}/log-deliveries`]: { body: { logDeliveries: [] } },
     [`${DISTRIBUTION_API}/origins/site/bucket-access`]: {
       body: {
         bucketAccess: {

@@ -25,6 +25,7 @@ import type { DistributionDetail } from '../cloudfront-types';
 import { ErrorPagesTab } from '../error-pages/ErrorPagesTab';
 import { InvalidationsTab } from '../invalidations/InvalidationsTab';
 import { DistributionActions } from '../list/DistributionActions';
+import { LoggingTab } from '../logging/LoggingTab';
 import { OriginsTab } from '../origins/OriginsTab';
 import { SecurityTab } from '../security/SecurityTab';
 import { GeneralTab } from '../settings/GeneralTab';
@@ -39,6 +40,7 @@ const TAB_TITLES: Readonly<Record<DistributionTab, string>> = {
   behaviors: 'Behaviors',
   errors: 'Error pages',
   invalidations: 'Invalidations',
+  logging: 'Logging',
   tags: 'Tags',
 };
 const TABS = Object.keys(TAB_TITLES) as DistributionTab[];
@@ -58,6 +60,8 @@ function tabContent(tab: DistributionTab, props: BehaviorsTabProps) {
       return <ErrorPagesTab distribution={distribution} />;
     case 'invalidations':
       return <InvalidationsTab distributionId={distribution.id} />;
+    case 'logging':
+      return <LoggingTab distribution={distribution} />;
     case 'tags':
       return <TagsTab distribution={distribution} />;
   }

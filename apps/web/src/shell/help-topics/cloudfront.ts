@@ -324,6 +324,28 @@ export const help: ServiceHelp = {
       another country, send the header CloudFront-Viewer-Country with its code, for example GR. On
       AWS, viewers cannot choose their country that way.
     `,
+    'Access log destinations': `
+      Writes a record of every request that the distribution answers. CloudWatch Logs delivers the
+      records to a bucket, as compressed files. The emulator writes a file for each request, a few
+      seconds later.
+
+      A distribution can have several destinations, each with its own fields and format. Destinations
+      in CloudWatch Logs or Data Firehose that were made elsewhere are listed too. You can delete
+      them here, but not edit them.
+    `,
+    'Partitioning of access logs': `
+      The folders below the bucket and its prefix. CloudWatch Logs puts AWSLogs, the account and
+      cloudfront before them. On AWS, it leaves these out when the bucket has a prefix.
+
+      The emulator replaces {distribution_id}, {accountid}, {region}, {yyyy}, {MM}, {dd} and {HH}. The
+      documentation of AWS names {DistributionId} and {distributionid} for the ID, and the emulator
+      leaves these two as they are.
+    `,
+    'Amazon S3 (Legacy) access logs': `
+      The older way to write access logs, as a setting of the distribution itself. The files always
+      have the same fields. The distribution writes them with the ACL of the bucket, so the bucket
+      needs ACLs enabled. New buckets have them disabled.
+    `,
     'Function associations': `
       Functions that change a request or an answer on its way. A CloudFront function runs at the
       viewer events. It has to be published. A Lambda@Edge function can run at all four events, and

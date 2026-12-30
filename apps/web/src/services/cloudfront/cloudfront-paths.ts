@@ -11,7 +11,14 @@ const ORIGIN_ACCESS = `${CLOUDFRONT_BASE_PATH}/origin-access`;
 
 /** The page of a distribution opens one of these with `?tab=`. */
 export type DistributionTab =
-  'general' | 'security' | 'origins' | 'behaviors' | 'errors' | 'invalidations' | 'tags';
+  | 'general'
+  | 'security'
+  | 'origins'
+  | 'behaviors'
+  | 'errors'
+  | 'invalidations'
+  | 'logging'
+  | 'tags';
 
 /** The page of a function opens one of these with `?tab=`. */
 export type FunctionTab = 'build' | 'test' | 'publish';
@@ -49,6 +56,10 @@ export const cloudFrontPaths = {
     withQuery(distributionPath(id, '/invalidations/create'), 'copy', copiedId),
   invalidation: (id: string, invalidationId: string) =>
     distributionPath(id, `/invalidations/${encodeURIComponent(invalidationId)}`),
+  createLogDelivery: (id: string) => distributionPath(id, '/logging/create'),
+  editLogDelivery: (id: string, deliveryId: string) =>
+    distributionPath(id, `/logging/${encodeURIComponent(deliveryId)}/edit`),
+  legacyLogging: (id: string) => distributionPath(id, '/logging/legacy'),
   policies: (kind: PolicyKind = 'cache') => `${POLICIES}/${kind}`,
   createPolicy: (kind: PolicyKind) => `${POLICIES}/${kind}/create`,
   policy: (kind: PolicyKind, id: string) => `${POLICIES}/${kind}/${encodeURIComponent(id)}`,

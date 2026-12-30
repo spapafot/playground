@@ -136,6 +136,7 @@ export interface DistributionDetail {
   /** The ARN of a web ACL, or null for none. */
   webAclArn: string | null;
   geoRestriction: GeoRestriction;
+  legacyLogging: LegacyLogging;
   tags: Tags;
 }
 
@@ -154,6 +155,40 @@ export interface GeoRestriction {
   type: 'none' | 'whitelist' | 'blacklist';
   /** ISO codes such as "GR". */
   countries: string[];
+}
+
+/** The logging that is a setting of the distribution, "Amazon S3 (Legacy)" in the console. */
+export interface LegacyLogging {
+  isEnabled: boolean;
+  /** The domain name of the bucket. Empty while the logging is off. */
+  bucket: string;
+  prefix: string;
+  includesCookies: boolean;
+}
+
+export type LogOutputFormat = 'json' | 'plain' | 'w3c' | 'raw' | 'parquet';
+
+export interface LogDeliverySettings {
+  fields: string[];
+  fieldDelimiter: string;
+  suffixPath: string;
+  isHiveCompatible: boolean;
+}
+
+/** A destination of the access logs of a distribution. */
+export interface LogDelivery extends LogDeliverySettings {
+  id: string;
+  /** "S3", "CWL" for a log group or "FH" for a Firehose stream. */
+  kind: string;
+  /** For a bucket with "/<prefix>" when it has one. */
+  destinationArn: string;
+  outputFormat: LogOutputFormat | null;
+}
+
+export interface LogDeliveryInput extends LogDeliverySettings {
+  bucketName: string;
+  prefix: string;
+  outputFormat: LogOutputFormat;
 }
 
 export type WebAclChoice =
