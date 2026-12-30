@@ -15,7 +15,7 @@ import { fromEventJson, NEW_TEST_FORM, toEventJson, validateTestEvent } from './
 const FUNCTIONS_API = '/api/cloudfront/functions';
 const FUNCTION_API = `${FUNCTIONS_API}/rewrite`;
 const FUNCTIONS_PAGE = '/cloudfront/functions';
-const FUNCTION_PAGE = `${FUNCTIONS_PAGE}/rewrite`;
+const FUNCTION_PAGE = `${FUNCTIONS_PAGE}/details/rewrite`;
 const CODE = 'function handler(event) {\n  return event.request;\n}\n';
 const NEW_CODE = `${CODE}// new`;
 const CHANGED_AT = '2027-01-05T10:00:00.000Z';
@@ -144,6 +144,20 @@ describe('the form of a new function', () => {
 });
 
 describe('the page of a function', () => {
+  it('should be there for a function named create too', async () => {
+    mockCloudFront({
+      [FUNCTIONS_API]: { body: { functions: [{ ...sampleFunction, name: 'create' }] } },
+      [`${FUNCTIONS_API}/create`]: { body: { function: { ...sampleFunction, name: 'create' } } },
+    });
+    renderApp(FUNCTIONS_PAGE);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('link', { name: 'create' }));
+
+    expect(await screen.findByRole('heading', { name: 'create', level: 1 })).toBeInTheDocument();
+    expect(await editor()).toHaveValue(CODE);
+  });
+
   it('should save the code', async () => {
     const { fetchMock } = mockFunction();
     const user = await openFunction();

@@ -64,7 +64,7 @@ Built without a capture (from console conventions):
 | `/cloudfront/policies/:kind/:id/edit`                      | Edit policy                                                                                        |
 | `/cloudfront/functions`                                    | Functions                                                                                          |
 | `/cloudfront/functions/create`                             | Create function                                                                                    |
-| `/cloudfront/functions/:name`                              | Page of a function, `?tab=` build, test, publish                                                   |
+| `/cloudfront/functions/details/:name`                      | Page of a function, `?tab=` build, test, publish                                                   |
 | `/cloudfront/public-keys`                                  | Public keys                                                                                        |
 | `/cloudfront/public-keys/create`                           | Create public key                                                                                  |
 | `/cloudfront/public-keys/:id`                              | Page of a public key                                                                               |

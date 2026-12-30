@@ -336,7 +336,7 @@ export const cloudFrontService: ServiceDefinition = {
       closesNavigation: true,
     },
     {
-      path: `${cloudFrontPaths.functions}/:functionName`,
+      path: `${cloudFrontPaths.functions}/details/:functionName`,
       component: FunctionPage,
       pageTitle: ({ functionName = '' }) => functionName,
       breadcrumbs: ({ functionName = '' }) => [

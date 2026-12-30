@@ -68,8 +68,9 @@ export const cloudFrontPaths = {
     `${POLICIES}/${kind}/${encodeURIComponent(id)}/edit`,
   functions: FUNCTIONS,
   createFunction: `${FUNCTIONS}/create`,
+  // A segment of its own, because a function can have the name "create"
   function: (name: string, tab?: FunctionTab) =>
-    withQuery(`${FUNCTIONS}/${encodeURIComponent(name)}`, 'tab', tab),
+    withQuery(`${FUNCTIONS}/details/${encodeURIComponent(name)}`, 'tab', tab),
   publicKeys: PUBLIC_KEYS,
   createPublicKey: `${PUBLIC_KEYS}/create`,
   publicKey: (id: string) => `${PUBLIC_KEYS}/${encodeURIComponent(id)}`,
