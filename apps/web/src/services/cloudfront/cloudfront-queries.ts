@@ -60,17 +60,19 @@ export const cloudFrontKeys = {
   originOptions: (kind: OriginOptionKind) => ['cloudfront', 'origin-options', kind] as const,
 };
 
-/**
- * Distributions, the resources that say which distributions use them, and the count on the
- * dashboard.
- */
-export const DISTRIBUTION_CHANGE_KEYS: readonly QueryKey[] = [
-  cloudFrontKeys.distributions,
+/** The resources that say which distributions use them, and the count on the dashboard. */
+const DISTRIBUTION_USE_KEYS: readonly QueryKey[] = [
   cloudFrontKeys.accessControls,
   cloudFrontKeys.policies,
   cloudFrontKeys.functions,
   cloudFrontKeys.keyGroups,
   queryKeys.services,
+];
+
+/** Everything that a change of a distribution can change. */
+export const DISTRIBUTION_CHANGE_KEYS: readonly QueryKey[] = [
+  cloudFrontKeys.distributions,
+  ...DISTRIBUTION_USE_KEYS,
 ];
 
 async function invalidateAll(
@@ -141,6 +143,10 @@ export function useDeleteDistribution(): UseMutationResult<void, ApiError, strin
       refreshAfterDelete(queryClient, cloudFrontKeys.distribution(id), [
         ...DISTRIBUTION_CHANGE_KEYS,
       ]),
+    // It can be gone in spite of the error. Its own page is left as it is: "not found" there would
+    // take the place of the dialog that says what went wrong.
+    onError: () =>
+      invalidateAll(queryClient, [cloudFrontKeys.distributionList, ...DISTRIBUTION_USE_KEYS]),
   });
 }
 

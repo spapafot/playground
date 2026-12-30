@@ -86,7 +86,7 @@ The API is mounted at `/api/cloudfront`.
 - One distribution can be selected at a time. The console takes several.
 - The console's filter for the type and its column "Pricing plan" are left out, because every distribution here is a standard one that is paid as you go.
 - Dialog "Disable distribution?": "Are you sure you want to disable this 1 distribution? When it's disabled, the distribution is offline and cannot respond to requests. You can enable the distribution later to restore it." and the ID. Buttons "Cancel", "Disable".
-- Dialog "Delete distribution?": "Are you sure you want to permanently delete this distribution?" and the ID. Buttons "Cancel", "Delete".
+- Dialog "Delete distribution?": "Are you sure you want to permanently delete this distribution?" and the ID. Buttons "Cancel", "Delete". When the distribution is gone but its log destinations are not, the dialog says so and the list drops the row (convention).
 - "Enable" acts without a dialog.
 
 ## Create distribution

@@ -134,6 +134,28 @@ describe('DistributionsPage', () => {
     });
   });
 
+  it('should drop the row of one that is gone, and say what of it is still there', async () => {
+    const message = 'The distribution was deleted. Its log destinations were not: Busy';
+    let isDeleted = false;
+    mockApi({
+      [LIST]: () => ({ body: { distributions: isDeleted ? [] : [disabledRow] } }),
+      [`DELETE ${LIST}/${DISTRIBUTION_ID}`]: () => {
+        isDeleted = true;
+        return { status: 503, body: errorBody('Busy', message) };
+      },
+    });
+    const user = await selectRow();
+
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
+
+    await expectErrorInDialog('Delete distribution?', {
+      header: 'Failed to delete distribution',
+      message,
+    });
+    expect(await screen.findByText('No distributions')).toBeInTheDocument();
+  });
+
   it('should show in the dialog why a distribution was not deleted', async () => {
     const message = 'The distribution you are trying to delete has not been disabled.';
     mockApi({
