@@ -8,12 +8,11 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { CopyableValue } from '../../../components/CopyableValue';
 import { RouterLink } from '../../../components/RouterLink';
+import { WebAclLink } from '../../../components/WebAclLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
 import { formatDateTime } from '../../../utils/format';
-import { resourceHref } from '../../resource-pages';
-import { wafKeyFromArn } from '../../waf/waf-paths';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useApigatewayAccount } from '../apigateway-queries';
 import type { AccountSettings } from '../apigateway-types';
@@ -43,13 +42,6 @@ function throttlingItems(stage: RestStageDetail, account: AccountSettings | unde
     { label: 'Rate', value: rate == null ? EMPTY_VALUE : `${rate} requests per second` },
     { label: 'Burst', value: burst == null ? EMPTY_VALUE : `${burst} requests` },
   ];
-}
-
-function WebAclValue({ arn }: { arn: string | null }) {
-  if (!arn) return EMPTY_VALUE;
-  const name = wafKeyFromArn(arn)?.name ?? arn;
-  const href = resourceHref(arn);
-  return href ? <RouterLink href={href}>{name}</RouterLink> : name;
 }
 
 /** Where API Gateway writes a stage's execution logs. */
@@ -180,7 +172,10 @@ export function StageDetail({ apiId, stageName, onDelete }: StageDetailProps) {
                 EMPTY_VALUE
               ),
             },
-            { label: 'Web ACL', value: <WebAclValue arn={stage.webAclArn} /> },
+            {
+              label: 'Web ACL',
+              value: stage.webAclArn ? <WebAclLink arn={stage.webAclArn} /> : EMPTY_VALUE,
+            },
             { label: 'Canary', value: stage.canary ? 'On' : 'Off' },
             { label: 'Created', value: formatDateTime(stage.createdDate) },
             { label: 'Last updated', value: formatDateTime(stage.lastUpdatedDate) },
