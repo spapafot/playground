@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { changedElsewhere } from '../../../test/changed-elsewhere';
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { createRestApiDetail, createRestStage } from '../apigateway-test-data';
 import {
   createAccount,
@@ -18,6 +18,8 @@ const STAGES_PATH = `/apigateway/apis/rest/${restApi.id}/stages`;
 const API_PATH = `/api/apigateway/rest-apis/${restApi.id}`;
 const STAGE_API_PATH = `${API_PATH}/stages/prod`;
 const prodDetail = createRestStageDetail({ name: 'prod', variables: { color: 'blue' } });
+const WEB_ACLS_PATH = '/api/ec2/load-balancers/web-acls';
+const WEB_ACL_ARN = 'arn:aws:wafv2:us-east-1:000000000000:regional/webacl/shop-acl/1a';
 
 function mockStageApi(
   detail: RestStageDetail = prodDetail,
@@ -49,6 +51,9 @@ function mockStageApi(
           },
         ],
       },
+    },
+    [WEB_ACLS_PATH]: {
+      body: { webAcls: [{ name: 'shop-acl', arn: WEB_ACL_ARN, description: null }] },
     },
     ...overrides,
   });
@@ -103,6 +108,62 @@ describe('EditStagePage', () => {
     expect(await screen.findByText('Successfully updated stage prod.')).toBeInTheDocument();
     const [body] = getRequestBodies(fetchMock, 'PUT', `${STAGE_API_PATH}/settings`);
     expect(body).toEqual({ clientCertificateId: 'cert01' });
+  });
+
+  it('should put a web ACL in front of the stage', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockStageApi();
+    renderApp(`${STAGES_PATH}/prod/edit`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: /^Web ACL/ }));
+    await user.click(await screen.findByRole('option', { name: 'shop-acl' }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated stage prod.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${STAGE_API_PATH}/settings`)).toEqual([
+      { webAclArn: WEB_ACL_ARN },
+    ]);
+  });
+
+  it('should take the web ACL off', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockStageApi({ ...prodDetail, webAclArn: WEB_ACL_ARN });
+    renderApp(`${STAGES_PATH}/prod/edit`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: /^Web ACL shop-acl/ }));
+    await user.click(await screen.findByRole('option', { name: 'None' }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated stage prod.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${STAGE_API_PATH}/settings`)).toEqual([
+      { webAclArn: null },
+    ]);
+  });
+
+  it('should keep the web ACL and save the rest when the list cannot be loaded', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockStageApi({ ...prodDetail, webAclArn: WEB_ACL_ARN }, null, {
+      [WEB_ACLS_PATH]: { status: 503, body: errorBody('EMULATOR_UNREACHABLE', 'Gone.') },
+    });
+    renderApp(`${STAGES_PATH}/prod/edit`);
+    expect(await screen.findByRole('button', { name: /^Web ACL shop-acl/ })).toBeVisible();
+
+    // Act
+    await user.type(screen.getByRole('textbox', { name: /^Stage description/ }), 'Live');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated stage prod.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${STAGE_API_PATH}/settings`)).toEqual([
+      { description: 'Live' },
+    ]);
   });
 
   it('should open with the stored settings and send only the limit that changed', async () => {

@@ -97,6 +97,21 @@ describe('RestStagesPage', () => {
     );
   });
 
+  it('should link the web ACL of the stage', async () => {
+    // Arrange
+    const webAclArn = 'arn:aws:wafv2:us-east-1:000000000000:regional/webacl/shop-acl/1a';
+    mockStagesApi([prodStage], { detail: { ...prodDetail, webAclArn } });
+
+    // Act
+    renderApp(`${STAGES_PATH}?stage=prod`);
+
+    // Assert
+    expect(await screen.findByRole('link', { name: 'shop-acl' })).toHaveAttribute(
+      'href',
+      '/waf/web-acls?webAcl=regional%2Fshop-acl%2F1a',
+    );
+  });
+
   it('should ask to choose a stage until one is chosen', async () => {
     // Arrange
     const user = userEvent.setup();

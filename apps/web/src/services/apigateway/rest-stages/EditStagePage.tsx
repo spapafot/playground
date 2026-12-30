@@ -16,6 +16,7 @@ import { useLoadedState } from '../../../api/use-loaded-state';
 import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { FormActions } from '../../../components/FormActions';
 import { RouterLink } from '../../../components/RouterLink';
+import { WebAclField } from '../../../components/WebAclField';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useApigatewayAccount } from '../apigateway-queries';
 import { ClientCertificateSelect } from '../client-certificates/ClientCertificateSelect';
@@ -122,6 +123,14 @@ function EditStageForm({ apiId, stage, account }: EditStageFormProps) {
                 />
               </FormField>
             </SpaceBetween>
+          </Container>
+          <Container header={<Header variant="h2">Web application firewall (AWS WAF)</Header>}>
+            <WebAclField
+              value={values.webAclArn}
+              isOptional
+              description="The web ACL checks each request before the stage answers it."
+              onChange={(webAclArn) => change({ webAclArn })}
+            />
           </Container>
           <Container
             header={
@@ -233,6 +242,7 @@ function EditStageForm({ apiId, stage, account }: EditStageFormProps) {
                 <SpaceBetween size="l">
                   <FormField
                     label="Access log destination ARN"
+                    description="A log group gets lines only while Settings has a CloudWatch Logs role. The name of a Firehose stream has to begin with amazon-apigateway-."
                     errorText={shown.accessLogDestinationArn}
                   >
                     <Input
@@ -277,7 +287,7 @@ function EditStageContent(loaded: LoadedStage) {
   return <EditStageForm {...loaded} account={account.data} />;
 }
 
-/** Built without a capture: the console's Edit stage, without cache and firewall settings. */
+/** Built without a capture: the console's Edit stage, without the cache settings. */
 export function EditStagePage() {
   return <StageLoader>{(loaded) => <EditStageContent {...loaded} />}</StageLoader>;
 }

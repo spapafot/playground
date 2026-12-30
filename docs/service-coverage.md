@@ -17,7 +17,7 @@ What Playground has built of each service's AWS console, and what is missing. Ch
 | [IAM](service-coverage/iam.md)                            | 51    | 3       | 0       | 4             | 3            |
 | [CloudWatch](service-coverage/cloudwatch.md)              | 71    | 3       | 0       | 2             | 12           |
 | [Lambda](service-coverage/lambda.md)                      | 60    | 1       | 0       | 1             | 5            |
-| [API Gateway](service-coverage/apigateway.md)             | 46    | 2       | 0       | 0             | 1            |
+| [API Gateway](service-coverage/apigateway.md)             | 47    | 2       | 0       | 0             | 1            |
 | [EC2](service-coverage/ec2.md)                            | 188   | 5       | 0       | 11            | 35           |
 | [VPC](service-coverage/vpc.md)                            | 99    | 1       | 0       | 17            | 24           |
 | [Route 53](service-coverage/route53.md)                   | 58    | 0       | 0       | 1             | 6            |

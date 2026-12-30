@@ -7,6 +7,7 @@ import { ACMClient } from '@aws-sdk/client-acm';
 import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { IAMClient } from '@aws-sdk/client-iam';
 import { LambdaClient } from '@aws-sdk/client-lambda';
+import { WAFV2Client } from '@aws-sdk/client-wafv2';
 import type { ServiceModule } from '../service-module.js';
 import type { ApigatewayContext } from './apigateway-context.js';
 import { createAccountService } from './account/account-service.js';
@@ -70,6 +71,7 @@ export const apigatewayModule: ServiceModule = {
         'apigateway-cloudwatch',
         (baseConfig) => new CloudWatchClient(baseConfig),
       ),
+      wafv2: clients.provider('apigateway-wafv2', (baseConfig) => new WAFV2Client(baseConfig)),
       executeApiBaseUrl: new URL(EXECUTE_API_PATH, config.emulatorEndpoint).toString(),
       region: config.region,
     };

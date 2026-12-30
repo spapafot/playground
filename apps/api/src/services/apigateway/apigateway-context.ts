@@ -8,6 +8,7 @@ import type { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-
 import type { IAMClient } from '@aws-sdk/client-iam';
 import type { LambdaClient } from '@aws-sdk/client-lambda';
 import type { S3Client } from '@aws-sdk/client-s3';
+import type { WAFV2Client } from '@aws-sdk/client-wafv2';
 
 /**
  * What every API Gateway area receives. Each getter returns a client that is rebuilt after an
@@ -34,6 +35,8 @@ export interface ApigatewayContext {
   s3: () => S3Client;
   /** The AWS/ApiGateway metrics of deployed APIs. */
   cloudwatch: () => CloudWatchClient;
+  /** The web ACLs of REST API stages. */
+  wafv2: () => WAFV2Client;
   /** Where the emulator serves deployed APIs: <endpoint>/_aws/execute-api. */
   executeApiBaseUrl: string;
   /** The one Region the emulator serves, for example us-east-1. */

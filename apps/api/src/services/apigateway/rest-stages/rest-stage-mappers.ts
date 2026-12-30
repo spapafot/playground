@@ -47,6 +47,8 @@ export interface RestStageDetail extends RestStage {
   variables: Record<string, string>;
   tracingEnabled: boolean;
   clientCertificateId: string | null;
+  /** The web ACL of AWS WAF that checks the requests to the stage. */
+  webAclArn: string | null;
   logging: StageLogging;
   throttling: StageThrottling;
   accessLog: AccessLogSettings | null;
@@ -58,6 +60,7 @@ export interface StageSettingsInput {
   description?: string;
   tracingEnabled?: boolean;
   clientCertificateId?: string | null;
+  webAclArn?: string | null;
   logging?: Partial<StageLogging>;
   throttling?: { rateLimit?: number; burstLimit?: number } | null;
   accessLog?: Partial<AccessLogSettings> | null;
@@ -108,6 +111,7 @@ export function toRestStageDetail(stage: Stage, invokeUrl: string): RestStageDet
     variables: stage.variables ?? {},
     tracingEnabled: stage.tracingEnabled ?? false,
     clientCertificateId: stage.clientCertificateId || null,
+    webAclArn: stage.webAclArn || null,
     logging: {
       level: toLoggingLevel(settings?.loggingLevel),
       dataTrace: settings?.dataTraceEnabled ?? false,
