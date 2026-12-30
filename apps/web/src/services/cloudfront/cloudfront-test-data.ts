@@ -193,11 +193,15 @@ export function mockCloudFront(
  * A distribution that was changed elsewhere while its form was open: the first save is refused,
  * and every read from then on answers `changed`.
  */
-export function mockChangedElsewhere(savePath: string, changed: DistributionDetail) {
+export function mockChangedElsewhere(
+  savePath: string,
+  changed: DistributionDetail,
+  opened: DistributionDetail = sampleDistribution,
+) {
   let hasChanged = false;
   return mockCloudFront({
     [DISTRIBUTION_API]: () => ({
-      body: { distribution: hasChanged ? changed : sampleDistribution },
+      body: { distribution: hasChanged ? changed : opened },
     }),
     [`PUT ${DISTRIBUTION_API}${savePath}`]: ({ body }: MockApiRequest) => {
       if (hasChanged && body !== undefined) return { status: 204 };

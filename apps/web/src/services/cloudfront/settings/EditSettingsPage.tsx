@@ -135,6 +135,7 @@ function EditSettingsForm({ distribution }: { distribution: DistributionDetail }
       'Price class': PRICE_CLASS_LABELS[shown.priceClass] ?? shown.priceClass,
       'Supported HTTP versions': HTTP_VERSION_LABELS[fromSettingsValues(shown).httpVersion] ?? '',
       'Custom SSL certificate': shown.certificateArn ?? '',
+      'Security policy': fromSettingsValues(shown).minimumProtocolVersion ?? '',
     }),
   });
 

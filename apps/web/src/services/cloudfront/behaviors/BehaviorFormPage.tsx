@@ -9,7 +9,7 @@ import { useSearchParams } from 'react-router-dom';
 
 import { InfoLink } from '../../../components/InfoLink';
 import { cloudFrontApi } from '../cloudfront-api';
-import { behaviorLabel, VIEWER_PROTOCOL_LABELS } from '../cloudfront-format';
+import { behaviorLabel } from '../cloudfront-format';
 import { cloudFrontPaths } from '../cloudfront-paths';
 import type { Behavior, DistributionDetail } from '../cloudfront-types';
 import { AdditionalSettings } from '../distribution/AdditionalSettings';
@@ -19,6 +19,7 @@ import { usePartForm } from '../distribution/use-part-form';
 import {
   type BehaviorErrors,
   type BehaviorValues,
+  describeBehavior,
   fromBehaviorValues,
   reapplyBehavior,
   toBehaviorValues,
@@ -65,22 +66,7 @@ function BehaviorForm({ distribution, editedPattern }: BehaviorFormProps) {
     nameOf: ({ pathPattern }) => behaviorLabel(pathPattern),
     backPath: cloudFrontPaths.distribution(distributionId, 'behaviors'),
     reapply: reapplyBehavior,
-    describe: (shown) => ({
-      'Path pattern': isDefault ? '' : shown.pathPattern,
-      'Origin and origin groups': shown.targetOriginId,
-      'Compress objects automatically': shown.isCompressed ? 'Yes' : 'No',
-      'Viewer protocol policy':
-        VIEWER_PROTOCOL_LABELS[shown.viewerProtocolPolicy] ?? shown.viewerProtocolPolicy,
-      'Allowed HTTP methods': shown.allowedMethods.join(', '),
-      'Cache policy': shown.usesPolicies
-        ? (policyName('cachePolicies', shown.cachePolicyId) ?? '')
-        : 'Legacy cache settings',
-      'Origin request policy':
-        policyName('originRequestPolicies', shown.originRequestPolicyId) ?? '',
-      'Response headers policy':
-        policyName('responseHeadersPolicies', shown.responseHeadersPolicyId) ?? '',
-      'Smooth streaming': shown.isSmoothStreaming ? 'Yes' : 'No',
-    }),
+    describe: (shown) => describeBehavior(shown, policyName),
   });
   const fields = { values, errors, onChange: change };
 

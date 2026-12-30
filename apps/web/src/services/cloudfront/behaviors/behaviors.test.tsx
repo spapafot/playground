@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, renderApp } from '../../../test/test-utils';
 import {
+  ALL_VIEWER_EXCEPT_HOST,
   defaultBehavior,
   DISTRIBUTION_API,
   DISTRIBUTION_PATH,
@@ -141,6 +142,96 @@ describe('the form of a behavior', () => {
       ...changed,
       viewerProtocolPolicy: 'allow-all',
       loaded: changed,
+    });
+  });
+});
+
+describe('the form of a behavior that was changed elsewhere', () => {
+  const EDIT_LEGACY = `${DISTRIBUTION_PATH}/behaviors/edit?pattern=%2Fold%2F*`;
+
+  /** Saves what `edit` does in the form of the behavior, twice when the first save is refused. */
+  async function saveOver(opened: Behavior, changed: Behavior, edit: (user: UserEvent) => unknown) {
+    const fetchMock = mockChangedElsewhere(
+      '/behaviors',
+      { ...sampleDistribution, behaviors: [changed, defaultBehavior] },
+      { ...sampleDistribution, behaviors: [opened, defaultBehavior] },
+    );
+    renderApp(EDIT_LEGACY);
+    await screen.findByRole('textbox', { name: /^Path pattern/ });
+    const user = userEvent.setup();
+    await edit(user);
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await screen.findByText(/^The behavior changed since/);
+    return async () => {
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await waitFor(() => expect(getRequestBodies(fetchMock, 'PUT', BEHAVIORS)).toHaveLength(2));
+      return getRequestBodies(fetchMock, 'PUT', BEHAVIORS)[1];
+    };
+  }
+
+  it('should name every legacy cache setting that the next save replaces', async () => {
+    const changed: Behavior = {
+      ...legacyBehavior,
+      legacyCache: {
+        headers: ['Accept', 'Origin'],
+        queryStrings: 'all',
+        queryStringNames: [],
+        cookies: 'none',
+        cookieNames: [],
+        minTtl: 5,
+        defaultTtl: 60,
+        maxTtl: 600,
+      },
+    };
+
+    const saveAgain = await saveOver(legacyBehavior, changed, (user) =>
+      user.type(screen.getByRole('textbox', { name: /^Maximum TTL/ }), '0'),
+    );
+
+    for (const text of [
+      'Headers: Accept, Origin',
+      'Query strings: All',
+      'Cookies: None',
+      'Minimum TTL: 5',
+    ]) {
+      expect(screen.getByText(text)).toBeInTheDocument();
+    }
+    expect(screen.queryByText(/^Default TTL: /)).not.toBeInTheDocument();
+    expect(await saveAgain()).toEqual({
+      ...legacyBehavior,
+      legacyCache: { ...legacyBehavior.legacyCache, maxTtl: 6000 },
+      loaded: changed,
+    });
+  });
+
+  it('should name the methods to cache that the next save replaces', async () => {
+    const methods = ['GET', 'HEAD', 'OPTIONS'];
+    const opened = { ...legacyBehavior, allowedMethods: methods };
+
+    const saveAgain = await saveOver(opened, { ...opened, cachedMethods: methods }, (user) =>
+      user.click(screen.getByRole('radio', { name: /DELETE$/ })),
+    );
+
+    expect(screen.getByText('Cache HTTP methods: GET, HEAD, OPTIONS')).toBeInTheDocument();
+    expect(await saveAgain()).toMatchObject({ cachedMethods: ['GET', 'HEAD'] });
+  });
+
+  it('should keep a new policy, and name the legacy settings that took the place of the policies', async () => {
+    const opened: Behavior = { ...defaultBehavior, pathPattern: '/old/*' };
+
+    const saveAgain = await saveOver(opened, legacyBehavior, (user) =>
+      choose(user, /^Origin request policy/, /^AllViewerExceptHostHeader/),
+    );
+
+    expect(
+      screen.getByText('Cache key and origin requests: Legacy cache settings'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Headers: Accept-Language')).toBeInTheDocument();
+    expect(await saveAgain()).toMatchObject({
+      targetOriginId: legacyBehavior.targetOriginId,
+      cachePolicyId: opened.cachePolicyId,
+      originRequestPolicyId: ALL_VIEWER_EXCEPT_HOST,
+      legacyCache: null,
     });
   });
 });

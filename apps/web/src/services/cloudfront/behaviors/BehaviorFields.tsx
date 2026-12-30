@@ -8,7 +8,13 @@ import Textarea from '@cloudscape-design/components/textarea';
 
 import { InfoLink } from '../../../components/InfoLink';
 import { VIEWER_PROTOCOL_LABELS } from '../cloudfront-format';
-import { type BehaviorErrors, type BehaviorValues, METHOD_SETS } from './behavior-form';
+import {
+  type BehaviorErrors,
+  type BehaviorValues,
+  CACHE_MODE_LABELS,
+  METHOD_SETS,
+  OBJECT_CACHING_LABELS,
+} from './behavior-form';
 import { PolicySelect } from './PolicySelect';
 
 const POLICIES = 'policies';
@@ -183,8 +189,8 @@ function LegacyCacheFields({ values, errors, onChange }: BehaviorFieldsProps) {
         <RadioGroup
           value={values.usesOriginTtls ? ORIGIN_TTLS : CUSTOM_TTLS}
           items={[
-            { value: ORIGIN_TTLS, label: 'Use origin cache headers' },
-            { value: CUSTOM_TTLS, label: 'Customize' },
+            { value: ORIGIN_TTLS, label: OBJECT_CACHING_LABELS.origin },
+            { value: CUSTOM_TTLS, label: OBJECT_CACHING_LABELS.custom },
           ]}
           onChange={({ detail }) => onChange({ usesOriginTtls: detail.value === ORIGIN_TTLS })}
         />
@@ -211,8 +217,8 @@ export function CacheKeyFields(props: BehaviorFieldsProps) {
         ariaLabel="Cache key and origin requests"
         value={values.usesPolicies ? POLICIES : LEGACY}
         items={[
-          { value: POLICIES, label: 'Cache policy and origin request policy (recommended)' },
-          { value: LEGACY, label: 'Legacy cache settings' },
+          { value: POLICIES, label: CACHE_MODE_LABELS.policies },
+          { value: LEGACY, label: CACHE_MODE_LABELS.legacy },
         ]}
         onChange={({ detail }) => onChange({ usesPolicies: detail.value === POLICIES })}
       />

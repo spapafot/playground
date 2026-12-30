@@ -103,4 +103,20 @@ describe('EditSettingsPage', () => {
       loaded: changed,
     });
   });
+
+  it('should name the security policy that goes with the certificate', async () => {
+    const opened = { ...settings, certificateArn, minimumProtocolVersion: 'TLSv1.2_2021' };
+    const changed = { ...opened, minimumProtocolVersion: 'TLSv1.3_2025' };
+    mockChangedElsewhere(
+      '/settings',
+      { ...sampleDistribution, settings: changed },
+      { ...sampleDistribution, settings: opened },
+    );
+    const user = await openForm();
+
+    await user.click(screen.getByRole('button', { name: 'Remove certificate' }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText('Security policy: TLSv1.3_2025')).toBeInTheDocument();
+  });
 });

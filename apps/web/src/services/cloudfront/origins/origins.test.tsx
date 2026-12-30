@@ -165,6 +165,30 @@ describe('the form of an origin', () => {
     });
   });
 
+  it('should name the settings of the connection that the next save replaces', async () => {
+    const changed = {
+      ...customOrigin,
+      protocolPolicy: 'https-only',
+      httpsPort: 8443,
+      sslProtocols: ['TLSv1.1', 'TLSv1.2'],
+    };
+    mockChangedElsewhere('/origins', { ...sampleDistribution, origins: [bucketOrigin, changed] });
+    const user = await openForm(EDIT_CUSTOM);
+
+    await user.clear(screen.getByRole('textbox', { name: /^HTTP port/ }));
+    await user.type(screen.getByRole('textbox', { name: /^HTTP port/ }), '8080');
+    await user.click(screen.getByRole('radio', { name: 'SSLv3' }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    for (const text of [
+      'Protocol: HTTPS only',
+      'HTTPS port: 8443',
+      'Minimum Origin SSL protocol: TLSv1.2, TLSv1.1',
+    ]) {
+      expect(await screen.findByText(text)).toBeInTheDocument();
+    }
+  });
+
   it('should say so when the origin is gone', async () => {
     mockCloudFront();
 

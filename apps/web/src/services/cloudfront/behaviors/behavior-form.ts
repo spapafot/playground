@@ -1,5 +1,6 @@
-import { errorsOfChanges, reapplyFields } from '../../../utils/edited-form';
-import type { Behavior, LegacyCacheSettings } from '../cloudfront-types';
+import { errorsOfChanges, type FieldTexts, reapplyFields } from '../../../utils/edited-form';
+import { VIEWER_PROTOCOL_LABELS } from '../cloudfront-format';
+import type { Behavior, LegacyCacheSettings, PolicyOptions } from '../cloudfront-types';
 
 const MAX_PATTERN_LENGTH = 255;
 const PATH_PATTERN = /^[A-Za-z0-9_\-.*$/~"'@:+&?]+$/;
@@ -14,6 +15,12 @@ export const READ_METHODS = ['GET', 'HEAD'];
 export const ALL_METHODS = ['GET', 'HEAD', OPTIONS, 'PUT', 'POST', 'PATCH', 'DELETE'];
 /** CloudFront takes only these three sets. */
 export const METHOD_SETS = [READ_METHODS, [...READ_METHODS, OPTIONS], ALL_METHODS];
+
+export const CACHE_MODE_LABELS = {
+  policies: 'Cache policy and origin request policy (recommended)',
+  legacy: 'Legacy cache settings',
+};
+export const OBJECT_CACHING_LABELS = { origin: 'Use origin cache headers', custom: 'Customize' };
 
 /** What the console means with "Use origin cache headers". */
 const ORIGIN_TTLS = { minTtl: 0, defaultTtl: 86_400, maxTtl: 31_536_000 };
@@ -147,22 +154,75 @@ function toLegacyCache(values: BehaviorValues): LegacyCacheSettings {
   };
 }
 
+function cachedMethodsOf({ cachesOptions, allowedMethods }: BehaviorValues): string[] {
+  return cachesOptions && allowedMethods.includes(OPTIONS)
+    ? [...READ_METHODS, OPTIONS]
+    : READ_METHODS;
+}
+
 /** `isDefault` is the behavior without a path pattern. */
 export function fromBehaviorValues(values: BehaviorValues, isDefault: boolean): Behavior {
   const { usesPolicies } = values;
-  const cachesOptions = values.cachesOptions && values.allowedMethods.includes(OPTIONS);
   return {
     pathPattern: isDefault ? null : values.pathPattern.trim(),
     targetOriginId: values.targetOriginId,
     isCompressed: values.isCompressed,
     viewerProtocolPolicy: values.viewerProtocolPolicy,
     allowedMethods: values.allowedMethods,
-    cachedMethods: cachesOptions ? [...READ_METHODS, OPTIONS] : READ_METHODS,
+    cachedMethods: cachedMethodsOf(values),
     cachePolicyId: usesPolicies ? values.cachePolicyId : null,
     originRequestPolicyId: usesPolicies ? values.originRequestPolicyId : null,
     responseHeadersPolicyId: values.responseHeadersPolicyId,
     legacyCache: usesPolicies ? null : toLegacyCache(values),
     isSmoothStreaming: values.isSmoothStreaming,
+  };
+}
+
+function describeLegacyCache(values: BehaviorValues): FieldTexts {
+  const namesOf = (choice: 'none' | 'some' | 'all', names: string) => {
+    if (choice === 'some') return linesOf(names).join(', ');
+    return choice === 'all' ? 'All' : 'None';
+  };
+  return {
+    Headers: namesOf(values.headers, values.headerNames),
+    'Query strings': namesOf(values.queryStrings, values.queryStringNames),
+    Cookies: namesOf(values.cookies, values.cookieNames),
+    'Object caching': OBJECT_CACHING_LABELS[values.usesOriginTtls ? 'origin' : 'custom'],
+    ...(!values.usesOriginTtls && {
+      'Minimum TTL': values.minTtl,
+      'Maximum TTL': values.maxTtl,
+      'Default TTL': values.defaultTtl,
+    }),
+  };
+}
+
+/**
+ * What the fields say. It names each member of a group that is saved together, because a save can
+ * replace one that the user didn't touch.
+ */
+export function describeBehavior(
+  values: BehaviorValues,
+  policyName: (kind: keyof PolicyOptions, id: string | null) => string | null,
+): FieldTexts {
+  return {
+    'Path pattern': values.pathPattern,
+    'Origin and origin groups': values.targetOriginId,
+    'Compress objects automatically': values.isCompressed ? 'Yes' : 'No',
+    'Viewer protocol policy':
+      VIEWER_PROTOCOL_LABELS[values.viewerProtocolPolicy] ?? values.viewerProtocolPolicy,
+    'Allowed HTTP methods': values.allowedMethods.join(', '),
+    'Cache HTTP methods': cachedMethodsOf(values).join(', '),
+    'Cache key and origin requests': CACHE_MODE_LABELS[values.usesPolicies ? 'policies' : 'legacy'],
+    ...(values.usesPolicies
+      ? {
+          'Cache policy': policyName('cachePolicies', values.cachePolicyId) ?? '',
+          'Origin request policy':
+            policyName('originRequestPolicies', values.originRequestPolicyId) ?? '',
+        }
+      : describeLegacyCache(values)),
+    'Response headers policy':
+      policyName('responseHeadersPolicies', values.responseHeadersPolicyId) ?? '',
+    'Smooth streaming': values.isSmoothStreaming ? 'Yes' : 'No',
   };
 }
 
@@ -237,6 +297,7 @@ export function reapplyBehavior(
     [
       'usesPolicies',
       'cachePolicyId',
+      'originRequestPolicyId',
       'headers',
       'headerNames',
       'queryStrings',
