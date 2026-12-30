@@ -1,0 +1,34 @@
+/* The search box takes what the three filters beside it leave. They wrap on a narrow page. */
+.pg-r53-record-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.pg-r53-record-filters > * {
+  flex: 0 1 8.5rem;
+  min-inline-size: 6rem;
+}
+
+.pg-r53-record-filters > :first-child {
+  flex: 1 1 14rem;
+}
+
+/* One value on each line, as they are stored. A long TXT value breaks inside of a word. */
+.pg-r53-record-value {
+  max-inline-size: 28rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * A long key would make a row as high as the page. Only where a record can be selected: its panel
+ * then shows all of it.
+ */
+.pg-r53-records-with-panel .pg-r53-record-value-cell {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+}

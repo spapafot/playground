@@ -270,7 +270,7 @@ A button that saves outside `FormActions` and `FormModal` goes inside `DoubleCli
 
 ### Metric graphs
 
-- `MetricChart` draws CloudWatch-style time series (Cloudscape `LineChart`, UTC ticks, optional threshold lines). Its empty state is the console's "No data available." / "Try adjusting the dashboard time range."
+- `MetricChart` draws CloudWatch-style time series (Cloudscape `LineChart`, UTC ticks, optional threshold lines, `yDomain` for a fixed y axis). Its empty state is the console's "No data available." / "Try adjusting the dashboard time range."
 - Every API route that returns metric data answers with `MetricSeries` (`{ id, label, points: [{ timestamp, value }] }`, ascending), so any page can graph it.
 - `MetricTimeRangeControl` is the console's "1h 3h 12h 1d 3d 1w" control; `metricTimeWindow()` (`metric-time-range.ts`) turns a range into start, end and the period to aggregate by (60 s up to 3h, 300 s up to 1d, 900 s for 3d, 3600 s for 1w).
 - Charts load only on lazy pages, so the main chunk does not grow.
