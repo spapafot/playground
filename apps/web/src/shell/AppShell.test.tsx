@@ -313,6 +313,26 @@ describe('AppShell', () => {
       await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'true'));
     });
 
+    it('should leave the side navigation closed after the panel when the user had closed it', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi(webAclRoutes);
+      renderApp(wafPaths.webAcls);
+      const toggle = await screen.findByRole('button', TOGGLE);
+      await user.click(screen.getByRole('button', { name: 'Close service navigation' }));
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await user.click(await screen.findByRole('link', { name: 'shop' }));
+
+      // Act
+      await user.click(await screen.findByRole('button', { name: 'Close panel' }));
+
+      // Assert
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: 'Close panel' })).not.toBeInTheDocument(),
+      );
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    });
+
     it('should keep the side navigation that the user opened for the next panel', async () => {
       // Arrange
       const user = userEvent.setup();

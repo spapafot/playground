@@ -424,6 +424,32 @@ describe('useSplitPanel', () => {
         // Assert
         expect(screen.getByRole('textbox', input)).toHaveValue('');
       });
+
+      it('should keep the input when a page with a content key mounts anew', async () => {
+        // Arrange
+        function BuilderPage() {
+          useSplitPanel({ ...FORM, contentKey: 'test-window' });
+          return null;
+        }
+        function BuilderShell({ savedCount }: { savedCount: number }) {
+          const { contextValue, layoutProps } = useSplitPanelController();
+          return (
+            <SplitPanelContext.Provider value={contextValue}>
+              <SplitPanelLayout {...layoutProps} content={<BuilderPage key={savedCount} />} />
+            </SplitPanelContext.Provider>
+          );
+        }
+        const { rerender } = render(<BuilderShell savedCount={0} />);
+        const input = screen.getByRole('textbox', { name: 'Name', hidden: true });
+        fireEvent.change(input, { target: { value: 'typed' } });
+
+        // Act
+        rerender(<BuilderShell savedCount={1} />);
+
+        // Assert
+        expect(screen.getByRole('textbox', { name: 'Name', hidden: true })).toBe(input);
+        expect(input).toHaveValue('typed');
+      });
     });
 
     it('should mount the content only when it is in the page, where it can take the focus', () => {
@@ -457,6 +483,27 @@ describe('useSplitPanel', () => {
       // Assert
       expect(screen.getByRole('button', { name: 'Open it' })).toBeInTheDocument();
       expect(screen.getByText('Rules')).toBeInTheDocument();
+    });
+
+    it('should show the next row after the content of one row failed', () => {
+      // Arrange
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      function RowDetails({ name }: { name: string }) {
+        if (name === 'broken') throw new Error('Broken');
+        return <p>{`Details of ${name}`}</p>;
+      }
+      const panelOf = (name: string) => ({
+        ...HALF,
+        header: name,
+        content: <RowDetails name={name} />,
+      });
+      const { rerender } = render(<PanelShell panel={panelOf('broken')} />);
+
+      // Act
+      rerender(<PanelShell panel={panelOf('sound')} />);
+
+      // Assert
+      expect(screen.getByText('Details of sound')).toBeInTheDocument();
     });
 
     it('should leave out the gear when the page asks for that', async () => {

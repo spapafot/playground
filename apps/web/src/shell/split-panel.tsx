@@ -38,6 +38,11 @@ export interface SplitPanelDefinition {
    * same option of a route does this for a whole page.
    */
   closesNavigation?: boolean;
+  /**
+   * Keeps the content mounted while its page mounts anew, as a form with a new key does. Without it
+   * each page that shows a panel starts its content anew.
+   */
+  contentKey?: string;
   /** Runs when the user closes the panel, for a page that keeps the open panel in its address. */
   onClose?: () => void;
 }
@@ -59,8 +64,8 @@ type Listener = () => void;
 
 interface SplitPanelStore {
   getPanel: () => SplitPanelDefinition | null;
-  /** Another owner is another page or part of a page, whose content starts with new state. */
-  getOwner: () => string | null;
+  /** Another key is another content, which starts with new state: that of another page, for example. */
+  getContentKey: () => string | null;
   /** Holds the content of every panel, wherever the panel is. */
   contentElement: HTMLElement;
   isContentPlaced: () => boolean;
@@ -153,7 +158,7 @@ function createSplitPanelStore(
 
   return {
     getPanel: () => panel,
-    getOwner: () => owner,
+    getContentKey: () => panel?.contentKey ?? owner,
     contentElement,
     isContentPlaced: () => contentElement.isConnected,
     placeContent,
@@ -199,19 +204,29 @@ function PlacedContent({ store }: { store: SplitPanelStore }) {
   return panel && wasPlaced ? panel.content : null;
 }
 
-/** React writes the error to the browser console itself. */
-function ignoreError(): void {}
-
 /**
  * The content of the panel. Cloudscape mounts a panel anew when it moves between the side and the
  * bottom, which would lose the input in it. So the content renders beside the layout, into an
  * element of its own that only changes its place. The layout's error boundary doesn't reach it there.
  */
 function SplitPanelContent({ store }: { store: SplitPanelStore }) {
-  const owner = useSyncExternalStore(store.subscribe, store.getOwner);
-  if (owner === null) return null;
+  const contentKey = useSyncExternalStore(store.subscribe, store.getContentKey);
+  const header = useSyncExternalStore(store.subscribe, () => store.getPanel()?.header);
+  // An error stays with the row that has it: the next row, with another header, starts anew
+  const [failedHeader, setFailedHeader] = useState<string>();
+  const [failureCount, setFailureCount] = useState(0);
+  if (failedHeader !== undefined && failedHeader !== header) {
+    setFailedHeader(undefined);
+    setFailureCount(failureCount + 1);
+  }
+  if (contentKey === null) return null;
   return createPortal(
-    <ErrorBoundary key={owner} suppressNested onError={ignoreError}>
+    <ErrorBoundary
+      key={`${contentKey} ${failureCount}`}
+      suppressNested
+      // React writes the error to the browser console itself
+      onError={() => setFailedHeader(store.getPanel()?.header)}
+    >
       <PlacedContent store={store} />
     </ErrorBoundary>,
     store.contentElement,

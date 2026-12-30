@@ -254,6 +254,18 @@ describe('a panel with unsaved input', () => {
     await user.click(screen.getByRole('button', { name: 'Leave' }));
     await waitFor(() => expect(address()).toContain('/dashboard'));
   });
+
+  it('should ask before Enter in the service search leads to another page', async () => {
+    const user = userEvent.setup();
+    mockApi(webAclRoutes);
+    renderBrowser(wafPaths.webAcl(webAclKey, 'details'));
+    await changeDescription(user, 'A new text');
+
+    await user.type(screen.getByRole('combobox', { name: /^Search services/ }), 'sqs{Enter}');
+
+    expect(await screen.findByRole('dialog', LEAVE_DIALOG)).toBeInTheDocument();
+    expect(address()).toBe(wafPaths.webAcl(webAclKey, 'details'));
+  });
 });
 
 describe('leaving a panel with unsaved input by the buttons of the page', () => {
