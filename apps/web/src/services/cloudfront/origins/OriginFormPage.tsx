@@ -121,7 +121,7 @@ function OriginForm({ distribution, originId }: OriginFormProps) {
             error={errors.domainName}
             onChange={changeDomain}
           />
-          {isCustom && values.domainName.trim() && <OriginProtocolFields {...fields} />}
+          {isCustom && values.domainName.trim() !== '' && <OriginProtocolFields {...fields} />}
           <OriginPathField
             {...fields}
             description="Enter a URL path to append to the origin domain name for origin requests."
