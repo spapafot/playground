@@ -8,7 +8,7 @@
     "apps/*"
   ],
   "scripts": {
-    "docker:build": "docker build -f docker/playground/Dockerfile -t playground/local:dev .",
+    "docker:build": "docker compose -f compose.playground.yml build",
     "docker:up": "docker compose -f compose.playground.yml up -d --build --wait",
     "docker:stop": "docker compose -f compose.playground.yml down",
     "test:docker": "node scripts/docker/test-image.mjs",

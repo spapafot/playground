@@ -74,6 +74,8 @@ npm run emulator   # builds and starts AWS Emulator on https://127.0.0.1:9297
 npm run dev        # API on http://127.0.0.1:8787, web on http://localhost:5173
 ```
 
+The Docker builds use the emulator release that Playground was tested with. AWS offers only its newest package for download, so the tested one comes from an earlier Playground image. Set `EMULATOR_SOURCE=latest` for the newest one. ARM64 builds always get the newest.
+
 Stop the emulator with `npm run emulator:stop`. The emulator keeps everything in memory, so stopping it deletes all resources.
 
 On Linux, run `mkdir -p ~/.aws/emulator` before the first `npm run emulator`. Otherwise Docker creates the directory owned by root and the backend can't read the emulator's files.
@@ -113,7 +115,7 @@ AWS Emulator (Docker)
 | `EMULATOR_DIR`          | `~/.aws/emulator`                                 | Directory the emulator shares its credentials in            |
 | `EMULATOR_REGION`       | `us-east-1`                                       | Region used for every client                                |
 | `EMULATOR_PORT`         | `9297`                                            | Port used by Docker Compose                                 |
-| `EMULATOR_ARCH`         | `x86_64`                                          | Set to `aarch64` on Arm machines                            |
+| `EMULATOR_SOURCE`       | `pinned`                                          | Set to `latest` to build with AWS's newest emulator         |
 | `EMULATOR_TELEMETRY`    | `off`                                             | Set to `on` to let the emulator send usage telemetry to AWS |
 | `API_PORT` / `API_HOST` | `8787` / `127.0.0.1`                              | Backend listen address                                      |
 | `WEB_PORT`              | `5173`                                            | Web dev server port; Vite sends `/api` to `API_PORT`        |

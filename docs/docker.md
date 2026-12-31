@@ -154,9 +154,9 @@ works when an SDK does not read them. Enable path-style addressing for S3.
 - **No persistence:** buckets, objects, queues and other resources disappear on stop, restart
   or crash. `playground-session` stores generated connection files, not resource state.
 - **Upstream coverage:** implemented operations and limitations are those of the bundled
-  AWS Emulator. A rebuilt image can contain a newer upstream release. Its RPM version is
-  recorded in `/etc/playground-emulator-version` and printed at startup. No persistence timeline
-  is assumed.
+  AWS Emulator. A build takes the release that Playground was tested with, or AWS's newest one
+  with `EMULATOR_SOURCE=latest`, and always on ARM64. Its RPM version is recorded in
+  `/etc/playground-emulator-version` and printed at startup. No persistence timeline is assumed.
 - **Process supervision:** failure of either the emulator or console stops the container.
   Docker health checks require the console to connect successfully to the emulator. Shutdown
   signals are forwarded to both processes.
