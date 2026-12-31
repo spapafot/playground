@@ -1,26 +1,25 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import { type ApiError, request } from '../api/client';
+import type { Scope } from '../services/waf/waf-types';
 
-/** A regional web ACL of AWS WAF, offered by the forms of what it can protect. */
+/** A web ACL of AWS WAF, offered by the forms of what it can protect. */
 export interface WebAclOption {
   arn: string;
   name: string;
   description: string | null;
 }
 
-/** Under the key of AWS WAF, so that a new web ACL refreshes the list. */
-const WEB_ACL_OPTIONS_KEY = ['waf', 'web-acl-options'] as const;
-
-async function listWebAclOptions(): Promise<WebAclOption[]> {
-  const { webAcls } = await request<{ webAcls: WebAclOption[] }>('/ec2/load-balancers/web-acls');
-  return webAcls;
-}
-
-export function useWebAclOptions(enabled = true): UseQueryResult<WebAclOption[], ApiError> {
+/** "CLOUDFRONT" for a distribution, "REGIONAL" for everything else that has such a field. */
+export function useWebAclOptions(
+  scope: Scope,
+  enabled = true,
+): UseQueryResult<WebAclOption[], ApiError> {
   return useQuery<WebAclOption[], ApiError>({
-    queryKey: WEB_ACL_OPTIONS_KEY,
-    queryFn: listWebAclOptions,
+    // Under the key of AWS WAF, so that a new web ACL refreshes the list
+    queryKey: ['waf', 'web-acl-options', scope],
+    queryFn: async () =>
+      (await request<{ webAcls: WebAclOption[] }>(`/waf/web-acls/options?scope=${scope}`)).webAcls,
     enabled,
   });
 }

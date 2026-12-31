@@ -259,7 +259,6 @@ export function createCloudFrontRoutes(context: CloudFrontContext) {
     .route('/distributions', invalidationRoutes)
     .route('/distributions', createSecurityRoutes(cloudFront, protections))
     .route('/distributions', createLoggingRoutes(cloudFront, logDeliveries))
-    .get('/web-acls', async (c) => c.json({ webAcls: await protections.listWebAcls() }))
     .route('/origin-access-controls', originAccessRoutes)
     .route('/', createPolicyRoutes(cloudFront))
     .route('/functions', createFunctionRoutes(cloudFront))

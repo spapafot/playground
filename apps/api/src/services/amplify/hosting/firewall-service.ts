@@ -16,6 +16,7 @@ import {
 import { assertLoadedState } from '../../shared/loaded-state.js';
 import { afterFinalStep } from '../../shared/reported-rollback.js';
 import { type OnFailure, withRollback } from '../../shared/with-rollback.js';
+import { listWebAclSummaries } from '../../waf/web-acls/list-web-acls.js';
 import type { AmplifyContext } from '../amplify-context.js';
 import {
   deleteOwnIpSets,
@@ -38,7 +39,7 @@ import {
   type FirewallSwitch,
   type IsOwnIpSet,
 } from './firewall-rules.js';
-import { listCloudFrontWebAcls, parseWafArn, SCOPE } from './waf-resources.js';
+import { parseWafArn, SCOPE } from './waf-resources.js';
 
 /** What GetWebACL answers and UpdateWebACL does not take. */
 const READ_ONLY_WEB_ACL_FIELDS: ReadonlySet<string> = new Set([
@@ -241,7 +242,7 @@ export async function getFirewall(context: AmplifyContext, appId: string): Promi
 
 /** The web ACLs "Use existing WAF configuration" offers. */
 export async function listWebAcls(context: AmplifyContext): Promise<WebAclSummaryDto[]> {
-  const webAcls = await listCloudFrontWebAcls(context.wafv2());
+  const webAcls = await listWebAclSummaries(context.wafv2(), SCOPE);
   return webAcls.map((webAcl) => ({
     name: webAcl.Name ?? '',
     id: webAcl.Id ?? '',
@@ -254,7 +255,7 @@ async function findOwnWebAcl(
   client: WAFV2Client,
   appId: string,
 ): Promise<WebACLSummary | undefined> {
-  const webAcls = await listCloudFrontWebAcls(client);
+  const webAcls = await listWebAclSummaries(client, SCOPE);
   return webAcls.find((webAcl) => webAcl.Name === firewallWebAclName(appId));
 }
 

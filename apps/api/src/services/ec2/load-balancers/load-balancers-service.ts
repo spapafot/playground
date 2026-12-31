@@ -38,7 +38,6 @@ import {
 import {
   deleteWithoutWebAcl,
   getWebAcl as getAssociatedWebAcl,
-  listWebAcls,
   setWebAcl as associateWebAcl,
   type WebAclSummary,
 } from './web-acls.js';
@@ -363,7 +362,6 @@ export function createLoadBalancersService(
     changeSecurityGroups,
     changeSubnets,
     setIpAddressType,
-    listWebAcls: () => listWebAcls(clients.wafv2()),
     getWebAcl,
     setWebAcl,
     getMetrics,

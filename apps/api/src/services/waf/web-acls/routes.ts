@@ -37,6 +37,9 @@ const createSchema = z.object({
 export function createWebAclRoutes(webAcls: WebAclService, resources: ResourcesService): Hono {
   return new Hono()
     .get('/', async (context) => context.json({ webAcls: await webAcls.listWebAcls() }))
+    .get('/options', validate('query', z.object({ scope: scopeSchema })), async (context) =>
+      context.json({ webAcls: await webAcls.listOptions(context.req.valid('query').scope) }),
+    )
     .post('/', validate('json', createSchema), async (context) =>
       context.json({ webAcl: await webAcls.createWebAcl(context.req.valid('json')) }, 201),
     )

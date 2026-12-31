@@ -19,7 +19,6 @@ import {
   AssociateWebACLCommand,
   DisassociateWebACLCommand,
   GetWebACLForResourceCommand,
-  ListWebACLsCommand,
   WAFV2Client,
   WAFV2ServiceException,
 } from '@aws-sdk/client-wafv2';
@@ -187,31 +186,6 @@ describe('load balancer settings routes', () => {
   });
 
   describe('web ACL', () => {
-    it('should list every regional web ACL by name', async () => {
-      // Arrange
-      wafMock.on(ListWebACLsCommand).resolves({
-        // The emulator sends a marker with the last page too
-        NextMarker: 'shield',
-        WebACLs: [
-          { Name: 'shield', ARN: WEB_ACL_ARN, Description: '' },
-          { Name: 'bots', ARN: `${WEB_ACL_ARN}-bots`, Description: 'Stops bots' },
-        ],
-      });
-
-      // Act
-      const response = await callRoutes(routes, '/web-acls');
-
-      // Assert
-      expect(response.body).toEqual({
-        webAcls: [
-          { name: 'bots', arn: `${WEB_ACL_ARN}-bots`, description: 'Stops bots' },
-          { name: 'shield', arn: WEB_ACL_ARN, description: null },
-        ],
-      });
-      expect(wafMock.commandCalls(ListWebACLsCommand)).toHaveLength(1);
-      expect(wafMock.commandCalls(ListWebACLsCommand)[0]?.args[0].input.Scope).toBe('REGIONAL');
-    });
-
     it('should answer null for a load balancer without one', async () => {
       // Arrange
       mockLoadBalancer('application');

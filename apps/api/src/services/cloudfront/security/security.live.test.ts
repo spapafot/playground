@@ -206,7 +206,7 @@ describeLive('the security of a distribution', () => {
     async () => {
       const input = await createInput(site.domainName, false);
       const names = async () =>
-        (await expectOk('GET', '/web-acls')).webAcls
+        (await sendWaf('GET', '/web-acls/options?scope=CLOUDFRONT')).body.webAcls
           .map(({ name }: { name: string }) => name)
           .filter((name: string) => name.startsWith('CreatedByCloudFront-'));
       const before = await names();

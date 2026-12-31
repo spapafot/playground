@@ -18,7 +18,7 @@ const STAGES_PATH = `/apigateway/apis/rest/${restApi.id}/stages`;
 const API_PATH = `/api/apigateway/rest-apis/${restApi.id}`;
 const STAGE_API_PATH = `${API_PATH}/stages/prod`;
 const prodDetail = createRestStageDetail({ name: 'prod', variables: { color: 'blue' } });
-const WEB_ACLS_PATH = '/api/ec2/load-balancers/web-acls';
+const WEB_ACLS_PATH = '/api/waf/web-acls/options?scope=REGIONAL';
 const WEB_ACL_ARN = 'arn:aws:wafv2:us-east-1:000000000000:regional/webacl/shop-acl/1a';
 
 function mockStageApi(

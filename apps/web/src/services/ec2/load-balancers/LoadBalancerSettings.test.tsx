@@ -24,7 +24,7 @@ import type { LoadBalancerSummary, WebAclSummary } from './load-balancer-types';
 type User = ReturnType<typeof userEvent.setup>;
 
 const SUBNETS_URL = `/api/ec2/network/subnets?vpcId=${VPC_ID}`;
-const WEB_ACLS_URL = `${loadBalancingUrls.loadBalancers}/web-acls`;
+const WEB_ACLS_URL = '/api/waf/web-acls/options?scope=REGIONAL';
 const WEB_ACL: WebAclSummary = {
   name: 'shield',
   arn: 'arn:aws:wafv2:us-east-1:000000000000:regional/webacl/shield/1111',

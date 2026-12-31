@@ -199,12 +199,6 @@ export type WebAclChoice =
   /** A new web ACL with the rule groups that the console recommends. */
   | { kind: 'recommended'; isMonitoring: boolean };
 
-export interface WebAclOption {
-  arn: string;
-  name: string;
-  description: string | null;
-}
-
 /** "counting" is the monitor mode: the rules match, but block nothing. */
 export type ProtectionState = 'off' | 'counting' | 'on';
 

@@ -4,7 +4,6 @@ import {
   CreateWebACLCommand,
   DeleteWebACLCommand,
   GetWebACLCommand,
-  ListWebACLsCommand,
   type Rule,
   type Scope,
   type Statement,
@@ -12,7 +11,7 @@ import {
   type WAFV2Client,
 } from '@aws-sdk/client-wafv2';
 import { type OnFailure, withReportedRollback } from '../../shared/reported-rollback.js';
-import { isNonexistentItem, listAllPages } from '../../waf/waf-common.js';
+import { isNonexistentItem } from '../../waf/waf-common.js';
 import { nameFromWebAclArn, readWebAclArn, saveWebAclArn } from './web-acl-store.js';
 
 /** "counting" is the monitor mode of the console: the rules match, but block nothing. */
@@ -29,12 +28,6 @@ export interface ProtectionsDto {
     sql: ProtectionState;
   } | null;
   ruleCount: number;
-}
-
-export interface WebAclOptionDto {
-  arn: string;
-  name: string;
-  description: string | null;
 }
 
 export type WebAclChoice =
@@ -113,18 +106,6 @@ export function createProtectionsService(
   getClient: () => CloudFrontClient,
   getWaf: () => WAFV2Client,
 ) {
-  async function listWebAcls(): Promise<WebAclOptionDto[]> {
-    const summaries = await listAllPages(async (page) => {
-      const answer = await getWaf().send(new ListWebACLsCommand({ Scope: SCOPE, ...page }));
-      return { items: answer.WebACLs, nextMarker: answer.NextMarker };
-    });
-    return summaries.map(({ ARN: arn = '', Name: name = '', Description: description }) => ({
-      arn,
-      name,
-      description: description || null,
-    }));
-  }
-
   /** Null for a web ACL that WAF doesn't have, and for a text that is no ARN of WAF. */
   async function readRules(webAclArn: string): Promise<Rule[] | null> {
     const { name, id } = WEB_ACL_ARN.exec(webAclArn)?.groups ?? {};
@@ -198,7 +179,7 @@ export function createProtectionsService(
     });
   }
 
-  return { listWebAcls, getProtections, resolveWebAcl, updateWebAcl };
+  return { getProtections, resolveWebAcl, updateWebAcl };
 }
 
 export type ProtectionsService = ReturnType<typeof createProtectionsService>;

@@ -12,8 +12,8 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tiles from '@cloudscape-design/components/tiles';
 
 import { InfoLink } from '../../../components/InfoLink';
+import { useWebAclOptions } from '../../../components/web-acl-options';
 import { wafPaths } from '../../waf/waf-paths';
-import { useWebAclOptions } from './security-queries';
 import { WEB_ACL_LABEL, type WebAclErrors, webAclName, type WebAclValues } from './web-acl-form';
 
 const ENABLED = 'enabled';
@@ -59,7 +59,7 @@ function RecommendedFields({ values, onChange }: Omit<WebAclFieldsProps, 'errors
 }
 
 function ExistingWebAclField({ values, errors, onChange }: WebAclFieldsProps) {
-  const webAcls = useWebAclOptions(true);
+  const webAcls = useWebAclOptions('CLOUDFRONT');
   const options = (webAcls.data ?? []).map(({ arn, name, description }) => ({
     value: arn,
     label: name,

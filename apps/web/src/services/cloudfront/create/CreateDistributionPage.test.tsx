@@ -260,7 +260,7 @@ describe('CreateDistributionPage', () => {
     const arn = 'arn:aws:wafv2:us-east-1:000000000000:global/webacl/front/1';
     const fetchMock = mockCloudFront({
       ...created,
-      '/api/cloudfront/web-acls': {
+      '/api/waf/web-acls/options?scope=CLOUDFRONT': {
         body: { webAcls: [{ arn, name: 'front', description: 'For the shop' }] },
       },
     });

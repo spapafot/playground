@@ -8,7 +8,6 @@ import {
   CreateWebACLCommand,
   DeleteWebACLCommand,
   GetWebACLCommand,
-  ListWebACLsCommand,
   type Rule,
   WAFV2Client,
 } from '@aws-sdk/client-wafv2';
@@ -154,19 +153,6 @@ describe('the web ACL of a distribution', () => {
     expect(body.error.message).toMatch(
       /The web ACL CreatedByCloudFront-\w+ was created and is still there\. Delete it by hand\.$/,
     );
-  });
-});
-
-describe('the web ACLs to choose from', () => {
-  it('should be those of the CloudFront scope', async () => {
-    waf.on(ListWebACLsCommand, { Scope: 'CLOUDFRONT' }).resolves({
-      WebACLs: [{ ARN: SHOP, Name: 'shop', Id: '1', Description: '' }],
-      NextMarker: 'shop',
-    });
-
-    const { body } = await send('GET', '/web-acls');
-
-    expect(body.webAcls).toEqual([{ arn: SHOP, name: 'shop', description: null }]);
   });
 });
 

@@ -1,9 +1,4 @@
-import {
-  ListWebACLsCommand,
-  type Scope,
-  type WAFV2Client,
-  type WebACLSummary,
-} from '@aws-sdk/client-wafv2';
+import type { Scope } from '@aws-sdk/client-wafv2';
 
 /** Amplify apps are global, so their web ACLs and IP sets have the CloudFront scope. */
 export const SCOPE: Scope = 'CLOUDFRONT';
@@ -39,13 +34,4 @@ export async function collectPages<Item>(
     if (marker) seenMarkers.add(marker);
   } while (marker);
   return items;
-}
-
-export function listCloudFrontWebAcls(client: WAFV2Client): Promise<WebACLSummary[]> {
-  return collectPages(async (marker) => {
-    const page = await client.send(
-      new ListWebACLsCommand({ Scope: SCOPE, Limit: LIST_LIMIT, NextMarker: marker }),
-    );
-    return { items: page.WebACLs ?? [], nextMarker: page.NextMarker };
-  });
 }

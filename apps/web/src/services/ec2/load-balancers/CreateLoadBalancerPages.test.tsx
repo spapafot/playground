@@ -268,7 +268,7 @@ describe('Create a dualstack or protected Application Load Balancer', () => {
     const user = userEvent.setup();
     const webAclArn = 'arn:aws:wafv2:us-east-1:000000000000:regional/webacl/shield/1111';
     const fetchMock = mockFormApi({
-      [`${loadBalancingUrls.loadBalancers}/web-acls`]: {
+      '/api/waf/web-acls/options?scope=REGIONAL': {
         body: { webAcls: [{ name: 'shield', arn: webAclArn, description: null }] },
       },
     });

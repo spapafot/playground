@@ -259,7 +259,7 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
   const [zones, setZones] = useState<ZoneSubnets>({});
   const [groupIds, setGroupIds] = useState<string[]>([]);
   const groups = useSecurityGroupOptions(vpcId ?? undefined);
-  const webAcls = useWebAclOptions(type === 'application');
+  const webAcls = useWebAclOptions('REGIONAL', type === 'application');
   const [nextKey, setNextKey] = useState(1);
   const [listeners, setListeners] = useState<ListenerEntry[]>([
     { key: 0, draft: emptyListenerDraft(type) },

@@ -64,6 +64,37 @@ beforeEach(() => {
   cognitoMock.on(DescribeUserPoolCommand).resolves({ UserPool: { Arn: POOL } });
 });
 
+describe('GET /web-acls/options', () => {
+  it('should offer the web ACLs of one scope by name', async () => {
+    // Arrange
+    wafMock.on(ListWebACLsCommand, { Scope: 'CLOUDFRONT' }).resolves({
+      // The emulator sends a marker with the last page too
+      NextMarker: 'shop',
+      WebACLs: [
+        { ...SHOP, Description: 'Stops bots' },
+        { ...OTHER, Description: '' },
+      ],
+    });
+
+    // Act
+    const { body } = await send('GET', '/web-acls/options?scope=CLOUDFRONT');
+
+    // Assert
+    expect(body.webAcls).toEqual([
+      { arn: OTHER.ARN, name: 'other', description: null },
+      { arn: SHOP.ARN, name: 'shop', description: 'Stops bots' },
+    ]);
+    expect(wafMock.commandCalls(ListWebACLsCommand)).toHaveLength(1);
+  });
+
+  it('should refuse a scope that WAF does not have', async () => {
+    const { status } = await send('GET', '/web-acls/options?scope=GLOBAL');
+
+    expect(status).toBe(400);
+    expect(wafMock.calls()).toHaveLength(0);
+  });
+});
+
 describe('GET /web-acls', () => {
   beforeEach(() => {
     wafMock.on(ListWebACLsCommand).resolves({});

@@ -31,7 +31,7 @@ export function WebAclField({
   isOptional = false,
 }: WebAclFieldProps) {
   const controlId = useId();
-  const webAcls = useWebAclOptions();
+  const webAcls = useWebAclOptions('REGIONAL');
   const listed = (webAcls.data ?? []).map((webAcl) => ({
     value: webAcl.arn,
     label: webAcl.name,

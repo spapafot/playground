@@ -2,13 +2,9 @@ import {
   AssociateWebACLCommand,
   DisassociateWebACLCommand,
   GetWebACLForResourceCommand,
-  ListWebACLsCommand,
   type WAFV2Client,
 } from '@aws-sdk/client-wafv2';
 
-/** Of load balancers, user pools and stages; those of Amplify apps have the CloudFront scope. */
-const SCOPE = 'REGIONAL';
-const LIST_LIMIT = 100;
 /** "arn:...:regional/webacl/<name>/<id>" */
 const ARN_NAME_SEGMENT = 2;
 
@@ -16,27 +12,6 @@ export interface WebAclSummary {
   name: string;
   arn: string;
   description: string | null;
-}
-
-export async function listWebAcls(client: WAFV2Client): Promise<WebAclSummary[]> {
-  const webAcls: WebAclSummary[] = [];
-  let marker: string | undefined;
-  do {
-    const page = await client.send(
-      new ListWebACLsCommand({ Scope: SCOPE, Limit: LIST_LIMIT, NextMarker: marker }),
-    );
-    const items = page.WebACLs ?? [];
-    webAcls.push(
-      ...items.map((webAcl) => ({
-        name: webAcl.Name ?? '',
-        arn: webAcl.ARN ?? '',
-        description: webAcl.Description || null,
-      })),
-    );
-    // The emulator sends a marker with the last page too, so a short page ends the list
-    marker = items.length < LIST_LIMIT ? undefined : page.NextMarker;
-  } while (marker);
-  return webAcls.sort((left, right) => left.name.localeCompare(right.name));
 }
 
 export async function getWebAcl(
