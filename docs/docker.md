@@ -161,15 +161,15 @@ works when an SDK does not read them. Enable path-style addressing for S3.
   Docker health checks require the console to connect successfully to the emulator. Shutdown
   signals are forwarded to both processes.
 - **Additional resource listeners:** the emulator serves databases, load balancers, HTTP and
-  WebSocket APIs, custom domain names, function URLs and the ECR registry on ports of their own,
-  which this image does not publish. To connect to them from this machine, run the emulator from
+  WebSocket APIs, custom domain names, CloudFront distributions, function URLs and the ECR registry
+  on ports of their own, which this image does not publish. To connect to them from this machine, run the emulator from
   the repository with `npm run emulator`: its Compose file publishes `127.0.0.1:9300-9396` for
   them. An emulator container that was created with a smaller range has to be created again to get
   all of these ports; the same command does that and deletes the resources in the old container.
   This image is validated with ordinary S3, SQS and EventBridge API traffic.
 - **Telemetry:** off by default. Set `EMULATOR_TELEMETRY=on` to opt in.
-- **Architectures:** the Dockerfile selects the upstream AMD64 or ARM64 package from the target
-  platform. Validate each architecture before publishing it; local testing covers AMD64.
+- **Architectures:** the Dockerfile builds for AMD64 and ARM64. AMD64 gets the tested emulator release, ARM64
+  AWS's newest one. Validate each architecture before publishing it; local testing covers AMD64.
 
 Verified locally on 2026-12-31 with AWS Emulator 1.0.1502 on AMD64. The combined image is
 approximately 1.9 GiB uncompressed, including the full upstream emulator.

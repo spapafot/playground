@@ -11,19 +11,18 @@ FROM public.ecr.aws/amazonlinux/amazonlinux:2023-minimal AS amazonlinux
 # image. Its digest never changes.
 FROM spapafot/playground:1.6.0-aws1.0.1502-amd64@sha256:1ee8572b3d127f92205ff69a68d9a3ebe18a06992e22c7779e9bae777e765b46 AS pinned-amd64
 
+# ADD asks AWS on every build whether there is a newer package. The result of a RUN with curl would
+# stay in the build cache.
+FROM scratch AS download-amd64
+ADD https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/latest/aws-emulator-x86_64.rpm /aws-emulator.rpm
+FROM scratch AS download-arm64
+ADD https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/latest/aws-emulator-aarch64.rpm /aws-emulator.rpm
+FROM download-${TARGETARCH} AS download
+
 FROM amazonlinux AS latest
-ARG TARGETARCH
-RUN case "$TARGETARCH" in \
-      amd64) arch=x86_64 ;; \
-      arm64) arch=aarch64 ;; \
-      *) echo "Unsupported architecture: $TARGETARCH" >&2; exit 1 ;; \
-    esac \
-    && curl --fail --location --retry 3 \
-      "https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/latest/aws-emulator-${arch}.rpm" \
-      --output /tmp/aws-emulator.rpm \
-    && rpm -i /tmp/aws-emulator.rpm \
-    && rpm -q aws-emulator > /etc/playground-emulator-version \
-    && rm /tmp/aws-emulator.rpm
+COPY --from=download /aws-emulator.rpm /tmp/aws-emulator.rpm
+RUN rpm -i /tmp/aws-emulator.rpm \
+    && rpm -q aws-emulator > /etc/playground-emulator-version
 
 FROM latest AS latest-amd64
 FROM latest AS latest-arm64
