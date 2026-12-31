@@ -64,7 +64,10 @@ export function IntegrationsTab({ loadBalancer }: { loadBalancer: LoadBalancerSu
           />
         )}
         {webAcl === null && (
-          <EmptyState title="No web ACL" description="No web ACL protects this load balancer." />
+          <EmptyState
+            title="No web ACL"
+            description="No web ACL protects the load balancer itself. A CloudFront distribution in front of it has its own."
+          />
         )}
         {webAcl && (
           <KeyValuePairs

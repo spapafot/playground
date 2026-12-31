@@ -108,8 +108,8 @@ export function useCreateDistribution(): UseMutationResult<
   const queryClient = useQueryClient();
   return useMutation<{ id: string }, ApiError, CreateDistributionInput>({
     mutationFn: cloudFrontApi.createDistribution,
-    // Also after a failure: a part that couldn't be taken back is there
-    onSettled: () => invalidateAll(queryClient, DISTRIBUTION_CHANGE_KEYS),
+    // Also after a failure: a part that couldn't be taken back is there. A new web ACL can be one
+    onSettled: () => invalidateAll(queryClient, [...DISTRIBUTION_CHANGE_KEYS, ['waf']]),
   });
 }
 

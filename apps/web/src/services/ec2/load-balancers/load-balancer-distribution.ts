@@ -15,7 +15,8 @@ export function canUseCloudFront(scheme: string): boolean {
 
 /**
  * A distribution with the settings that CloudFront recommends for a load balancer, and with a new
- * web ACL with the recommended protections, as the console makes it. The emulator serves all listeners on one port, by protocol, so that HTTPS is only for one without HTTP.
+ * web ACL with the recommended protections, as the console makes it. The emulator serves all
+ * listeners on one port, by protocol, so that HTTPS is only for one without HTTP.
  */
 export function toDistributionInput(
   { name, dnsName }: Pick<LoadBalancerSummary, 'name' | 'dnsName'>,

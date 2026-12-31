@@ -610,7 +610,9 @@ async function deleteDistribution() {
 }
 
 async function cleanUp() {
-  await deleteDistribution().catch((error) => log(`Distribution kept: ${error.message}`));
+  await deleteDistribution().catch((error) =>
+    log(`Distribution or its web ACL kept: ${error.message}`),
+  );
   await api('DELETE', `/ec2/trust-stores/${trustStoreName}`).catch(() => {});
   await api('DELETE', `/ec2/load-balancers/elbv2/${albName}`).catch(() => {});
   await api('DELETE', `/ec2/load-balancers/classic/${classicName}`).catch(() => {});

@@ -65,7 +65,7 @@ async function protectWithWebAcl({ page, flash, webAclName, screenshot }) {
     .getByRole('table', { name: 'Amazon CloudFront' })
     .getByRole('row', { name: /Enabled/ })
     .waitFor();
-  await page.getByText('No web ACL protects this load balancer.').waitFor();
+  await page.getByText('No web ACL protects the load balancer itself.').waitFor();
   await page.getByRole('button', { name: 'Associate web ACL' }).click();
   const dialog = page.getByRole('dialog', { name: 'Associate web ACL' });
   await dialog.getByRole('button', { name: /Select a web ACL/ }).click();
