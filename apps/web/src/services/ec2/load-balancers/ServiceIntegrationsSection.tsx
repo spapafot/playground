@@ -56,12 +56,12 @@ export function ServiceIntegrationsSection({
           disabled={!cloudFront.isAvailable}
           description={
             cloudFront.isAvailable
-              ? 'Apply application layer acceleration - in front of the load balancer. Automatically configures and creates a CloudFront distribution, and associates it to your load balancer. The distribution gets no web ACL.'
+              ? 'Apply application layer acceleration and security protections - in front of the load balancer. Automatically configures and creates a CloudFront distribution with the basic recommended AWS WAF security protections, and associates it to your load balancer.'
               : 'Only an internet-facing load balancer can have a CloudFront distribution here.'
           }
           onChange={({ detail }) => onCloudFrontChange(detail.checked)}
         >
-          Amazon CloudFront
+          Amazon CloudFront + AWS Web Application Firewall (WAF)
         </Checkbox>
         <Checkbox
           checked={firewall.isOn}

@@ -278,7 +278,7 @@ describe('Create a dualstack or protected Application Load Balancer', () => {
     await checkZones(user, 'us-east-1a', 'us-east-1b');
     await screen.findByRole('button', { name: /Remove default/ });
     await chooseTargetGroup(user, 'web-tg');
-    await user.click(screen.getByRole('checkbox', { name: /AWS Web Application Firewall/ }));
+    await user.click(screen.getByRole('checkbox', { name: /^AWS Web Application Firewall/ }));
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Create load balancer' }));
@@ -317,7 +317,9 @@ describe('CloudFront in front of a new Application Load Balancer', () => {
       [`POST ${DISTRIBUTIONS_URL}`]: { status: 201, body: { distribution: { id: 'E1WEB' } } },
     });
     await fillForm(user);
-    expect(screen.getByText('Amazon CloudFront: New distribution')).toBeInTheDocument();
+    expect(
+      screen.getByText('Amazon CloudFront: New distribution with a web ACL'),
+    ).toBeInTheDocument();
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Create load balancer' }));
@@ -330,6 +332,7 @@ describe('CloudFront in front of a new Application Load Balancer', () => {
         name: 'web',
         origin: { id: dnsName, kind: 'custom', domainName: dnsName, protocolPolicy: 'http-only' },
         behavior: { targetOriginId: dnsName, allowedMethods: expect.arrayContaining(['POST']) },
+        webAcl: { kind: 'recommended', isMonitoring: false },
         grantsOriginAccess: false,
       },
     ]);

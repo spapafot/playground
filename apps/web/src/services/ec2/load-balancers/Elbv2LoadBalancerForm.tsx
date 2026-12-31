@@ -610,7 +610,7 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
                     {
                       title: 'Service integrations',
                       lines: [
-                        `Amazon CloudFront: ${hasCloudFront ? 'New distribution' : '-'}`,
+                        `Amazon CloudFront: ${hasCloudFront ? 'New distribution with a web ACL' : '-'}`,
                         `AWS WAF: ${firewall.isOn ? (webAclName ?? '-') : '-'}`,
                       ],
                     },

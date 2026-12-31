@@ -5,6 +5,7 @@ import {
   withDomainName,
   withOriginType,
 } from '../../cloudfront/create/create-form';
+import { NO_WEB_ACL_VALUES } from '../../cloudfront/security/web-acl-form';
 import type { LoadBalancerSummary } from './load-balancer-types';
 
 /** The console puts CloudFront only in front of a load balancer that the internet can reach. */
@@ -13,8 +14,8 @@ export function canUseCloudFront(scheme: string): boolean {
 }
 
 /**
- * A distribution with the settings that CloudFront recommends for a load balancer. The emulator
- * serves all listeners on one port, by protocol, so that HTTPS is only for one without HTTP.
+ * A distribution with the settings that CloudFront recommends for a load balancer, and with a new
+ * web ACL with the recommended protections, as the console makes it. The emulator serves all listeners on one port, by protocol, so that HTTPS is only for one without HTTP.
  */
 export function toDistributionInput(
   { name, dnsName }: Pick<LoadBalancerSummary, 'name' | 'dnsName'>,
@@ -25,6 +26,7 @@ export function toDistributionInput(
       ...withOriginType(initialValues(), 'load-balancer'),
       name,
       description: `In front of the load balancer ${name}`,
+      webAcl: { ...NO_WEB_ACL_VALUES, isEnabled: true },
     },
     dnsName ?? '',
   );

@@ -315,6 +315,7 @@ async function createApplicationLoadBalancer(page) {
   await page.getByRole('heading', { level: 1, name: albName }).waitFor();
   await page.getByText('Active', { exact: true }).first().waitFor();
   await page.getByText('HTTP:80', { exact: true }).waitFor();
+  await expectProtectedDistribution();
   await screenshot(page, 'application-load-balancer');
 
   log('Listener rules and the other tabs');
@@ -574,14 +575,37 @@ async function deleteImportedCertificate() {
   }
 }
 
-/** The one that the form of the load balancer made. */
+/** The distributions that the form of the load balancer made. */
+async function listOwnDistributions() {
+  const { distributions = [] } = await (await api('GET', '/cloudfront/distributions')).json();
+  return distributions.filter(({ name }) => name === albName);
+}
+
+async function readWebAclArn(distributionId) {
+  const response = await api('GET', `/cloudfront/distributions/${distributionId}/protections`);
+  const { protections } = await response.json();
+  return protections?.webAcl?.arn;
+}
+
+async function expectProtectedDistribution() {
+  const [distribution] = await listOwnDistributions();
+  const webAclArn = distribution && (await readWebAclArn(distribution.id));
+  if (!webAclArn?.includes('/CreatedByCloudFront-')) {
+    throw new Error(`The distribution of ${albName} has no web ACL of its own`);
+  }
+}
+
+/** With the web ACL that was made for it: a distribution leaves it behind. */
 async function deleteDistribution() {
-  const response = await api('GET', '/cloudfront/distributions');
-  const { distributions = [] } = await response.json();
-  for (const { id } of distributions.filter(({ name }) => name === albName)) {
+  for (const { id } of await listOwnDistributions()) {
+    const webAclArn = await readWebAclArn(id);
     await api('PUT', `/cloudfront/distributions/${id}/state`, { isEnabled: false });
     const deleted = await api('DELETE', `/cloudfront/distributions/${id}`);
     if (!deleted.ok) throw new Error(await deleted.text());
+    if (!webAclArn) continue;
+    const webAclKey = webAclArn.split('/').slice(-2).join('/');
+    const deletedWebAcl = await api('DELETE', `/waf/web-acls/global/${webAclKey}`);
+    if (!deletedWebAcl.ok) throw new Error(await deletedWebAcl.text());
   }
 }
 
