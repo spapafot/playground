@@ -1,9 +1,12 @@
 services:
   emulator:
     build:
-      context: ./docker/emulator
+      context: .
+      dockerfile: docker/Dockerfile
+      target: emulator
       args:
-        EMULATOR_ARCH: ${EMULATOR_ARCH:-x86_64}
+        # "latest" takes AWS's newest package instead of the release Playground was tested with
+        EMULATOR_SOURCE: ${EMULATOR_SOURCE:-pinned}
     image: playground/aws-emulator
     # The port must match in all three places: the emulator writes it into the files it creates
     command: ['-p', '${EMULATOR_PORT:-9297}']

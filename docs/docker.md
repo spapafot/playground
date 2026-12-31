@@ -11,7 +11,7 @@ release the image holds and was tested with. You can also build the image from t
 ### From Docker Hub
 
 ```bash
-docker run --detach --name playground --memory 2g -p 127.0.0.1:8787:8787 -p 127.0.0.1:4566:4566 spapafot/playground:1.6.0-aws1.0.1502-amd64
+docker run --detach --name playground --memory 2g -p 127.0.0.1:8787:8787 -p 127.0.0.1:4566:4566 spapafot/playground:1.7.0-aws1.0.1502-amd64
 ```
 
 The container is healthy once the console has connected to the emulator. Stop it with
@@ -154,24 +154,24 @@ works when an SDK does not read them. Enable path-style addressing for S3.
 - **No persistence:** buckets, objects, queues and other resources disappear on stop, restart
   or crash. `playground-session` stores generated connection files, not resource state.
 - **Upstream coverage:** implemented operations and limitations are those of the bundled
-  AWS Emulator. A rebuilt image can contain a newer upstream release. Its RPM version is
-  recorded in `/etc/playground-emulator-version` and printed at startup. No persistence timeline
-  is assumed.
+  AWS Emulator. A build takes the release that Playground was tested with, or AWS's newest one
+  with `EMULATOR_SOURCE=latest`, and always on ARM64. Its RPM version is recorded in
+  `/etc/playground-emulator-version` and printed at startup. No persistence timeline is assumed.
 - **Process supervision:** failure of either the emulator or console stops the container.
   Docker health checks require the console to connect successfully to the emulator. Shutdown
   signals are forwarded to both processes.
 - **Additional resource listeners:** the emulator serves databases, load balancers, HTTP and
-  WebSocket APIs, custom domain names, function URLs and the ECR registry on ports of their own,
-  which this image does not publish. To connect to them from this machine, run the emulator from
+  WebSocket APIs, custom domain names, CloudFront distributions, function URLs and the ECR registry
+  on ports of their own, which this image does not publish. To connect to them from this machine, run the emulator from
   the repository with `npm run emulator`: its Compose file publishes `127.0.0.1:9300-9396` for
   them. An emulator container that was created with a smaller range has to be created again to get
   all of these ports; the same command does that and deletes the resources in the old container.
   This image is validated with ordinary S3, SQS and EventBridge API traffic.
 - **Telemetry:** off by default. Set `EMULATOR_TELEMETRY=on` to opt in.
-- **Architectures:** the Dockerfile selects the upstream AMD64 or ARM64 package from the target
-  platform. Validate each architecture before publishing it; local testing covers AMD64.
+- **Architectures:** the Dockerfile builds for AMD64 and ARM64. AMD64 gets the tested emulator release, ARM64
+  AWS's newest one. Validate each architecture before publishing it; local testing covers AMD64.
 
-Verified locally on 2026-12-29 with AWS Emulator 1.0.1502 on AMD64. The combined image is
+Verified locally on 2026-12-31 with AWS Emulator 1.0.1502 on AMD64. The combined image is
 approximately 1.9 GiB uncompressed, including the full upstream emulator.
 
 ```bash
