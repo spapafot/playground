@@ -20,7 +20,7 @@ interface EndpointTexts {
   dnsName?: RegExp;
 }
 
-/** In the order of the console. The place of CloudFront distributions is after API Gateway. */
+/** In the order of the console. */
 export const ALIAS_ENDPOINTS: Record<Exclude<AliasEndpoint, 'stored'>, EndpointTexts> = {
   record: {
     label: 'Alias to another record in this hosted zone',
@@ -30,6 +30,11 @@ export const ALIAS_ENDPOINTS: Record<Exclude<AliasEndpoint, 'stored'>, EndpointT
     label: 'Alias to API Gateway API',
     placeholder: 'Choose endpoint',
     dnsName: /\.execute-api\./,
+  },
+  'cloudfront-distribution': {
+    label: 'Alias to CloudFront distribution',
+    placeholder: 'Choose distribution',
+    dnsName: /\.cloudfront\.net$/,
   },
   'application-load-balancer': {
     label: 'Alias to Application and Classic Load Balancer',
@@ -51,10 +56,12 @@ export const ALIAS_ENDPOINTS: Record<Exclude<AliasEndpoint, 'stored'>, EndpointT
   },
 };
 
-/** The hosted zones of the load balancers in us-east-1. Their DNS names don't tell the kind. */
-const LOAD_BALANCER_ZONES: Readonly<Record<string, AliasEndpoint>> = {
+/** Hosted zones of AWS, for us-east-1. In the emulator the DNS names don't tell the kind. */
+const ENDPOINT_ZONES: Readonly<Record<string, AliasEndpoint>> = {
   Z35SXDOTRQ7X7K: 'application-load-balancer',
   Z26RNL4JYFTOTI: 'network-load-balancer',
+  Z1UJRXOUMOOFQ8: 'api-gateway',
+  Z2FDTNDATAQYW2: 'cloudfront-distribution',
 };
 
 /** Only addresses have alias targets outside of the zone. */
@@ -67,8 +74,8 @@ export function endpointsFor(type: RecordType): Exclude<AliasEndpoint, 'stored'>
 
 export function endpointOf(alias: AliasTarget, zone: Pick<HostedZone, 'id'>): AliasEndpoint {
   if (alias.hostedZoneId === zone.id) return 'record';
-  const loadBalancer = LOAD_BALANCER_ZONES[alias.hostedZoneId];
-  if (loadBalancer) return loadBalancer;
+  const ofZone = ENDPOINT_ZONES[alias.hostedZoneId];
+  if (ofZone) return ofZone;
   const known = Object.entries(ALIAS_ENDPOINTS).find(([, { dnsName }]) =>
     dnsName?.test(alias.dnsName),
   );

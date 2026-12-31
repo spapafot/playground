@@ -12,6 +12,7 @@ const MAX_PERCENT = 100;
 const VARIABLE_NAME_PATTERN = /^[A-Za-z0-9_]+$/;
 const VARIABLE_VALUE_PATTERN = /^[A-Za-z0-9\-._~:/?#&=, ]+$/;
 const LOG_DESTINATION_PATTERN = /^arn:aws[a-z-]*:(logs|firehose):[a-z0-9-]+:\d{12}:.+$/;
+const WEB_ACL_PATTERN = /^arn:aws[a-z-]*:wafv2:[a-z0-9-]+:\d{12}:regional\/webacl\/[^/]+\/[^/]+$/;
 const REQUEST_ID_VARIABLES = ['$context.requestId', '$context.extendedRequestId'];
 const ID_PATTERN = /^[A-Za-z0-9]+$/;
 
@@ -42,6 +43,7 @@ export const stageSettingsSchema = z.object({
   description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
   tracingEnabled: z.boolean().optional(),
   clientCertificateId: z.string().regex(ID_PATTERN).nullable().optional(),
+  webAclArn: z.string().regex(WEB_ACL_PATTERN, 'Choose a regional web ACL').nullable().optional(),
   logging: z
     .object({
       level: z.enum(['OFF', 'ERROR', 'INFO']),

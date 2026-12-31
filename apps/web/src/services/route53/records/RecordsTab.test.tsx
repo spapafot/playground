@@ -87,6 +87,44 @@ describe('RecordsTab', () => {
     ]);
   });
 
+  it('should keep the evaluated health of a load balancer that the user comes back to', async () => {
+    // Arrange
+    const target = { hostedZoneId: 'Z35SXDOTRQ7X7K', dnsName: '127.0.0.1:9910' };
+    const record = dnsRecord({
+      ttl: null,
+      values: [],
+      alias: { ...target, evaluateTargetHealth: true },
+    });
+    const fetchMock = mockApi({
+      ...zoneRoutes({ zone: zoneDetail(), records: [record] }),
+      '/api/route53/alias-targets/cloudfront-distribution': { body: { aliasTargets: [] } },
+      '/api/route53/alias-targets/application-load-balancer': {
+        body: { aliasTargets: [{ ...target, resourceName: 'shop-lb' }] },
+      },
+    });
+    renderApp(ZONE_PATH);
+    const user = await openEditOf('A record www.shop.test');
+    const chooseTarget = async (field: RegExp, option: RegExp) => {
+      // The selects of the target carry the label of their field too, after the one of its kind
+      await user.click(screen.getAllByRole('button', { name: field })[0]!);
+      await user.click(await screen.findByRole('option', { name: option }));
+    };
+
+    // Act
+    await chooseTarget(/^Route traffic to/, /^Alias to CloudFront distribution/);
+    expect(screen.getByRole('checkbox', { name: 'No Evaluate target health' })).toBeDisabled();
+    await chooseTarget(/^Route traffic to/, /^Alias to Application/);
+    await chooseTarget(/Choose load balancer/, /127\.0\.0\.1:9910/);
+    await user.type(screen.getByRole('textbox', { name: /^Record name/ }), '2');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await screen.findByText('The A record www2.shop.test was updated.');
+    expect(getRequestBodies(fetchMock, 'PUT', RECORDS_URL)).toMatchObject([
+      { record: { name: 'www2.shop.test', alias: { ...target, evaluateTargetHealth: true } } },
+    ]);
+  });
+
   it('should say that a new TTL applies to every weighted record of the name', async () => {
     // Arrange
     mockApi(zoneRoutes({ zone: zoneDetail(), records: RECORDS }));

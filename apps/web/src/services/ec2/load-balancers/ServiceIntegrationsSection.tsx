@@ -4,7 +4,8 @@ import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { InfoLink } from '../../../components/InfoLink';
-import { WebAclField } from './WebAclField';
+import { WebAclField } from '../../../components/WebAclField';
+import { WEB_ACL_DESCRIPTION } from './web-acl-texts';
 
 export interface FirewallDraft {
   isOn: boolean;
@@ -17,12 +18,22 @@ export function validateFirewall({ isOn, webAclArn }: FirewallDraft): string | u
   return isOn && !webAclArn ? 'Choose a web ACL.' : undefined;
 }
 
-/** "Optimize with service integrations"; CloudFront and Global Accelerator are left out. */
+export interface CloudFrontDraft {
+  isOn: boolean;
+  /** An internal load balancer can't have it. */
+  isAvailable: boolean;
+}
+
+/** "Optimize with service integrations"; Global Accelerator is left out. */
 export function ServiceIntegrationsSection({
+  cloudFront,
+  onCloudFrontChange,
   firewall,
   onChange,
   errorText,
 }: {
+  cloudFront: CloudFrontDraft;
+  onCloudFrontChange: (isOn: boolean) => void;
   firewall: FirewallDraft;
   onChange: (firewall: FirewallDraft) => void;
   errorText?: string;
@@ -41,6 +52,18 @@ export function ServiceIntegrationsSection({
     >
       <SpaceBetween size="m">
         <Checkbox
+          checked={cloudFront.isOn && cloudFront.isAvailable}
+          disabled={!cloudFront.isAvailable}
+          description={
+            cloudFront.isAvailable
+              ? 'Apply application layer acceleration and security protections - in front of the load balancer. Automatically configures and creates a CloudFront distribution with the basic recommended AWS WAF security protections, and associates it to your load balancer.'
+              : 'Only an internet-facing load balancer can have a CloudFront distribution here.'
+          }
+          onChange={({ detail }) => onCloudFrontChange(detail.checked)}
+        >
+          Amazon CloudFront + AWS Web Application Firewall (WAF)
+        </Checkbox>
+        <Checkbox
           checked={firewall.isOn}
           description="Apply application layer security protections - in front of targets. Associate one of your existing web ACLs with the load balancer."
           onChange={({ detail }) => onChange({ ...firewall, isOn: detail.checked })}
@@ -50,6 +73,7 @@ export function ServiceIntegrationsSection({
         {firewall.isOn && (
           <WebAclField
             value={firewall.webAclArn}
+            description={WEB_ACL_DESCRIPTION}
             onChange={(webAclArn) => onChange({ ...firewall, webAclArn })}
             errorText={errorText}
           />

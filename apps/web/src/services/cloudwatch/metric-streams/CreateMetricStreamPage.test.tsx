@@ -54,7 +54,7 @@ describe('CreateMetricStreamPage', () => {
     await user.type(statisticsNamespace as HTMLElement, 'AWS/Lambda');
     await user.type(screen.getByRole('textbox', { name: 'Metric name' }), 'Duration');
     await user.type(screen.getByRole('textbox', { name: 'Statistics' }), 'p99, p50');
-    await user.type(screen.getByRole('textbox', { name: 'Firehose stream ARN' }), FIREHOSE_ARN);
+    await user.type(screen.getByRole('combobox', { name: 'Firehose stream ARN' }), FIREHOSE_ARN);
     await user.click(screen.getByRole('radio', { name: 'Use an existing service role' }));
     await user.click(screen.getByRole('button', { name: /Choose a service role/ }));
     await user.click(await screen.findByRole('option', { name: /lc-metric-stream/ }));
@@ -79,6 +79,60 @@ describe('CreateMetricStreamPage', () => {
     expect(await screen.findByRole('heading', { level: 1, name: STREAM_NAME })).toBeVisible();
   });
 
+  it('should send to a Firehose stream from the list', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const stream = createStream();
+    const fetchMock = mockApi({
+      [STREAMS_URL]: { body: { streams: [] } },
+      [cloudwatchApiUrls.metrics]: { body: { metrics: [] } },
+      '/api/firehose/streams': {
+        body: { streams: [{ name: 'lc-metrics', arn: FIREHOSE_ARN, status: 'ACTIVE' }] },
+      },
+      [`POST ${STREAMS_URL}`]: { status: 201, body: { stream } },
+      [streamUrl(STREAM_NAME)]: { body: { stream } },
+    });
+    renderApp(CREATE_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('combobox', { name: 'Firehose stream ARN' }));
+    await user.click(await screen.findByRole('option', { name: /^lc-metrics/ }));
+    await user.type(screen.getByRole('textbox', { name: 'Metric stream name' }), STREAM_NAME);
+    await user.click(screen.getByRole('button', { name: 'Create metric stream' }));
+
+    // Assert
+    expect(await screen.findByText(`Metric stream ${STREAM_NAME} was created.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', STREAMS_URL)).toMatchObject([
+      { firehoseArn: FIREHOSE_ARN },
+    ]);
+  });
+
+  it('should take a typed stream while the list cannot be loaded', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const stream = createStream();
+    const fetchMock = mockApi({
+      [STREAMS_URL]: { body: { streams: [] } },
+      [cloudwatchApiUrls.metrics]: { body: { metrics: [] } },
+      '/api/firehose/streams': { status: 503, body: errorBody('EMULATOR_UNREACHABLE', 'Gone.') },
+      [`POST ${STREAMS_URL}`]: { status: 201, body: { stream } },
+      [streamUrl(STREAM_NAME)]: { body: { stream } },
+    });
+    renderApp(CREATE_PATH);
+    await screen.findByText(/The Firehose streams couldn't be loaded: Gone\./);
+
+    // Act
+    await user.type(screen.getByRole('combobox', { name: 'Firehose stream ARN' }), FIREHOSE_ARN);
+    await user.type(screen.getByRole('textbox', { name: 'Metric stream name' }), STREAM_NAME);
+    await user.click(screen.getByRole('button', { name: 'Create metric stream' }));
+
+    // Assert
+    expect(await screen.findByText(`Metric stream ${STREAM_NAME} was created.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', STREAMS_URL)).toMatchObject([
+      { firehoseArn: FIREHOSE_ARN },
+    ]);
+  });
+
   it('should check the form before sending and put a taken name on the name field', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -97,7 +151,7 @@ describe('CreateMetricStreamPage', () => {
 
     // Act
     await user.type(
-      await screen.findByRole('textbox', { name: 'Firehose stream ARN' }),
+      await screen.findByRole('combobox', { name: 'Firehose stream ARN' }),
       'arn:aws:firehose:us-east-1:000000000000:lc-metrics',
     );
     await user.click(screen.getByRole('button', { name: 'Create metric stream' }));
@@ -108,7 +162,7 @@ describe('CreateMetricStreamPage', () => {
     expect(getRequestBodies(fetchMock, 'POST', STREAMS_URL)).toEqual([]);
 
     // Act
-    const firehoseField = screen.getByRole('textbox', { name: 'Firehose stream ARN' });
+    const firehoseField = screen.getByRole('combobox', { name: 'Firehose stream ARN' });
     await user.clear(firehoseField);
     await user.type(firehoseField, FIREHOSE_ARN);
     await user.type(screen.getByRole('textbox', { name: 'Metric stream name' }), STREAM_NAME);
@@ -138,7 +192,7 @@ describe('CreateMetricStreamPage', () => {
     });
     renderApp(CREATE_PATH);
     await user.type(
-      await screen.findByRole('textbox', { name: 'Firehose stream ARN' }),
+      await screen.findByRole('combobox', { name: 'Firehose stream ARN' }),
       FIREHOSE_ARN,
     );
     await user.type(screen.getByRole('textbox', { name: 'Metric stream name' }), STREAM_NAME);

@@ -97,7 +97,10 @@ describe('FirewallPage', () => {
 
     // Assert
     const card = await screen.findByRole('region', { name: 'Firewall protections' });
-    expect(await within(card).findByText('lc-amp-acl')).toBeInTheDocument();
+    expect(await within(card).findByRole('link', { name: 'lc-amp-acl' })).toHaveAttribute(
+      'href',
+      '/waf/web-acls?webAcl=global%2Flc-amp-acl%2Facl-1',
+    );
     expect(within(card).getAllByText('Enabled').length).toBeGreaterThan(0);
     expect(within(card).getByText(/192\.0\.2\.0\/24/)).toBeInTheDocument();
   });
@@ -720,6 +723,37 @@ describe('AddFirewallPage', () => {
         loaded: { webAclArn: null, settings: NO_SETTINGS, ownRules: {} },
       },
     ]);
+  });
+
+  it('should keep the web ACL of the app when the list cannot be loaded', async () => {
+    // Arrange
+    const shared = {
+      name: 'shared-acl',
+      id: 'acl-2',
+      arn: 'arn:aws:wafv2:us-east-1:000000000000:global/webacl/shared-acl/acl-2',
+      managedByPlayground: false,
+      isUsedByOtherApps: false,
+    };
+    const fetchMock = mockApi({
+      ...appRoutes(),
+      [FIREWALL_PATH]: { body: { firewall: { ...ENABLED_FIREWALL, webAcl: shared } } },
+      [WEB_ACLS_PATH]: { status: 503, body: errorBody('EMULATOR_UNREACHABLE', 'Gone.') },
+    });
+    const user = userEvent.setup();
+    renderApp(`/amplify/apps/${APP_ID}/firewall/add`);
+    expect(await screen.findByText('Gone.')).toBeVisible();
+    expect(screen.getByLabelText('Web ACL')).toHaveDisplayValue('shared-acl');
+    expect(screen.getByRole('link', { name: /^Create web ACL/ })).toHaveAttribute(
+      'href',
+      '/waf/web-acls/create',
+    );
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByRole('region', { name: 'Firewall protections' })).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', FIREWALL_PATH)).toEqual([]);
   });
 
   it('should show the API error when saving fails', async () => {

@@ -9,6 +9,7 @@ import type { PipeDetail } from './pipe-types';
 const QUEUE_ARN = 'arn:aws:sqs:us-east-1:000000000000:orders';
 const TARGET_ARN = 'arn:aws:sqs:us-east-1:000000000000:invoices';
 const STREAM_ARN = 'arn:aws:dynamodb:us-east-1:000000000000:table/orders/stream/2026';
+const DATA_STREAM_ARN = 'arn:aws:kinesis:us-east-1:000000000000:stream/orders';
 const FUNCTION_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:enrich';
 const ROLE_ARN = 'arn:aws:iam::000000000000:role/pipes';
 const KEY_ARN = 'arn:aws:kms:us-east-1:000000000000:key/1';
@@ -196,6 +197,40 @@ describe('Create pipe', () => {
         },
         tags: {},
       },
+    ]);
+  });
+
+  it('should read from a data stream of the list', async () => {
+    // Arrange
+    const fetchMock = mockApi({
+      ...routes,
+      '/api/kinesis/streams': {
+        body: { streams: [{ name: 'orders', arn: DATA_STREAM_ARN, status: 'ACTIVE' }] },
+      },
+      'POST /api/eventbridge/service-roles': { status: 201, body: { role: { arn: ROLE_ARN } } },
+      [`POST ${PIPES}`]: { status: 201, body: { arn: pipe.arn } },
+    });
+    const user = userEvent.setup();
+    renderApp('/eventbridge/pipes/create');
+    await user.type(await screen.findByLabelText('Pipe name'), 'orders-pipe');
+    await chooseOption(user, /^Source/, /Kinesis data stream/);
+    await user.click(screen.getByRole('combobox', { name: 'Kinesis stream' }));
+    await user.click(await screen.findByRole('option', { name: /orders/ }));
+    await goToNextStep(user, 'Event patterns');
+    await goToNextStep(user, 'Enrichment');
+    await goToNextStep(user, 'Target');
+    await chooseOption(user, /^Target service/, /SQS queue/);
+    enterArn(/SQS queue/, TARGET_ARN);
+    await goToNextStep(user, 'Permissions');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Create pipe' }));
+
+    // Assert
+    await screen.findByText('Pipe orders-pipe was created successfully.');
+    expect(getRequestBodies(fetchMock, 'POST', PIPES)).toMatchObject([
+      { sourceArn: DATA_STREAM_ARN, source: { stream: { startingPosition: 'LATEST' } } },
     ]);
   });
 
@@ -455,6 +490,48 @@ describe('Edit pipe', () => {
       arn: QUEUE_ARN,
       inputTemplate: '{"id": <$.eventID>}',
     });
+  });
+
+  it.each([
+    { title: 'is not in the list', list: { body: { streams: [] } } },
+    {
+      title: 'cannot be looked up',
+      list: { status: 503, body: errorBody('EMULATOR_UNREACHABLE', 'Gone.') },
+    },
+  ])('should keep a target stream that $title', async ({ list }) => {
+    // Arrange
+    const user = userEvent.setup();
+    const path = `${PIPES}/orders-pipe`;
+    const toStream: PipeDetail = {
+      ...pipe,
+      targetArn: DATA_STREAM_ARN,
+      targetKind: 'kinesis',
+      target: { ...pipe.target, kinesisPartitionKey: 'order' },
+    };
+    const fetchMock = mockApi({
+      ...routes,
+      [path]: { body: { pipe: toStream } },
+      '/api/kinesis/streams': list,
+      [`PUT ${path}`]: { body: { arn: pipe.arn } },
+    });
+    renderApp('/eventbridge/pipes/orders-pipe/edit');
+    await screen.findByRole('heading', { name: 'Pipe detail' });
+    await goToNextStep(user, 'Event patterns');
+    await goToNextStep(user, 'Enrichment');
+    await goToNextStep(user, 'Target');
+    expect(screen.getByRole('combobox', { name: 'Kinesis stream' })).toHaveValue(DATA_STREAM_ARN);
+    await user.type(screen.getByRole('textbox', { name: 'Partition key' }), 's');
+    await goToNextStep(user, 'Permissions');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save pipe' }));
+
+    // Assert
+    await screen.findByText('Pipe orders-pipe was saved.');
+    expect(getRequestBodies(fetchMock, 'PUT', path)).toMatchObject([
+      { target: { arn: DATA_STREAM_ARN, kinesisPartitionKey: 'orders' } },
+    ]);
   });
 
   it('should send nothing for an unchanged pipe that logs to a bucket', async () => {

@@ -9,11 +9,14 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useCallback, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import type { ApiError } from '../../../api/client';
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { focusInvalidField } from '../../../components/focus-invalid-field';
+import { useWebAclOptions } from '../../../components/web-acl-options';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { type TagDraft } from '../../../utils/tags';
+import { useCreateDistribution } from '../../cloudfront/cloudfront-queries';
 import { plural } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import {
@@ -43,8 +46,9 @@ import type {
   LoadBalancerIpAddressType,
   LoadBalancerScheme,
 } from './load-balancer-types';
+import { canUseCloudFront, toDistributionInput } from './load-balancer-distribution';
 import { loadBalancersApi } from './load-balancers-api';
-import { useLoadBalancingMutation, useWebAcls } from './load-balancers-queries';
+import { useLoadBalancingMutation } from './load-balancers-queries';
 import {
   HowItWorks,
   LoadBalancerNameField,
@@ -255,16 +259,34 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
   const [zones, setZones] = useState<ZoneSubnets>({});
   const [groupIds, setGroupIds] = useState<string[]>([]);
   const groups = useSecurityGroupOptions(vpcId ?? undefined);
-  const webAcls = useWebAcls(type === 'application');
+  const webAcls = useWebAclOptions('REGIONAL', type === 'application');
   const [nextKey, setNextKey] = useState(1);
   const [listeners, setListeners] = useState<ListenerEntry[]>([
     { key: 0, draft: emptyListenerDraft(type) },
   ]);
   const [firewall, setFirewall] = useState<FirewallDraft>(NO_FIREWALL);
+  const [wantsCloudFront, setWantsCloudFront] = useState(false);
+  const hasCloudFront = wantsCloudFront && canUseCloudFront(scheme);
   const [tags, setTags] = useState<TagDraft[]>([]);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const create = useLoadBalancingMutation((input: CreateLoadBalancerInput) =>
-    loadBalancersApi.createLoadBalancer(input),
+  const createDistribution = useCreateDistribution();
+  /** Answers why the distribution is missing: the load balancer is there without it. */
+  const create = useLoadBalancingMutation(
+    async (input: CreateLoadBalancerInput): Promise<ApiError | null> => {
+      const loadBalancer = await loadBalancersApi.createLoadBalancer(input);
+      if (!hasCloudFront) return null;
+      try {
+        await createDistribution.mutateAsync(
+          toDistributionInput(
+            loadBalancer,
+            input.listeners.map(({ protocol }) => protocol),
+          ),
+        );
+        return null;
+      } catch (error) {
+        return error as ApiError;
+      }
+    },
   );
   useDefaultSecurityGroup(
     config.securityGroups ? vpcId : null,
@@ -325,8 +347,14 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
         tags: fromTagDrafts(tags),
       },
       {
-        onSuccess: () => {
+        onSuccess: (distributionError) => {
           notify({ type: 'success', content: `Successfully created load balancer: ${name}` });
+          if (distributionError) {
+            reportError(
+              distributionError,
+              `The load balancer ${name} is there without a CloudFront distribution`,
+            );
+          }
           navigate(ec2Paths.loadBalancer(name));
         },
         onError: (error) => {
@@ -535,6 +563,8 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
           <LoadBalancerTagsSection tags={tags} onChange={setTags} showErrors={hasSubmitted} />
           {type === 'application' && (
             <ServiceIntegrationsSection
+              cloudFront={{ isOn: wantsCloudFront, isAvailable: canUseCloudFront(scheme) }}
+              onCloudFrontChange={setWantsCloudFront}
               firewall={firewall}
               onChange={setFirewall}
               errorText={hasSubmitted ? firewallError : undefined}
@@ -579,7 +609,10 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
                 ? [
                     {
                       title: 'Service integrations',
-                      lines: [`AWS WAF: ${firewall.isOn ? (webAclName ?? '-') : '-'}`],
+                      lines: [
+                        `Amazon CloudFront: ${hasCloudFront ? 'New distribution with a web ACL' : '-'}`,
+                        `AWS WAF: ${firewall.isOn ? (webAclName ?? '-') : '-'}`,
+                      ],
                     },
                   ]
                 : []),

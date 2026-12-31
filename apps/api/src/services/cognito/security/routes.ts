@@ -2,7 +2,6 @@ import { isIP } from 'node:net';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
-import { listWebAcls } from '../../ec2/load-balancers/web-acls.js';
 import type { CognitoContext } from '../cognito-context.js';
 import { appClientIdSchema, poolParamSchema } from '../cognito-params.js';
 import {
@@ -167,7 +166,6 @@ export function createSecurityRoutes(context: CognitoContext): Hono {
   const clientParam = validate('param', clientParamSchema);
   const webAclClients = () => ({ cognito: context.cognito(), wafv2: context.wafv2() });
   return new Hono()
-    .get('/web-acls', async (c) => c.json({ webAcls: await listWebAcls(context.wafv2()) }))
     .get(`${POOL_PATH}/web-acl`, param, async (c) =>
       c.json({ webAcl: await getPoolWebAcl(webAclClients(), c.req.valid('param').poolId) }),
     )

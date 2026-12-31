@@ -8,12 +8,6 @@ const SUB_DOMAIN_PREFIX_PATTERN =
   /^$|^(?!-)[A-Za-z0-9-]{0,62}[A-Za-z0-9](\.(?!-)[A-Za-z0-9-]{0,62}[A-Za-z0-9])*$/;
 const MAX_DOMAIN_LENGTH = 253;
 
-/** Playground has no Route 53 module, so "Amazon Route53" is plain text here. */
-export const DOMAINS_DESCRIPTION =
-  'Use your own custom domain with free HTTPS to provide a secure, friendly URL for your app. ' +
-  'Register your domain on Amazon Route53 for a one-click setup, or connect any domain ' +
-  'registered on a 3rd party provider.';
-
 const STATUS_WORDS: Readonly<Record<string, string>> = { CNAME: 'CNAME' };
 
 export type DomainStatusTone = 'success' | 'error' | 'pending';
@@ -122,6 +116,11 @@ export function describeSubDomainSave(
 
 export function subDomainInputs(rows: readonly SubDomainDraft[]): SubDomainInput[] {
   return rows.map((row) => ({ prefix: row.prefix.trim(), branchName: row.branchName }));
+}
+
+/** The root domains that "Add domain" offers: each name once, although two zones can share it. */
+export function hostedZoneNames(zones: ReadonlyArray<{ name: string; isPrivate: boolean }>) {
+  return [...new Set(zones.filter(({ isPrivate }) => !isPrivate).map(({ name }) => name))];
 }
 
 export function hasDomain(domains: readonly CustomDomain[], domainName: string): boolean {

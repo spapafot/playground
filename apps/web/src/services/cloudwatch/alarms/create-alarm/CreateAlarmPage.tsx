@@ -11,7 +11,7 @@ import { useNotifications, useReportError } from '../../../../shell/notification
 import { isSameValue } from '../../../../utils/changed-fields';
 import { cloudwatchPaths } from '../../cloudwatch-paths';
 import type { MetricSummary } from '../../metrics/metrics-types';
-import { METRIC_NAME_SEARCH_PARAM, METRIC_NAMESPACE_SEARCH_PARAM } from '../alarm-paths';
+import { metricFromSearch } from '../alarm-paths';
 import {
   alarmsQueryKeys,
   useAlarms,
@@ -311,9 +311,5 @@ export function AlarmWizard({ alarm, initialMetric }: AlarmWizardProps) {
 
 export function CreateAlarmPage() {
   const [searchParams] = useSearchParams();
-  const namespace = searchParams.get(METRIC_NAMESPACE_SEARCH_PARAM) ?? '';
-  const metricName = searchParams.get(METRIC_NAME_SEARCH_PARAM) ?? '';
-  const initialMetric =
-    namespace !== '' && metricName !== '' ? { namespace, metricName, dimensions: [] } : undefined;
-  return <AlarmWizard initialMetric={initialMetric} />;
+  return <AlarmWizard initialMetric={metricFromSearch(searchParams)} />;
 }

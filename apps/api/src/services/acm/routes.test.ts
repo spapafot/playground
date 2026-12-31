@@ -4,6 +4,7 @@ import {
   type TestDomainCertificate,
 } from '../apigateway/domain-names/test-domain-certificate.js';
 import type { AcmService } from './acm-service.js';
+import type { DnsRecordsService } from './dns-records-service.js';
 import { createAcmRoutes } from './routes.js';
 
 const CREATED = { arn: 'arn:aws:acm:us-east-1:000000000000:certificate/abc', id: 'abc' };
@@ -20,6 +21,11 @@ function createStubService() {
     setTags: vi.fn(async () => undefined),
   };
 }
+
+const dnsRecords = {
+  listDomains: vi.fn(async () => []),
+  createRecords: vi.fn(async () => [{ id: 'Z1', name: 'example.net' }]),
+};
 
 let service: ReturnType<typeof createStubService>;
 let routes: ReturnType<typeof createAcmRoutes>;
@@ -47,7 +53,11 @@ beforeAll(() => {
 
 beforeEach(() => {
   service = createStubService();
-  routes = createAcmRoutes(service as unknown as AcmService);
+  vi.clearAllMocks();
+  routes = createAcmRoutes(
+    service as unknown as AcmService,
+    dnsRecords as unknown as DnsRecordsService,
+  );
 });
 
 describe('Certificate Manager routes', () => {
@@ -264,6 +274,33 @@ describe('Certificate Manager routes', () => {
       // Assert
       expect(response.status).toBe(204);
       expect(service.deleteCertificate).toHaveBeenCalledWith('abc');
+    });
+  });
+
+  describe('POST /certificates/:certificateId/dns-records', () => {
+    it('should create the records of the chosen domains and answer their hosted zones', async () => {
+      // Act
+      const response = await routes.request(
+        '/certificates/abc/dns-records',
+        json('POST', { domainNames: ['www.example.net'] }),
+      );
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(await response.json()).toEqual({ hostedZones: [{ id: 'Z1', name: 'example.net' }] });
+      expect(dnsRecords.createRecords).toHaveBeenCalledWith('abc', ['www.example.net']);
+    });
+
+    it('should refuse a request without a domain', async () => {
+      // Act
+      const response = await routes.request(
+        '/certificates/abc/dns-records',
+        json('POST', { domainNames: [] }),
+      );
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(dnsRecords.createRecords).not.toHaveBeenCalled();
     });
   });
 });

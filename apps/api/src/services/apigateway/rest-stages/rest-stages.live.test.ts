@@ -1,8 +1,9 @@
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { describeLive, uniqueName } from '../../../test/live-emulator.js';
 import {
   app,
   createApigatewayRole,
+  createBlockingWebAcl,
   expectStatus,
   invokeDeployedApi,
   LIVE_NAME_PREFIX,
@@ -16,6 +17,7 @@ import type { AccountSettings } from '../rest-apis/rest-api-mappers.js';
 import type { RestDeployment, RestStageDetail } from './rest-stage-mappers.js';
 
 const STAGE_NAME = 'live';
+const WAIT_OPTIONS = { timeout: 15_000, interval: 250 };
 const LOG_GROUP_ARN = 'arn:aws:logs:us-east-1:000000000000:log-group:lc-apigw-access';
 
 function versionTemplate(version: string) {
@@ -210,6 +212,49 @@ describeLive('REST API stages and deployments against the emulator', () => {
       throttling: { enabled: false },
       accessLog: null,
     });
+  });
+
+  it('should answer 403 once a web ACL blocks the requests, and work again without it', async () => {
+    // Arrange
+    const { webAclArn, deleteWebAcl } = await createBlockingWebAcl(uniqueName(LIVE_NAME_PREFIX));
+    const callUntil = (status: number) =>
+      vi.waitFor(
+        async () => expect((await invokeDeployedApi(invokeUrl)).status).toBe(status),
+        WAIT_OPTIONS,
+      );
+
+    try {
+      // Act
+      await expectStatus(await sendJson(`${stagePath()}/settings`, 'PUT', { webAclArn }), 200);
+      const guarded = await readStage();
+      await callUntil(403);
+      await expectStatus(
+        await sendJson(`${stagePath()}/settings`, 'PUT', { webAclArn: null }),
+        200,
+      );
+
+      // Assert
+      expect(guarded.webAclArn).toBe(webAclArn);
+      expect((await readStage()).webAclArn).toBeNull();
+      await callUntil(200);
+    } finally {
+      await deleteWebAcl();
+    }
+  });
+
+  it('should name the web ACL when it was deleted before the save', async () => {
+    // Arrange
+    const name = uniqueName(LIVE_NAME_PREFIX);
+    const { webAclArn, deleteWebAcl } = await createBlockingWebAcl(name);
+    await deleteWebAcl();
+
+    // Act
+    const response = await sendJson(`${stagePath()}/settings`, 'PUT', { webAclArn });
+
+    // Assert
+    expect(response.status).toBe(404);
+    expect(await response.text()).toContain(`The web ACL ${name} doesn't exist any more.`);
+    expect((await readStage()).webAclArn).toBeNull();
   });
 });
 

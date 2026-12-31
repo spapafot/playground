@@ -11,6 +11,7 @@ import {
 } from '../shared/pem.js';
 import { isReservedTagKey, RESERVED_TAG_PREFIX } from '../shared/tags.js';
 import type { AcmService } from './acm-service.js';
+import type { DnsRecordsService } from './dns-records-service.js';
 
 // The limits of RequestCertificate and ImportCertificate
 const MAX_COMMON_NAME_LENGTH = 64;
@@ -97,7 +98,14 @@ const setTagsSchema = z.object({
   loaded: z.record(z.string(), z.string()).optional(),
 });
 
-export function createAcmRoutes(service: AcmService) {
+const createRecordsSchema = z.object({
+  domainNames: z
+    .array(z.string().max(MAX_DOMAIN_NAME_LENGTH))
+    .min(1, 'Choose at least one domain')
+    .max(MAX_DOMAIN_NAMES),
+});
+
+export function createAcmRoutes(service: AcmService, dnsRecords: DnsRecordsService) {
   return new Hono()
     .get('/certificates', async (context) =>
       context.json({ certificates: await service.listCertificates() }),
@@ -134,6 +142,20 @@ export function createAcmRoutes(service: AcmService) {
       await service.setTags(context.req.param('certificateId'), context.req.valid('json'));
       return context.body(null, 204);
     })
+    .get('/certificates/:certificateId/domains', async (context) =>
+      context.json({ domains: await dnsRecords.listDomains(context.req.param('certificateId')) }),
+    )
+    .post(
+      '/certificates/:certificateId/dns-records',
+      validate('json', createRecordsSchema),
+      async (context) => {
+        const hostedZones = await dnsRecords.createRecords(
+          context.req.param('certificateId'),
+          context.req.valid('json').domainNames,
+        );
+        return context.json({ hostedZones }, 201);
+      },
+    )
     .delete('/certificates/:certificateId', async (context) => {
       await service.deleteCertificate(context.req.param('certificateId'));
       return context.body(null, 204);

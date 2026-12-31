@@ -3,6 +3,7 @@ import StatusIndicator from '@cloudscape-design/components/status-indicator';
 
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
+import { WebAclLink } from '../../../../components/WebAclLink';
 import { SettingsContainer } from '../../authentication/components/SettingsContainer';
 import { PoolSecurityPageLayout } from '../PoolSecurityPageLayout';
 import { securityPaths } from '../security-paths';
@@ -25,7 +26,7 @@ function WebAclStatus({ poolId }: { poolId: string }) {
       columns={2}
       items={[
         { label: 'Status', value: <StatusIndicator>Active</StatusIndicator> },
-        { label: 'Web ACL', value: webAcl.name },
+        { label: 'Web ACL', value: <WebAclLink arn={webAcl.arn} /> },
       ]}
     />
   );

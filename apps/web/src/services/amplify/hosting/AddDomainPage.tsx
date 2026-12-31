@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
+import { useHostedZones } from '../../route53/route53-queries';
 import { amplifyPaths } from '../amplify-paths';
 import { useAmplifyBranches } from '../amplify-queries';
 import type { AmplifyApp, AmplifyBranch } from '../amplify-types';
@@ -25,18 +26,17 @@ import {
 } from '../ui';
 import { AppPage, useAppIdParam, type AppPageContentProps } from './AppPage';
 import {
-  DOMAINS_DESCRIPTION,
   domainNameError,
   hasDomain,
+  hostedZoneNames,
   subDomainInputs,
   type SubDomainDraft,
 } from './domain-model';
+import { DomainsDescription } from './DomainsDescription';
 import { useCreateDomain, useCustomDomains } from './hosting-queries';
 import { SubDomainRows, subDomainRowsValid } from './SubDomainRows';
 
 const DOMAIN_LABEL = 'Enter your root domain (e.g. yourdomain.com)';
-/** Playground has no Route 53 module, so no hosted zone is ever offered. */
-const NO_HOSTED_ZONES: { id: string; label: string }[] = [];
 
 /** Add domain (capture 20), then the subdomain setup built without a capture. */
 export function AddDomainPage() {
@@ -56,6 +56,7 @@ function AddDomainForm({ app }: AppPageContentProps) {
   const navigate = useNavigate();
   const domains = useCustomDomains(app.appId);
   const branches = useAmplifyBranches(app.appId);
+  const hostedZones = useHostedZones();
   const [domainName, setDomainName] = useState('');
   const [checked, setChecked] = useState<{ domainName: string; taken: boolean } | null>(null);
   const [fieldError, setFieldError] = useState<string | undefined>();
@@ -95,21 +96,30 @@ function AddDomainForm({ app }: AppPageContentProps) {
 
   return (
     <div className="pg-amh-stack">
-      <PageHeading title="Add domain" description={DOMAINS_DESCRIPTION} />
+      <PageHeading title="Add domain" description={<DomainsDescription />} />
       <div className="pg-amh-stack pg-amh-stack--small">
         <div className="pg-amh-domain-row">
           <Autocomplete
             label={DOMAIN_LABEL}
             labelHidden
             placeholder={DOMAIN_LABEL}
-            options={NO_HOSTED_ZONES}
+            options={hostedZoneNames(hostedZones.data ?? []).map((name) => ({
+              id: name,
+              label: name,
+            }))}
             value={domainName}
             hasError={fieldError !== undefined}
             errorMessage={fieldError}
             onChange={(event) => changeDomain(event.target.value)}
+            onSelect={({ label }) => changeDomain(label)}
             onClear={() => changeDomain('')}
           />
-          <Button title="Refresh hosted zones" aria-label="Refresh hosted zones" isDisabled>
+          <Button
+            title="Refresh hosted zones"
+            aria-label="Refresh hosted zones"
+            isDisabled={hostedZones.isFetching}
+            onClick={() => void hostedZones.refetch()}
+          >
             <Icon name="refresh-cw" size={14} />
           </Button>
         </div>
@@ -117,6 +127,17 @@ function AddDomainForm({ app }: AppPageContentProps) {
           <Icon name="info" size={14} />
           <Text variation="secondary">Enter the name of your root domain</Text>
         </div>
+        <Text variation="secondary">
+          When Route 53 has a hosted zone for the domain, the emulator writes a CNAME record for
+          each subdomain into it, in place of a CNAME record of the same name, and deletes these
+          records with the domain.
+        </Text>
+        {hostedZones.isError && (
+          <Text variation="warning">
+            The hosted zones couldn&apos;t be loaded: {hostedZones.error.message} Enter the domain
+            instead.
+          </Text>
+        )}
       </div>
       {checked === null ? (
         <div className="pg-amh-form-footer">

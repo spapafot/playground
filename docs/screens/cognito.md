@@ -300,7 +300,7 @@ Section "Security" of the pool navigation: "AWS WAF", "Threat protection", "Log 
 Capture `admin/cognito/12-aws-waf`. H1 "AWS WAF" + Info.
 
 - **Container "WAF settings"** + Info + "Edit" (aria-label "Edit AWS WAF"). Description "Use AWS WAF web ACLs to monitor requests to your user pool." "Status" "Inactive" (grey) or "Active" (green, convention), and then "Web ACL" with its name.
-- **Edit AWS WAF** (`.../security/aws-waf/edit/acl`): the checkbox "Use AWS WAF with your user pool" and the select "AWS WAF web ACL" with a refresh button. It lists the regional web ACLs. A web ACL that is associated but not listed stays selected. Playground has no AWS WAF pages, so an empty list names the AWS CLI command that creates a web ACL (`aws wafv2 create-web-acl --scope REGIONAL`). The console's "Create web ACL in AWS WAF" is left out.
+- **Edit AWS WAF** (`.../security/aws-waf/edit/acl`): the checkbox "Use AWS WAF with your user pool" and the select "AWS WAF web ACL" with a refresh button. It lists the regional web ACLs. A web ACL that is associated but not listed stays selected. "Create web ACL" opens AWS WAF in a new tab (the console: "Create web ACL in AWS WAF"). The AWS WAF page links the web ACL.
 - Deleting a user pool takes its web ACL off first, and puts it back when the user pool cannot be deleted.
 
 ### Threat protection
@@ -327,7 +327,7 @@ Capture `admin/cognito/13-threat-protection`, a user pool without the Plus plan.
 Capture `admin/cognito/14-log-streaming`, a user pool without the Plus plan: the same offer with "Switch to the **Plus plan** to export user activity logs!".
 
 - **With the Plus plan** (convention): container "Export user activity logs" + "Edit" with "Logging status" "Inactive" or "Active" and the destination, a link to its page for a log group or a bucket.
-- **Edit user activity log export** (`.../edit/user-activity-logs`): "Logging status" with the checkbox "Activate user activity log export", and "Logging destination" "CloudWatch log group", "Amazon Data Firehose stream" or "S3 bucket". The log group and the bucket are selects with a refresh button and "Create" (new tab). The stream is an ARN field: Playground has no Amazon Data Firehose pages.
+- **Edit user activity log export** (`.../edit/user-activity-logs`): "Logging status" with the checkbox "Activate user activity log export", and "Logging destination" "CloudWatch log group", "Amazon Data Firehose stream" or "S3 bucket". The log group and the bucket are selects with a refresh button and "Create" (new tab). The stream field has the same two buttons and also takes a typed ARN.
 - The logs about messages that could not be delivered (`userNotification`) are not in the console. A save keeps them when another tool has set them.
 
 ## Domain

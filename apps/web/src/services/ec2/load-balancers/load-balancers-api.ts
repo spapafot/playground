@@ -173,9 +173,6 @@ export const loadBalancersApi = {
   setIpAddressType: (name: string, ipAddressType: LoadBalancerIpAddressType): Promise<void> =>
     request<void>(elbv2Path(name, '/ip-address-type'), { method: 'PUT', body: { ipAddressType } }),
 
-  listWebAcls: async (): Promise<WebAclSummary[]> =>
-    (await request<{ webAcls: WebAclSummary[] }>(`${LOAD_BALANCERS_PATH}/web-acls`)).webAcls,
-
   getWebAcl: async (name: string): Promise<WebAclSummary | null> =>
     (await request<{ webAcl: WebAclSummary | null }>(elbv2Path(name, '/web-acl'))).webAcl,
 

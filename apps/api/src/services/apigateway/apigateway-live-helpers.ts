@@ -48,6 +48,12 @@ import {
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
+import {
+  CreateWebACLCommand,
+  DeleteWebACLCommand,
+  GetWebACLCommand,
+  WAFV2Client,
+} from '@aws-sdk/client-wafv2';
 import { APIGatewayClient } from '@aws-sdk/client-api-gateway';
 import { ApiGatewayV2Client } from '@aws-sdk/client-apigatewayv2';
 import { NodeHttpHandler } from '@smithy/node-http-handler';
@@ -234,6 +240,33 @@ export async function createApigatewayRole(
     new CreateRoleCommand({ RoleName: name, AssumeRolePolicyDocument: API_GATEWAY_TRUST_POLICY }),
   );
   return { roleArn: Role?.Arn ?? '', remove: () => removeRole(name) };
+}
+
+/** A web ACL that blocks every request, so that a call shows whether it is on. */
+export async function createBlockingWebAcl(
+  name: string,
+): Promise<{ webAclArn: string; deleteWebAcl: () => Promise<void> }> {
+  const waf = new WAFV2Client(clientConfig());
+  const { Summary } = await waf.send(
+    new CreateWebACLCommand({
+      Name: name,
+      Scope: 'REGIONAL',
+      DefaultAction: { Block: {} },
+      VisibilityConfig: {
+        SampledRequestsEnabled: false,
+        CloudWatchMetricsEnabled: false,
+        MetricName: name,
+      },
+    }),
+  );
+  const webAcl = { Name: name, Id: Summary?.Id ?? '', Scope: 'REGIONAL' } as const;
+  return {
+    webAclArn: Summary?.ARN ?? '',
+    deleteWebAcl: async () => {
+      const { LockToken } = await waf.send(new GetWebACLCommand(webAcl));
+      await waf.send(new DeleteWebACLCommand({ ...webAcl, LockToken }));
+    },
+  };
 }
 
 /** Deletes a role with its inline policies; a role that is gone already is fine. */

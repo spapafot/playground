@@ -269,10 +269,10 @@ describeLive('WAF against the emulator', () => {
       });
 
       await vi.waitFor(async () => {
-        const statuses = await Promise.all(
-          Array.from({ length: RATE_LIMIT * 2 }, async () => (await callShop()).status),
-        );
-        expect(new Set(statuses)).toEqual(new Set([200]));
+        // One by one: a load balancer of the emulator answers 503 to more than 16 at once
+        for (let sent = 0; sent < RATE_LIMIT * 2; sent += 1) {
+          expect((await callShop()).status).toBe(200);
+        }
         const now = Date.now();
         const query = `startTime=${now - HOUR_MS}&endTime=${now + HOUR_MS}&period=60`;
         const { traffic } = await send<{ traffic: TrafficDto }>(

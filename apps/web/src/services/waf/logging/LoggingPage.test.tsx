@@ -150,6 +150,10 @@ describe('the logging page', () => {
 
     await user.click(await screen.findByRole('button', { name: /Logging destination type/ }));
     await user.click(await screen.findByRole('option', { name: /Data Firehose/ }));
+    expect(screen.getByRole('link', { name: /^Create new/ })).toHaveAttribute(
+      'href',
+      '/firehose/streams/create',
+    );
     await user.click(await screen.findByRole('button', { name: /Amazon Data Firehose stream/ }));
 
     const option = await screen.findByRole('option', { name: /aws-waf-logs-new/ });

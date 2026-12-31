@@ -38,6 +38,8 @@ export interface RecordFormValues {
   aliasEndpoint: AliasEndpoint | null;
   aliasTarget: Pick<AliasTarget, 'hostedZoneId' | 'dnsName'> | null;
   evaluateTargetHealth: boolean;
+  /** What a distribution turned off, to have it back with the next target. Null without one. */
+  healthBeforeDistribution: boolean | null;
   policy: RoutingPolicy;
   weight: string;
   latencyRegion: string | null;
@@ -68,6 +70,7 @@ export const NEW_RECORD: RecordFormValues = {
   aliasEndpoint: null,
   aliasTarget: null,
   evaluateTargetHealth: false,
+  healthBeforeDistribution: null,
   policy: 'simple',
   weight: '',
   latencyRegion: null,
@@ -109,6 +112,24 @@ const ALIAS_FIELDS = [
   'aliasTarget',
   'evaluateTargetHealth',
 ] as const satisfies readonly (keyof RecordFormValues)[];
+
+/**
+ * Route 53 can't evaluate the health of a distribution, so the choice of one turns that off, and
+ * the choice of another kind of target brings back what it was.
+ */
+export function chooseAliasEndpoint(
+  values: RecordFormValues,
+  aliasEndpoint: AliasEndpoint,
+): Partial<RecordFormValues> {
+  const isDistribution = aliasEndpoint === 'cloudfront-distribution';
+  const previous = values.healthBeforeDistribution ?? values.evaluateTargetHealth;
+  return {
+    aliasEndpoint,
+    aliasTarget: null,
+    evaluateTargetHealth: !isDistribution && previous,
+    healthBeforeDistribution: isDistribution ? previous : null,
+  };
+}
 
 function routingValues(routing: RecordRouting): Partial<RecordFormValues> {
   switch (routing.policy) {

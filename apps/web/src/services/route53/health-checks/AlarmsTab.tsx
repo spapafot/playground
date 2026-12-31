@@ -10,7 +10,7 @@ import { RouterLink, useFollowLink } from '../../../components/RouterLink';
 import { alarmStateDisplay } from '../../cloudwatch/alarms/alarm-format';
 import { useAlarms } from '../../cloudwatch/alarms/alarms-queries';
 import { cloudwatchPaths } from '../../cloudwatch/cloudwatch-paths';
-import { alarmsOf } from './health-check-alarms';
+import { alarmsOf, createAlarmHref } from './health-check-alarms';
 
 export function AlarmsTab({ healthCheckId }: { healthCheckId: string }) {
   const followLink = useFollowLink();
@@ -32,7 +32,7 @@ export function AlarmsTab({ healthCheckId }: { healthCheckId: string }) {
           info={<InfoLink topic="Alarms of a health check" />}
           description="CloudWatch alarms that are triggered when the health check is not healthy."
           actions={
-            <Button href={cloudwatchPaths.createAlarm} onFollow={followLink}>
+            <Button href={createAlarmHref(healthCheckId)} onFollow={followLink}>
               Create a CloudWatch alarm
             </Button>
           }

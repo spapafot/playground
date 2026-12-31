@@ -1,6 +1,6 @@
 // Browser smoke test for Certificate Manager: importing a certificate, its page, tags, a deletion
-// that API Gateway blocks, reimporting, requesting a public certificate with its validation records
-// and deleting from the list. Needs the API, the web dev server and the emulator running.
+// that API Gateway blocks, reimporting, requesting a public certificate with its validation records,
+// creating those records in Route 53 and deleting from the list. Needs the API, the web dev server and the emulator running.
 // Usage: node scripts/smoke/acm.mjs [screenshot directory]
 //
 // A cut or malformed PEM stops the emulator, so the certificates here are real ones, and the unit
@@ -17,15 +17,26 @@ const suffix = uniqueSuffix();
 const importedName = `f3-acm-smoke-${suffix}.example.net`;
 const reimportedName = `f3-acm-smoke-again-${suffix}.example.net`;
 const requestedName = `f3-acm-smoke-${suffix}.net`;
+/** A reserved name: with its hosted zone there, the emulator issues the certificate. */
+const issuedName = `f3-acm-smoke-${suffix}.test`;
 const CERTIFICATE_PATH = /\/acm\/certificates\/([0-9a-f-]{36})$/;
 const RELEASE_ATTEMPTS = 40;
 const RELEASE_INTERVAL_MS = 500;
 /** What the walk created. Clean-up finds the certificates by their names. */
-const created = { importedId: null, requestedId: null, hasDomainName: false };
+const created = { importedId: null, requestedId: null, hasDomainName: false, zoneId: null };
 
 async function deleteDomainName() {
   await api('DELETE', `/apigateway/domain-names/rest/${importedName}`);
   created.hasDomainName = false;
+}
+
+async function deleteZone() {
+  const recordsPath = `/route53/hosted-zones/${created.zoneId}/records`;
+  const { records } = await (await api('GET', recordsPath)).json();
+  const others = records.filter(({ type }) => type === 'CNAME');
+  if (others.length > 0) await api('POST', `${recordsPath}/delete`, { records: others });
+  await api('DELETE', `/route53/hosted-zones/${created.zoneId}`);
+  created.zoneId = null;
 }
 
 /** ACM lets go of a certificate a few seconds after the resource that used it is gone. */
@@ -180,6 +191,28 @@ await runSmoke({
     await expectText(`Certificate ${created.requestedId} was deleted.`);
     await row.waitFor({ state: 'detached' });
 
+    log('Create the records of a certificate in Route 53');
+    const zone = await api('POST', '/route53/hosted-zones', { name: issuedName, isPrivate: false });
+    created.zoneId = (await zone.json()).hostedZone.id;
+    const request = await api('POST', '/acm/certificates', {
+      domainNames: [issuedName, `www.${issuedName}`],
+      keyAlgorithm: 'RSA_2048',
+      allowsExport: false,
+    });
+    const issuedId = (await request.json()).certificate.id;
+    await openPage(`/acm/certificates/${issuedId}`);
+    await page.getByRole('link', { name: 'Create records in Route 53' }).click();
+    await page.waitForURL(`**/acm/certificates/${issuedId}/create-dns-records`);
+    await expectTitle(page, `Create DNS records | ${issuedId}`);
+    await page.getByRole('checkbox', { name: `Select www.${issuedName}` }).waitFor();
+    await screenshot('create-dns-records');
+    await page.getByRole('button', { name: 'Create records' }).click();
+    await expectText(
+      `Successfully created DNS records in Amazon Route 53 for certificate with ID ${issuedId}.`,
+    );
+    await page.getByRole('button', { name: 'Issued' }).waitFor();
+    await screenshot('issued-certificate');
+
     log('The help of an Info link');
     await openPage('/acm/certificates/import');
     await page.getByRole('button', { name: 'Info: Certificate details' }).click();
@@ -187,6 +220,7 @@ await runSmoke({
   },
   cleanUp: async () => {
     if (created.hasDomainName) await deleteDomainName();
+    if (created.zoneId) await deleteZone();
     await deleteLeftCertificates();
   },
 });

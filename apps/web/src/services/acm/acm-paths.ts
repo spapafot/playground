@@ -9,6 +9,9 @@ export const acmPaths = {
   certificatePattern: `${CERTIFICATES_PATH}/:certificateId`,
   certificate: (certificateId: string) =>
     `${CERTIFICATES_PATH}/${encodeURIComponent(certificateId)}`,
+  createDnsRecordsPattern: `${CERTIFICATES_PATH}/:certificateId/create-dns-records`,
+  createDnsRecords: (certificateId: string) =>
+    `${CERTIFICATES_PATH}/${encodeURIComponent(certificateId)}/create-dns-records`,
   reimportCertificatePattern: `${CERTIFICATES_PATH}/:certificateId/import`,
   reimportCertificate: (certificateId: string) =>
     `${CERTIFICATES_PATH}/${encodeURIComponent(certificateId)}/import`,

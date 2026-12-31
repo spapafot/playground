@@ -12,7 +12,7 @@ const ADDED_ZONE = 'us-east-1c';
 const METRICS_TIMEOUT_MS = 30_000;
 const METRICS_POLL_MS = 2000;
 
-/** A web ACL that lets everything through; Playground has no page to create one. */
+/** A web ACL that lets everything through. */
 export async function createWebAcl(clientSettings, name) {
   const client = new WAFV2Client(clientSettings);
   const { Summary: summary } = await client.send(
@@ -60,7 +60,12 @@ async function editNetworkSettings({ page, flash, screenshot }) {
 
 async function protectWithWebAcl({ page, flash, webAclName, screenshot }) {
   await page.getByRole('tab', { name: 'Integrations' }).click();
-  await page.getByText('No web ACL protects this load balancer.').waitFor();
+  // The form made the distribution together with the load balancer
+  await page
+    .getByRole('table', { name: 'Amazon CloudFront' })
+    .getByRole('row', { name: /Enabled/ })
+    .waitFor();
+  await page.getByText('No web ACL protects the load balancer itself.').waitFor();
   await page.getByRole('button', { name: 'Associate web ACL' }).click();
   const dialog = page.getByRole('dialog', { name: 'Associate web ACL' });
   await dialog.getByRole('button', { name: /Select a web ACL/ }).click();

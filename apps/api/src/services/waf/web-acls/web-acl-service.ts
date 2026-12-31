@@ -4,7 +4,6 @@ import {
   DeleteWebACLCommand,
   ListLoggingConfigurationsCommand,
   ListTagsForResourceCommand,
-  ListWebACLsCommand,
   type Scope,
   type WebACL,
   type WebACLSummary,
@@ -24,6 +23,7 @@ import {
   type WafKey,
 } from '../waf-common.js';
 import type { WafContext } from '../waf-context.js';
+import { listWebAclOptions, listWebAclSummaries, type WebAclOptionDto } from './list-web-acls.js';
 import { changeSettings, type SettingsEdit } from './web-acl-settings.js';
 import { readWebAcl, saveWebAcl } from './web-acl-store.js';
 
@@ -77,12 +77,8 @@ export function createWebAclService(context: WafContext) {
   const { waf } = context;
 
   const listSummaries = () =>
-    forBothScopes((scope) =>
-      listAllPages(async (page) => {
-        const answer = await waf().send(new ListWebACLsCommand({ Scope: scope, ...page }));
-        const items = answer.WebACLs?.map((webAcl) => toWebAcl(webAcl, scope));
-        return { items, nextMarker: answer.NextMarker };
-      }),
+    forBothScopes(async (scope) =>
+      (await listWebAclSummaries(waf(), scope)).map((webAcl) => toWebAcl(webAcl, scope)),
     );
 
   async function listArnsWithLogging(): Promise<Set<string>> {
@@ -122,6 +118,11 @@ export function createWebAclService(context: WafContext) {
         }
       });
       return rows.flat();
+    },
+
+    /** The web ACLs of one scope for the forms of other services, without their rules. */
+    listOptions(scope: Scope): Promise<WebAclOptionDto[]> {
+      return listWebAclOptions(waf(), scope);
     },
 
     async countWebAcls(): Promise<number> {

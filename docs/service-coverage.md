@@ -17,15 +17,15 @@ What Playground has built of each service's AWS console, and what is missing. Ch
 | [IAM](service-coverage/iam.md)                            | 51    | 3       | 0       | 4             | 3            |
 | [CloudWatch](service-coverage/cloudwatch.md)              | 71    | 3       | 0       | 2             | 12           |
 | [Lambda](service-coverage/lambda.md)                      | 60    | 1       | 0       | 1             | 5            |
-| [API Gateway](service-coverage/apigateway.md)             | 46    | 2       | 0       | 0             | 1            |
+| [API Gateway](service-coverage/apigateway.md)             | 47    | 2       | 0       | 0             | 1            |
 | [EC2](service-coverage/ec2.md)                            | 188   | 5       | 0       | 11            | 35           |
 | [VPC](service-coverage/vpc.md)                            | 99    | 1       | 0       | 17            | 24           |
-| [Route 53](service-coverage/route53.md)                   | 58    | 0       | 0       | 1             | 6            |
+| [Route 53](service-coverage/route53.md)                   | 59    | 0       | 0       | 1             | 6            |
 | [CloudFront](service-coverage/cloudfront.md)              | 108   | 2       | 1       | 3             | 26           |
 | [ECS](service-coverage/ecs.md)                            | 44    | 1       | 0       | 3             | 5            |
 | [ECR](service-coverage/ecr.md)                            | 30    | 0       | 0       | 0             | 2            |
 | [Cognito](service-coverage/cognito.md)                    | 91    | 1       | 0       | 2             | 6            |
-| [Certificate Manager](service-coverage/acm.md)            | 19    | 0       | 0       | 0             | 7            |
+| [Certificate Manager](service-coverage/acm.md)            | 20    | 0       | 0       | 0             | 6            |
 | [WAF](service-coverage/waf.md)                            | 64    | 1       | 0       | 0             | 22           |
 | [KMS](service-coverage/kms.md)                            | 32    | 0       | 0       | 0             | 7            |
 | [Secrets Manager](service-coverage/secretsmanager.md)     | 23    | 4       | 0       | 5             | 4            |

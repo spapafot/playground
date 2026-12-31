@@ -9,7 +9,9 @@ import { CopyableValue } from '../../../components/CopyableValue';
 import { EmptyState } from '../../../components/EmptyState';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { WebAclLink } from '../../../components/WebAclLink';
 import { formatValue } from '../ec2-format';
+import { CloudFrontIntegration } from './CloudFrontIntegration';
 import type { LoadBalancerSummary, WebAclSummary } from './load-balancer-types';
 import { useLoadBalancerWebAcl } from './load-balancers-queries';
 import { AssociateWebAclModal, DisassociateWebAclModal } from './WebAclModals';
@@ -18,7 +20,7 @@ const DETAIL_COLUMNS = 3;
 
 type OpenDialog = { kind: 'associate' } | { kind: 'disassociate'; webAcl: WebAclSummary };
 
-/** The services in front of an Application Load Balancer; the emulator has AWS WAF only. */
+/** The services in front of an Application Load Balancer. */
 export function IntegrationsTab({ loadBalancer }: { loadBalancer: LoadBalancerSummary }) {
   const query = useLoadBalancerWebAcl(loadBalancer.name);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
@@ -26,7 +28,8 @@ export function IntegrationsTab({ loadBalancer }: { loadBalancer: LoadBalancerSu
   const closeDialog = () => setDialog(null);
 
   return (
-    <>
+    <SpaceBetween size="l">
+      <CloudFrontIntegration loadBalancer={loadBalancer} />
       <Container
         header={
           <Header
@@ -61,13 +64,16 @@ export function IntegrationsTab({ loadBalancer }: { loadBalancer: LoadBalancerSu
           />
         )}
         {webAcl === null && (
-          <EmptyState title="No web ACL" description="No web ACL protects this load balancer." />
+          <EmptyState
+            title="No web ACL"
+            description="No web ACL protects the load balancer itself. A CloudFront distribution in front of it has its own."
+          />
         )}
         {webAcl && (
           <KeyValuePairs
             columns={DETAIL_COLUMNS}
             items={[
-              { label: 'Web ACL', value: webAcl.name },
+              { label: 'Web ACL', value: <WebAclLink arn={webAcl.arn} /> },
               { label: 'Description', value: formatValue(webAcl.description) },
               {
                 label: 'Web ACL ARN',
@@ -91,6 +97,6 @@ export function IntegrationsTab({ loadBalancer }: { loadBalancer: LoadBalancerSu
           onDismiss={closeDialog}
         />
       )}
-    </>
+    </SpaceBetween>
   );
 }

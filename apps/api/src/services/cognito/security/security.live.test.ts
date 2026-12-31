@@ -243,9 +243,6 @@ describeLive('Cognito user pool security (live)', () => {
     // Assert
     expect(before.body).toEqual({ webAcl: null });
     expect(associated.body).toMatchObject({ webAcl: { name: Name, arn: Summary?.ARN } });
-    expect((await call('GET', 'web-acls')).body).toMatchObject({
-      webAcls: expect.arrayContaining([expect.objectContaining({ name: Name })]) as unknown,
-    });
     const acl = { Name, Id: Summary?.Id, Scope: 'REGIONAL' } as const;
     const { LockToken } = await getWaf().send(new GetWebACLCommand(acl));
     await expect(

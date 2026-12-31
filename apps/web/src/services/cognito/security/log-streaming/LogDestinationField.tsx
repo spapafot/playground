@@ -1,12 +1,12 @@
 import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
-import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { UseQueryResult } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../../api/client';
 import { useBuckets } from '../../../../api/queries';
+import { StreamField } from '../../../../components/StreamField';
 import { cloudwatchPaths } from '../../../cloudwatch/cloudwatch-paths';
 import { useLogGroups } from '../../../cloudwatch/logs/logs-queries';
 import { lookupStatusProps } from '../../../ec2/components/network-select-status';
@@ -130,16 +130,12 @@ export function LogDestinationField({
   if (destination.type === 'LOG_GROUP') return <LogGroupField {...fieldProps} />;
   if (destination.type === 'S3_BUCKET') return <BucketField {...fieldProps} />;
   return (
-    <FormField
+    <StreamField
+      service="firehose"
       label={DESTINATION_LABELS.FIREHOSE_STREAM}
-      description="The ARN of an existing stream. Playground has no Amazon Data Firehose pages."
+      value={destination.arn}
       errorText={errorText}
-    >
-      <Input
-        value={destination.arn}
-        placeholder="arn:aws:firehose:us-east-1:000000000000:deliverystream/my-stream"
-        onChange={({ detail }) => onChange(detail.value.trim())}
-      />
-    </FormField>
+      onChange={(arn) => onChange(arn.trim())}
+    />
   );
 }

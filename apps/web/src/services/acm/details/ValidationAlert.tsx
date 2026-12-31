@@ -25,9 +25,10 @@ export function ValidationAlert({ certificate }: { certificate: CertificateDetai
   return (
     <Alert type="info" header="This certificate waits for its CNAME records">
       The emulator issues it a few seconds after every record under &quot;Domain validation&quot; is
-      in a public hosted zone of its own Route 53. The domain also has to be registered in the
-      emulator&apos;s Route 53 Domains, unless it is a name that nobody can own, such as
-      example.com. Playground has no pages for Route 53, so use the AWS CLI. Without the records,
+      in its own Route 53, in the public hosted zone that answers for the domain. Choose
+      &quot;Create records in Route 53&quot; to add them there. The domain also has to be registered
+      in the emulator&apos;s Route 53 Domains, unless it is a name that nobody can own, such as
+      example.com. Playground can&apos;t register domains, so use the AWS CLI. Without the records,
       the request ends after 72 hours.
     </Alert>
   );

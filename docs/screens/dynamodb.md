@@ -284,7 +284,7 @@ With Customize settings, the containers are, in order: Table class, Read/write c
 
 - The Exports table of the Exports to S3 page, filtered to this table, with "Export to S3".
 - Container-variant table for Amazon Kinesis data stream destinations, description "Send the table's item changes to a Kinesis data stream.". Columns: Destination Kinesis data stream, Status, Approximate creation date time precision. Status "Enable failed" also shows the reason DynamoDB gives. Actions "Turn on", "Edit", "Turn off". Empty state "Streaming to Kinesis is off".
-  - Turn on modal: "Destination Kinesis data stream" (typed ARN, description "Playground can't create Kinesis data streams. Enter the ARN of an existing stream.", placeholder `arn:aws:kinesis:<region>:<account>:stream/<name>`), "Approximate creation date time precision" (Millisecond, Microsecond).
+  - Turn on modal: "Destination Kinesis data stream" (the data streams of the account or a typed ARN, with a refresh button and "Create data stream" in a new tab, placeholder `arn:aws:kinesis:<region>:<account id>:stream/<name>`), "Approximate creation date time precision" (Millisecond, Microsecond).
 - Container "DynamoDB stream details" + Info, description "Capture item-level changes in your table, and push the changes to a DynamoDB stream. You then can access the change information through the DynamoDB Streams API.":
   - Key-value pairs: Stream status, View type, Latest stream ARN (copyable).
   - Action "Turn on" opens a modal "Turn on DynamoDB stream" with the radio "View type": Key attributes only, New image, Old image, New and old images (each with a description). "Turn off" asks "Turn off DynamoDB stream?".

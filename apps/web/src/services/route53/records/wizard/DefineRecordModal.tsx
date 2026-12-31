@@ -20,7 +20,7 @@ import type { RecordFieldProps, ZoneRecords } from '../fields/field-props';
 import { HealthCheckField } from '../fields/HealthCheckField';
 import { policyFields } from '../fields/PolicyFields';
 import { validateDraft } from '../record-drafts';
-import type { RecordFormValues } from '../record-form';
+import { chooseAliasEndpoint, type RecordFormValues } from '../record-form';
 import { valuePlaceholder } from '../record-values';
 import { WIZARD_POLICIES } from './wizard-policies';
 
@@ -47,8 +47,7 @@ function RouteTrafficField({
     } else if (option.value !== aliasEndpoint) {
       onChange({
         isAlias: true,
-        aliasEndpoint: option.value as AliasEndpoint,
-        aliasTarget: null,
+        ...chooseAliasEndpoint(values, option.value as AliasEndpoint),
       });
     }
   }

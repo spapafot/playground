@@ -183,7 +183,7 @@ describeLive('EC2 load balancer settings against the emulator', () => {
         await send(`${ALB}/web-acl`),
       );
       const { webAcls } = await readJson<{ webAcls: WebAclSummary[] }>(
-        await send('/load-balancers/web-acls'),
+        await app.request('/api/waf/web-acls/options?scope=REGIONAL'),
       );
 
       expect(loadBalancer.ipAddressType).toBe('dualstack');

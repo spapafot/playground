@@ -15,6 +15,8 @@ import { certificateOptionsQueryKey } from '../../components/certificate-options
 import { acmApi } from './acm-api';
 import type {
   CertificateDetail,
+  CertificateDomain,
+  PublicZone,
   CertificateMaterial,
   CertificateRef,
   CertificateSummary,
@@ -23,6 +25,7 @@ import type {
   TagsInput,
 } from './acm-types';
 
+/** ACM looks at a new request, and at new records, within seconds. */
 const NEW_REQUEST_MS = 60_000;
 const NEW_REQUEST_POLL_INTERVAL_MS = 2000;
 const WAITING_POLL_INTERVAL_MS = 15_000;
@@ -30,6 +33,10 @@ const WAITING_POLL_INTERVAL_MS = 15_000;
 export const acmKeys = {
   certificates: ['acm', 'certificates'] as const,
   certificate: (certificateId: string) => ['acm', 'certificate', certificateId] as const,
+  domains: (certificateId: string) => ['acm', 'domains', certificateId] as const,
+  /** When this page last created records for the certificate. */
+  recordsCreatedAt: (certificateId: string) =>
+    ['acm', 'records-created-at', certificateId] as const,
 };
 
 /** What every change of a certificate refreshes, with the certificate selects of other pages. */
@@ -41,14 +48,16 @@ const SHARED_KEYS: readonly QueryKey[] = [
 
 /**
  * How often to ask about certificates that wait for their validation. ACM decides on most requests
- * within seconds; after that they wait for the user, up to 72 hours.
+ * within seconds, also after their records were created; else they wait for the user, up to 72 hours.
  */
 export function validationPollInterval(
   certificates: ReadonlyArray<Pick<CertificateDetail, 'status' | 'createdAt'>>,
   now = Date.now(),
+  recordsCreatedAt = 0,
 ): number | false {
   const waiting = certificates.filter(({ status }) => status === 'PENDING_VALIDATION');
   if (waiting.length === 0) return false;
+  if (now - recordsCreatedAt < NEW_REQUEST_MS) return NEW_REQUEST_POLL_INTERVAL_MS;
   const hasNewRequest = waiting.some(
     ({ createdAt }) => createdAt !== null && now - Date.parse(createdAt) < NEW_REQUEST_MS,
   );
@@ -64,12 +73,17 @@ export function useCertificates(): UseQueryResult<CertificateSummary[], ApiError
 }
 
 export function useCertificate(certificateId: string): UseQueryResult<CertificateDetail, ApiError> {
+  const queryClient = useQueryClient();
   return useQuery<CertificateDetail, ApiError>({
     queryKey: acmKeys.certificate(certificateId),
     queryFn: () => acmApi.getCertificate(certificateId),
     // A deleted certificate leaves its last data behind, which would still wait for its validation
     refetchInterval: ({ state }) =>
-      validationPollInterval(state.data && !isNotFound(state.error) ? [state.data] : []),
+      validationPollInterval(
+        state.data && !isNotFound(state.error) ? [state.data] : [],
+        Date.now(),
+        queryClient.getQueryData<number>(acmKeys.recordsCreatedAt(certificateId)),
+      ),
   });
 }
 
@@ -134,6 +148,34 @@ export function useImportCertificate(
     gcTime: 0,
     onSuccess: () =>
       refresh(certificateId === undefined ? [] : [acmKeys.certificate(certificateId)]),
+  });
+}
+
+/** Which domains Route 53 can take a record for, read anew when the page opens. */
+export function useCertificateDomains(
+  certificateId: string,
+): UseQueryResult<CertificateDomain[], ApiError> {
+  return useQuery<CertificateDomain[], ApiError>({
+    queryKey: acmKeys.domains(certificateId),
+    queryFn: () => acmApi.listDomains(certificateId),
+    gcTime: 0,
+  });
+}
+
+export function useCreateDnsRecords(
+  certificateId: string,
+): UseMutationResult<PublicZone[], ApiError, readonly string[]> {
+  const queryClient = useQueryClient();
+  return useMutation<PublicZone[], ApiError, readonly string[]>({
+    mutationFn: (domainNames) => acmApi.createDnsRecords(certificateId, domainNames),
+    onSuccess: () => {
+      queryClient.setQueryData(acmKeys.recordsCreatedAt(certificateId), Date.now());
+      return Promise.all(
+        [acmKeys.certificate(certificateId), ['route53']].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      );
+    },
   });
 }
 

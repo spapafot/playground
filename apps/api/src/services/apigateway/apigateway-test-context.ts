@@ -8,6 +8,7 @@ import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balan
 import { IAMClient } from '@aws-sdk/client-iam';
 import { LambdaClient } from '@aws-sdk/client-lambda';
 import { S3Client } from '@aws-sdk/client-s3';
+import { WAFV2Client } from '@aws-sdk/client-wafv2';
 import type { ApigatewayContext } from './apigateway-context.js';
 
 export const TEST_EXECUTE_API_BASE_URL = 'https://127.0.0.1:9297/_aws/execute-api';
@@ -31,6 +32,7 @@ export function createTestApigatewayContext(): ApigatewayContext {
   const acm = new ACMClient(TEST_CLIENT_CONFIG);
   const agentCore = new BedrockAgentCoreControlClient(TEST_CLIENT_CONFIG);
   const s3 = new S3Client(TEST_CLIENT_CONFIG);
+  const wafv2 = new WAFV2Client(TEST_CLIENT_CONFIG);
   return {
     rest: () => rest,
     http: () => http,
@@ -42,6 +44,7 @@ export function createTestApigatewayContext(): ApigatewayContext {
     acm: () => acm,
     agentCore: () => agentCore,
     s3: () => s3,
+    wafv2: () => wafv2,
     executeApiBaseUrl: TEST_EXECUTE_API_BASE_URL,
     region: 'us-east-1',
   };

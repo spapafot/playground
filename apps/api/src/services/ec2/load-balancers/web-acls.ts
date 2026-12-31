@@ -2,39 +2,16 @@ import {
   AssociateWebACLCommand,
   DisassociateWebACLCommand,
   GetWebACLForResourceCommand,
-  ListWebACLsCommand,
   type WAFV2Client,
 } from '@aws-sdk/client-wafv2';
 
-/** Load balancers are regional; the web ACLs of Amplify apps have the CloudFront scope. */
-const SCOPE = 'REGIONAL';
-const LIST_LIMIT = 100;
+/** "arn:...:regional/webacl/<name>/<id>" */
+const ARN_NAME_SEGMENT = 2;
 
 export interface WebAclSummary {
   name: string;
   arn: string;
   description: string | null;
-}
-
-export async function listWebAcls(client: WAFV2Client): Promise<WebAclSummary[]> {
-  const webAcls: WebAclSummary[] = [];
-  let marker: string | undefined;
-  do {
-    const page = await client.send(
-      new ListWebACLsCommand({ Scope: SCOPE, Limit: LIST_LIMIT, NextMarker: marker }),
-    );
-    const items = page.WebACLs ?? [];
-    webAcls.push(
-      ...items.map((webAcl) => ({
-        name: webAcl.Name ?? '',
-        arn: webAcl.ARN ?? '',
-        description: webAcl.Description || null,
-      })),
-    );
-    // The emulator sends a marker with the last page too, so a short page ends the list
-    marker = items.length < LIST_LIMIT ? undefined : page.NextMarker;
-  } while (marker);
-  return webAcls.sort((left, right) => left.name.localeCompare(right.name));
 }
 
 export async function getWebAcl(
@@ -52,19 +29,31 @@ export async function getWebAcl(
   };
 }
 
-/** Protects the load balancer with a web ACL, in place of the one it had; null takes it off. */
+/** WAF says only that "your resource" doesn't exist. Every caller has just read the resource. */
+function nameMissingWebAcl(error: unknown, webAclArn: string): void {
+  if (!(error instanceof Error) || error.name !== 'WAFNonexistentItemException') return;
+  const name = webAclArn.split('/')[ARN_NAME_SEGMENT] ?? webAclArn;
+  error.message = `The web ACL ${name} doesn't exist any more. ${error.message}`;
+}
+
+/** Protects the resource with a web ACL, in place of the one it had; null takes it off. */
 export async function setWebAcl(
   client: WAFV2Client,
-  loadBalancerArn: string,
+  resourceArn: string,
   webAclArn: string | null,
 ): Promise<void> {
   if (webAclArn === null) {
-    await client.send(new DisassociateWebACLCommand({ ResourceArn: loadBalancerArn }));
+    await client.send(new DisassociateWebACLCommand({ ResourceArn: resourceArn }));
     return;
   }
-  await client.send(
-    new AssociateWebACLCommand({ ResourceArn: loadBalancerArn, WebACLArn: webAclArn }),
-  );
+  try {
+    await client.send(
+      new AssociateWebACLCommand({ ResourceArn: resourceArn, WebACLArn: webAclArn }),
+    );
+  } catch (error) {
+    nameMissingWebAcl(error, webAclArn);
+    throw error;
+  }
 }
 
 /**

@@ -8,6 +8,11 @@ import {
   type Stage,
   UpdateStageCommand,
 } from '@aws-sdk/client-api-gateway';
+import {
+  AssociateWebACLCommand,
+  DisassociateWebACLCommand,
+  WAFV2Client,
+} from '@aws-sdk/client-wafv2';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createTestApigatewayContext } from '../apigateway-test-context.js';
@@ -16,7 +21,10 @@ import { createRestStageRoutes } from './routes.js';
 
 const API_ID = 'r1s2t3u4v5';
 const LOG_GROUP_ARN = 'arn:aws:logs:us-east-1:000000000000:log-group:access-logs';
+const WEB_ACL_ARN = 'arn:aws:wafv2:us-east-1:000000000000:regional/webacl/shop/1a';
+const STAGE_ARN = `arn:aws:apigateway:us-east-1::/restapis/${API_ID}/stages/prod`;
 const apiGatewayMock = mockClient(APIGatewayClient);
+const wafMock = mockClient(WAFV2Client);
 const service = createRestStagesService(createTestApigatewayContext());
 
 const PLAIN_STAGE: Stage = {
@@ -46,7 +54,10 @@ function patchesSent() {
   return apiGatewayMock.commandCalls(UpdateStageCommand)[0]?.args[0].input.patchOperations;
 }
 
-beforeEach(() => apiGatewayMock.reset());
+beforeEach(() => {
+  apiGatewayMock.reset();
+  wafMock.reset();
+});
 
 describe('REST stage details', () => {
   it('should read the stage-wide settings from the */* method settings', async () => {
@@ -275,6 +286,95 @@ describe('REST stage settings', () => {
 
     // Assert
     expect(patchesSent()).toEqual([{ op: 'replace', path: '/deploymentId', value: 'dep0' }]);
+  });
+});
+
+describe('REST stage web ACL', () => {
+  const associations = () =>
+    wafMock.commandCalls(AssociateWebACLCommand).map(({ args }) => args[0].input);
+
+  it('should put a web ACL in front of the stage and change nothing else', async () => {
+    // Arrange
+    apiGatewayMock.on(GetStageCommand).resolves(GUARDED_STAGE);
+
+    // Act
+    await service.updateSettings(API_ID, 'prod', { webAclArn: WEB_ACL_ARN });
+
+    // Assert
+    expect(associations()).toEqual([{ ResourceArn: STAGE_ARN, WebACLArn: WEB_ACL_ARN }]);
+    expect(patchesSent()).toBeUndefined();
+  });
+
+  it('should take the web ACL off', async () => {
+    // Arrange
+    apiGatewayMock.on(GetStageCommand).resolves({ ...PLAIN_STAGE, webAclArn: WEB_ACL_ARN });
+
+    // Act
+    await service.updateSettings(API_ID, 'prod', { webAclArn: null });
+
+    // Assert
+    expect(wafMock.commandCalls(DisassociateWebACLCommand)[0]?.args[0].input).toEqual({
+      ResourceArn: STAGE_ARN,
+    });
+  });
+
+  it('should name the web ACL when it is gone, and change nothing else', async () => {
+    // Arrange
+    apiGatewayMock.on(GetStageCommand).resolves(PLAIN_STAGE);
+    const gone = Object.assign(
+      new Error("The operation failed because your resource doesn't exist."),
+      {
+        name: 'WAFNonexistentItemException',
+      },
+    );
+    wafMock.on(AssociateWebACLCommand).rejects(gone);
+
+    // Act
+    const update = service.updateSettings(API_ID, 'prod', {
+      description: 'new',
+      webAclArn: WEB_ACL_ARN,
+    });
+
+    // Assert
+    await expect(update).rejects.toThrow(
+      "The web ACL shop doesn't exist any more. The operation failed because your resource doesn't exist.",
+    );
+    expect(patchesSent()).toBeUndefined();
+  });
+
+  it('should put the old web ACL back when the other settings are refused', async () => {
+    // Arrange
+    const oldArn = `${WEB_ACL_ARN}-old`;
+    apiGatewayMock.on(GetStageCommand).resolves({ ...PLAIN_STAGE, webAclArn: oldArn });
+    apiGatewayMock.on(UpdateStageCommand).rejects(new Error('Not this description'));
+
+    // Act
+    const update = service.updateSettings(API_ID, 'prod', {
+      description: 'new',
+      webAclArn: WEB_ACL_ARN,
+    });
+
+    // Assert
+    await expect(update).rejects.toThrow(/^Not this description$/);
+    expect(associations().map(({ WebACLArn }) => WebACLArn)).toEqual([WEB_ACL_ARN, oldArn]);
+  });
+
+  it('should say that the new web ACL stays when it cannot be taken back', async () => {
+    // Arrange
+    apiGatewayMock.on(GetStageCommand).resolves(PLAIN_STAGE);
+    apiGatewayMock.on(UpdateStageCommand).rejects(new Error('Not this description'));
+    wafMock.on(DisassociateWebACLCommand).rejects(new Error('Try again'));
+
+    // Act
+    const update = service.updateSettings(API_ID, 'prod', {
+      description: 'new',
+      webAclArn: WEB_ACL_ARN,
+    });
+
+    // Assert
+    await expect(update).rejects.toThrow(
+      'Not this description. The stage has the new web ACL. Check the web ACL of the stage.',
+    );
   });
 });
 

@@ -14,19 +14,14 @@ import {
   type WAFV2Client,
 } from '@aws-sdk/client-wafv2';
 import type { OnFailure } from '../../shared/with-rollback.js';
+import { listWebAclSummaries } from '../../waf/web-acls/list-web-acls.js';
 import {
   type IpProtection,
   type IsOwnIpSet,
   splitAddresses,
   switchOfRule,
 } from './firewall-rules.js';
-import {
-  collectPages,
-  LIST_LIMIT,
-  listCloudFrontWebAcls,
-  parseWafArn,
-  SCOPE,
-} from './waf-resources.js';
+import { collectPages, LIST_LIMIT, parseWafArn, SCOPE } from './waf-resources.js';
 
 /** Before the app ID in the name of a web ACL that Playground makes. */
 const OWN_NAME_PREFIX = 'amplify-';
@@ -87,7 +82,7 @@ async function listOwnIpSets(client: WAFV2Client, appId: string): Promise<IPSetS
 /** Every rule of the web ACLs and rule groups in WAF, but not the app's own IP protection. */
 async function listOtherRules(client: WAFV2Client, appId: string): Promise<Rule[]> {
   const rules: Rule[] = [];
-  for (const { Name, Id } of await listCloudFrontWebAcls(client)) {
+  for (const { Name, Id } of await listWebAclSummaries(client, SCOPE)) {
     const { WebACL } = await client.send(new GetWebACLCommand({ Name, Id, Scope: SCOPE }));
     const isOwn = Name === firewallWebAclName(appId);
     rules.push(

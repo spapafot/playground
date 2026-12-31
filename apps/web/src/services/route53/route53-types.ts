@@ -160,6 +160,7 @@ export interface AwsLocations {
 /** The kinds of alias targets that the API lists. */
 export type AliasTargetKind =
   | 'api-gateway'
+  | 'cloudfront-distribution'
   | 'application-load-balancer'
   | 'network-load-balancer'
   | 's3-website'

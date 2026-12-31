@@ -8,6 +8,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { CopyableValue } from '../../../components/CopyableValue';
 import { RouterLink } from '../../../components/RouterLink';
+import { WebAclLink } from '../../../components/WebAclLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
@@ -170,6 +171,10 @@ export function StageDetail({ apiId, stageName, onDelete }: StageDetailProps) {
               ) : (
                 EMPTY_VALUE
               ),
+            },
+            {
+              label: 'Web ACL',
+              value: stage.webAclArn ? <WebAclLink arn={stage.webAclArn} /> : EMPTY_VALUE,
             },
             { label: 'Canary', value: stage.canary ? 'On' : 'Off' },
             { label: 'Created', value: formatDateTime(stage.createdDate) },

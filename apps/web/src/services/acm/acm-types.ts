@@ -37,6 +37,20 @@ export interface DomainValidation {
   record: ValidationRecord | null;
 }
 
+export interface PublicZone {
+  id: string;
+  name: string;
+}
+
+/** Where ACM looks for the record of one domain. */
+export interface CertificateDomain {
+  domainName: string;
+  /** The public hosted zones that ACM asks. */
+  hostedZones: PublicZone[];
+  /** The more specific public hosted zones of the domain, to which no NS record leads. */
+  unaskedZones: PublicZone[];
+}
+
 export interface CertificateDetail {
   arn: string;
   id: string;

@@ -96,7 +96,7 @@ describe('subscription filters', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Create Firehose subscription filter' }));
     const dialog = await screen.findByRole('dialog');
     await user.type(
-      within(dialog).getByRole('textbox', { name: 'Firehose stream ARN' }),
+      within(dialog).getByRole('combobox', { name: 'Firehose stream ARN' }),
       'arn:aws:firehose:us-east-1:000000000000:stream/orders',
     );
     await user.type(
@@ -112,6 +112,95 @@ describe('subscription filters', () => {
       ),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', FILTERS_URL)).toEqual([]);
+  });
+
+  it('should send to a Firehose stream from the list, also to one that decompresses', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const streamArn = 'arn:aws:firehose:us-east-1:000000000000:deliverystream/orders';
+    const created = createSubscriptionFilter('ship', {
+      destinationArn: streamArn,
+      destinationType: 'Firehose',
+    });
+    const fetchMock = mockGroup({
+      [`GET ${FILTERS_URL}`]: { body: { subscriptionFilters: [created] } },
+      [`POST ${FILTERS_URL}`]: { status: 201, body: { subscriptionFilter: created } },
+      'GET /api/firehose/streams': {
+        body: {
+          streams: [
+            {
+              name: 'orders',
+              arn: streamArn,
+              status: 'ACTIVE',
+              kinesisSource: null,
+              transformation: { lambda: null, decompressesLogs: true, extractsMessages: true },
+            },
+          ],
+        },
+      },
+    });
+    renderApp(`${GROUP_PATH}?tab=subscription-filters`);
+    expect(await screen.findByRole('link', { name: streamArn })).toHaveAttribute(
+      'href',
+      '/firehose/streams/details/orders',
+    );
+    await user.click(screen.getAllByRole('button', { name: 'Create' })[0] as HTMLElement);
+    await user.click(screen.getByRole('menuitem', { name: 'Create Firehose subscription filter' }));
+    const dialog = await screen.findByRole('dialog');
+
+    // Act
+    await user.click(within(dialog).getByRole('combobox', { name: 'Firehose stream ARN' }));
+    await user.click(await screen.findByRole('option', { name: /^orders/ }));
+    await user.type(
+      within(dialog).getByRole('textbox', { name: 'Subscription filter name' }),
+      'ship',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Start streaming' }));
+
+    // Assert
+    await screen.findByText('Subscription filter ship was created.');
+    expect(getRequestBodies(fetchMock, 'POST', FILTERS_URL)).toMatchObject([
+      { name: 'ship', destination: { type: 'firehose', streamArn } },
+    ]);
+  });
+
+  it('should take the typed ARN of a data stream while the list cannot be loaded', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const streamArn = 'arn:aws:kinesis:us-east-1:000000000000:stream/orders';
+    const fetchMock = mockGroup({
+      [`GET ${FILTERS_URL}`]: { body: { subscriptionFilters: [] } },
+      [`POST ${FILTERS_URL}`]: {
+        status: 201,
+        body: { subscriptionFilter: createSubscriptionFilter('ship') },
+      },
+      'GET /api/kinesis/streams': {
+        status: 503,
+        body: errorBody('EMULATOR_UNREACHABLE', 'Gone.'),
+      },
+    });
+    renderApp(`${GROUP_PATH}?tab=subscription-filters`);
+    await user.click((await screen.findAllByRole('button', { name: 'Create' }))[0] as HTMLElement);
+    await user.click(screen.getByRole('menuitem', { name: 'Create Kinesis subscription filter' }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText(/The data streams couldn't be loaded: Gone\./);
+
+    // Act
+    await user.type(
+      within(dialog).getByRole('combobox', { name: 'Kinesis data stream ARN' }),
+      streamArn,
+    );
+    await user.type(
+      within(dialog).getByRole('textbox', { name: 'Subscription filter name' }),
+      'ship',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Start streaming' }));
+
+    // Assert
+    await screen.findByText('Subscription filter ship was created.');
+    expect(getRequestBodies(fetchMock, 'POST', FILTERS_URL)).toMatchObject([
+      { destination: { type: 'kinesis', streamArn } },
+    ]);
   });
 
   it('should send a typed function name as the function ARN', async () => {
@@ -160,7 +249,7 @@ describe('subscription filters', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Create Kinesis subscription filter' }));
     const dialog = await screen.findByRole('dialog');
     await user.type(
-      within(dialog).getByRole('textbox', { name: 'Kinesis data stream ARN' }),
+      within(dialog).getByRole('combobox', { name: 'Kinesis data stream ARN' }),
       'arn:aws:kinesis:us-east-1:000000000000:stream/orders',
     );
     const roleName = within(dialog).getByRole('textbox', { name: 'Service role name' });
@@ -182,7 +271,7 @@ describe('subscription filters', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('should keep the stored role when a Firehose filter is edited', async () => {
+  it('should keep the stored role and stream when a Firehose filter is edited', async () => {
     // Arrange
     const user = userEvent.setup();
     const streamArn = 'arn:aws:firehose:us-east-1:000000000000:deliverystream/orders';
@@ -194,6 +283,7 @@ describe('subscription filters', () => {
     const fetchMock = mockGroup({
       [`GET ${FILTERS_URL}`]: { body: { subscriptionFilters: [saved] } },
       [`PUT ${FILTERS_URL}/ship`]: { body: { subscriptionFilter: saved } },
+      'GET /api/firehose/streams': { body: { streams: [] } },
     });
 
     // Act
@@ -205,6 +295,9 @@ describe('subscription filters', () => {
       within(dialog).getByRole('textbox', { name: 'Subscription filter pattern' }),
       'WARN',
     );
+    expect(
+      await within(dialog).findByRole('button', { name: 'Refresh Firehose streams' }),
+    ).toBeEnabled();
     await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
 
     // Assert
@@ -250,7 +343,7 @@ describe('subscription filters', () => {
     await user.click(await screen.findByRole('radio', { name: /ship/ }));
     await user.click(screen.getByRole('button', { name: 'Edit' }));
     const dialog = await screen.findByRole('dialog');
-    await user.type(within(dialog).getByRole('textbox', { name: 'Firehose stream ARN' }), '-mine');
+    await user.type(within(dialog).getByRole('combobox', { name: 'Firehose stream ARN' }), '-mine');
 
     // Act
     await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));

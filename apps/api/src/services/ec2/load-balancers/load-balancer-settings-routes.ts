@@ -48,7 +48,6 @@ export function createLoadBalancerSettingsRoutes(service: LoadBalancersService) 
         return context.body(null, 204);
       },
     )
-    .get('/web-acls', async (context) => context.json({ webAcls: await service.listWebAcls() }))
     .get(`${LOAD_BALANCER}/web-acl`, validate('param', nameParam), async (context) =>
       context.json({ webAcl: await service.getWebAcl(context.req.valid('param').name) }),
     )

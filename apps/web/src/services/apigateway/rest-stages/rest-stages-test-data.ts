@@ -10,6 +10,7 @@ export function createRestStageDetail(overrides: Partial<RestStageDetail> = {}):
     variables: {},
     tracingEnabled: false,
     clientCertificateId: null,
+    webAclArn: null,
     logging: { level: 'OFF', dataTrace: false, detailedMetrics: false },
     throttling: { enabled: true, rateLimit: null, burstLimit: null },
     accessLog: null,

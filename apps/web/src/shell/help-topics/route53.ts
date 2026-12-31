@@ -125,8 +125,9 @@ export const help: ServiceHelp = {
       An alias takes its answer from an AWS resource, or from another record of the same type in this
       hosted zone. It has no TTL of its own, and it works for the domain itself.
 
-      In the emulator a load balancer answers with 127.0.0.1. The endpoint of an S3 website or of a
-      VPC endpoint answers with its name.
+      In the emulator a load balancer, a distribution of CloudFront and a domain name of API Gateway
+      answer with 127.0.0.1. The endpoint of an S3 website or of a VPC endpoint answers with its
+      name.
     `,
     'TTL (seconds)': `
       How long a resolver can keep the answer before it asks again. A short time makes a change
@@ -284,9 +285,9 @@ export const help: ServiceHelp = {
       Calculated health checks and those of an alarm have none.
     `,
     'Alarms of a health check': `
-      Alarms on the metrics in the namespace AWS/Route53 with the ID of this health check. To create
-      one, choose the metric HealthCheckStatus with the dimension HealthCheckId. An alarm for less
-      than 1 reports an unhealthy endpoint.
+      Alarms on the metrics in the namespace AWS/Route53 with the ID of this health check. "Create a
+      CloudWatch alarm" opens the form with the metric HealthCheckStatus of this health check. An
+      alarm for less than 1 reports an unhealthy endpoint.
     `,
     'CIDR collections': `
       A CIDR collection groups IP address ranges into locations. A record with the IP-based routing

@@ -27,7 +27,7 @@ const NARROW_WIDTH = 1024;
 const REPLICA_SELECT = /^Select an AWS Region to create replica user pool/;
 const ids = { pool: '', client: '', webAcl: '', key: '' };
 
-/** Playground has no AWS WAF pages, so the web ACL comes from the SDK. */
+/** The web ACL comes from the SDK: the smoke test of AWS WAF covers creating one. */
 function createWafClient() {
   const directory = path.join(
     process.env.EMULATOR_DIR ?? path.join(os.homedir(), '.aws', 'emulator'),

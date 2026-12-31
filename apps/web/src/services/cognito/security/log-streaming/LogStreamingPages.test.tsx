@@ -2,13 +2,14 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import { cognitoApiUrls, createUserPoolDetail, TEST_POOL_ID } from '../../cognito-test-data';
 import { plusPoolMock, securityApiUrls } from '../security-test-data';
 import type { LogDestination } from '../security-types';
 
 const PAGE_PATH = `/cognito/user-pools/${TEST_POOL_ID}/security/log-streaming`;
 const LOG_GROUP_ARN = 'arn:aws:logs:us-east-1:000000000000:log-group:/aws/vendedlogs/lc-cog';
+const STREAM_ARN = 'arn:aws:firehose:us-east-1:000000000000:deliverystream/sign-ins';
 const BUCKET_ARN = 'arn:aws:s3:::lc-cog-logs';
 
 function mocks(destination: LogDestination | null) {
@@ -90,6 +91,81 @@ describe('log streaming pages', () => {
     ]);
   });
 
+  it('should send the logs to a Firehose stream from the list and link it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const saved: LogDestination = { type: 'FIREHOSE_STREAM', arn: STREAM_ARN };
+    const fetchMock = mockApi({
+      ...mocks(saved),
+      '/api/firehose/streams': {
+        body: { streams: [{ name: 'audit', arn: `${STREAM_ARN}-new`, status: 'ACTIVE' }] },
+      },
+    });
+    renderApp(PAGE_PATH);
+    expect(await screen.findByRole('link', { name: 'sign-ins' })).toHaveAttribute(
+      'href',
+      '/firehose/streams/details/sign-ins',
+    );
+    await user.click(screen.getByRole('button', { name: 'Edit user activity log export' }));
+    const field = await screen.findByRole('combobox', { name: 'Amazon Data Firehose stream' });
+    expect(field).toHaveValue(STREAM_ARN);
+
+    // Act
+    await user.clear(field);
+    await user.click(await screen.findByRole('option', { name: /^audit/ }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText(/User activity log export for user pool/)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', securityApiUrls.userActivityLogs)).toMatchObject([
+      { destination: { type: 'FIREHOSE_STREAM', arn: `${STREAM_ARN}-new` } },
+    ]);
+  });
+
+  it('should take the typed ARN of a stream while the list cannot be loaded', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...mocks({ type: 'S3_BUCKET', arn: BUCKET_ARN }),
+      '/api/firehose/streams': { status: 503, body: errorBody('EMULATOR_UNREACHABLE', 'Gone.') },
+    });
+    renderApp(`${PAGE_PATH}/edit/user-activity-logs`);
+    await user.click(await screen.findByRole('radio', { name: 'Amazon Data Firehose stream' }));
+    await screen.findByText(/The Firehose streams couldn't be loaded: Gone\./);
+
+    // Act
+    await user.type(
+      screen.getByRole('combobox', { name: 'Amazon Data Firehose stream' }),
+      STREAM_ARN,
+    );
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText(/User activity log export for user pool/)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', securityApiUrls.userActivityLogs)).toMatchObject([
+      { destination: { type: 'FIREHOSE_STREAM', arn: STREAM_ARN } },
+    ]);
+  });
+
+  it('should keep a saved stream that is not in the list', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...mocks({ type: 'FIREHOSE_STREAM', arn: STREAM_ARN }),
+      '/api/firehose/streams': { body: { streams: [] } },
+    });
+    renderApp(`${PAGE_PATH}/edit/user-activity-logs`);
+    const field = await screen.findByRole('combobox', { name: 'Amazon Data Firehose stream' });
+    expect(field).toHaveValue(STREAM_ARN);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByRole('heading', { level: 1, name: /Log streaming/ })).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', securityApiUrls.userActivityLogs)).toEqual([]);
+  });
+
   it('should check the ARN of a stream and keep the saved destination of another type', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -99,7 +175,7 @@ describe('log streaming pages', () => {
     // Act
     await user.click(await screen.findByRole('radio', { name: 'Amazon Data Firehose stream' }));
     await user.type(
-      screen.getByRole('textbox', { name: 'Amazon Data Firehose stream' }),
+      screen.getByRole('combobox', { name: 'Amazon Data Firehose stream' }),
       'my-stream',
     );
     await user.click(screen.getByRole('button', { name: 'Save changes' }));

@@ -79,7 +79,7 @@ function mockLoadBalancing(extraRoutes: Parameters<typeof mockApi>[0]) {
     },
     [elbv2('web', '/tags')]: { body: { tags: [] } },
     [elbv2('web', '/web-acl')]: { body: { webAcl: WEB_ACL } },
-    [`${loadBalancingUrls.loadBalancers}/web-acls`]: { body: { webAcls: [WEB_ACL] } },
+    '/api/waf/web-acls/options?scope=REGIONAL': { body: { webAcls: [WEB_ACL] } },
     '/api/apigateway/domain-names/certificates': {
       body: {
         certificates: [

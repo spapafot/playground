@@ -12,6 +12,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { QueueSummary } from '../../../api/types';
 import { InfoLink } from '../../../components/InfoLink';
 import { LambdaFunctionField } from '../../../components/LambdaFunctionField';
+import { StreamField } from '../../../components/StreamField';
 import type { SubscriptionProtocol, TopicSummary } from '../sns-types';
 import {
   ENDPOINT_FIELDS,
@@ -56,6 +57,19 @@ function EndpointField({
         ariaLabel="Endpoint"
         placeholder={field.placeholder}
         valueAs="arn"
+        value={values.endpoint}
+        errorText={errors.endpoint}
+        onChange={(endpoint) => onChange({ endpoint })}
+      />
+    );
+  }
+
+  if (values.protocol === 'firehose') {
+    return (
+      <StreamField
+        service="firehose"
+        label="Endpoint"
+        description={field.description}
         value={values.endpoint}
         errorText={errors.endpoint}
         onChange={(endpoint) => onChange({ endpoint })}

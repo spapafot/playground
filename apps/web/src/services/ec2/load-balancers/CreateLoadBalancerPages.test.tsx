@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
 import {
   createClassicLoadBalancer,
@@ -268,7 +268,7 @@ describe('Create a dualstack or protected Application Load Balancer', () => {
     const user = userEvent.setup();
     const webAclArn = 'arn:aws:wafv2:us-east-1:000000000000:regional/webacl/shield/1111';
     const fetchMock = mockFormApi({
-      [`${loadBalancingUrls.loadBalancers}/web-acls`]: {
+      '/api/waf/web-acls/options?scope=REGIONAL': {
         body: { webAcls: [{ name: 'shield', arn: webAclArn, description: null }] },
       },
     });
@@ -278,7 +278,7 @@ describe('Create a dualstack or protected Application Load Balancer', () => {
     await checkZones(user, 'us-east-1a', 'us-east-1b');
     await screen.findByRole('button', { name: /Remove default/ });
     await chooseTargetGroup(user, 'web-tg');
-    await user.click(screen.getByRole('checkbox', { name: /AWS Web Application Firewall/ }));
+    await user.click(screen.getByRole('checkbox', { name: /^AWS Web Application Firewall/ }));
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Create load balancer' }));
@@ -293,6 +293,91 @@ describe('Create a dualstack or protected Application Load Balancer', () => {
     expect(getRequestBodies(fetchMock, 'POST', loadBalancingUrls.loadBalancers)).toMatchObject([
       { webAclArn },
     ]);
+  });
+});
+
+describe('CloudFront in front of a new Application Load Balancer', () => {
+  const DISTRIBUTIONS_URL = '/api/cloudfront/distributions';
+  const CLOUDFRONT = { name: /^Amazon CloudFront/ };
+
+  async function fillForm(user: User) {
+    renderApp(ec2Paths.createApplicationLoadBalancer);
+    await user.type(await screen.findByLabelText('Load balancer name'), 'web');
+    await screen.findByRole('checkbox', { name: /us-east-1b/ });
+    await checkZones(user, 'us-east-1a', 'us-east-1b');
+    await screen.findByRole('button', { name: /Remove default/ });
+    await chooseTargetGroup(user, 'web-tg');
+    await user.click(screen.getByRole('checkbox', CLOUDFRONT));
+  }
+
+  it('should create a distribution with the new load balancer as its origin', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockFormApi({
+      [`POST ${DISTRIBUTIONS_URL}`]: { status: 201, body: { distribution: { id: 'E1WEB' } } },
+    });
+    await fillForm(user);
+    expect(
+      screen.getByText('Amazon CloudFront: New distribution with a web ACL'),
+    ).toBeInTheDocument();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create load balancer' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully created load balancer: web')).toBeInTheDocument();
+    const { dnsName } = createLoadBalancer();
+    expect(getRequestBodies(fetchMock, 'POST', DISTRIBUTIONS_URL)).toMatchObject([
+      {
+        name: 'web',
+        origin: { id: dnsName, kind: 'custom', domainName: dnsName, protocolPolicy: 'http-only' },
+        behavior: { targetOriginId: dnsName, allowedMethods: expect.arrayContaining(['POST']) },
+        webAcl: { kind: 'recommended', isMonitoring: false },
+        grantsOriginAccess: false,
+      },
+    ]);
+  });
+
+  it('should open the load balancer and say so when only the distribution was refused', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockFormApi({
+      [`POST ${DISTRIBUTIONS_URL}`]: {
+        status: 400,
+        body: errorBody('TooManyDistributions', 'You have too many distributions.'),
+      },
+    });
+    await fillForm(user);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create load balancer' }));
+
+    // Assert
+    expect(
+      await screen.findByText('The load balancer web is there without a CloudFront distribution'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('You have too many distributions.')).toBeInTheDocument();
+    expect(screen.getByText('Successfully created load balancer: web')).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: 'Integrations' })).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', loadBalancingUrls.loadBalancers)).toHaveLength(1);
+  });
+
+  it('should create none for an internal load balancer, also when it was chosen before', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockFormApi();
+    await fillForm(user);
+
+    // Act
+    await user.click(screen.getByRole('radio', { name: /^Internal/ }));
+    const cloudFront = screen.getByRole('checkbox', CLOUDFRONT);
+    expect(cloudFront).toBeDisabled();
+    expect(cloudFront).not.toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Create load balancer' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully created load balancer: web')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', DISTRIBUTIONS_URL)).toEqual([]);
   });
 });
 

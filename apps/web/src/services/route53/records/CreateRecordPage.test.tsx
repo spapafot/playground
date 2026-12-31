@@ -262,6 +262,38 @@ describe('CreateRecordPage', () => {
     ]);
   });
 
+  it('should send an alias of a distribution, which has no health to evaluate', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const target = { hostedZoneId: 'Z2FDTNDATAQYW2', dnsName: '127.0.0.1:9910' };
+    const fetchMock = mockApi({
+      ...zoneRoutes(STATE),
+      '/api/route53/alias-targets/cloudfront-distribution': {
+        body: { aliasTargets: [{ ...target, resourceName: 'E1SHOP, shop.test' }] },
+      },
+      [`POST ${RECORDS_URL}`]: { status: 201, body: { recordCount: 1 } },
+    });
+    renderApp(PAGE);
+    const form = await recordForm(1);
+    await user.click(within(form).getByRole('checkbox', { name: 'Alias' }));
+    await user.click(within(form).getByRole('checkbox', { name: /Evaluate target health/ }));
+
+    // Act
+    await choose(user, form, /^Route traffic to/, /^Alias to CloudFront distribution/);
+    const evaluateTargetHealth = within(form).getByRole('checkbox', {
+      name: 'No Evaluate target health',
+    });
+    await choose(user, form, /Choose distribution/, /127\.0\.0\.1:9910/);
+    await user.click(screen.getByRole('button', { name: 'Create records' }));
+
+    // Assert
+    expect(evaluateTargetHealth).toBeDisabled();
+    await screen.findByText('The A record shop.test was created in shop.test.');
+    expect(getRequestBodies(fetchMock, 'POST', RECORDS_URL)).toMatchObject([
+      { records: [{ alias: { ...target, evaluateTargetHealth: false } }] },
+    ]);
+  });
+
   it('should show the reason of refused records and keep the input', async () => {
     // Arrange
     const user = userEvent.setup();

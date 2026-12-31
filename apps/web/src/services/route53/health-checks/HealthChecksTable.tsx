@@ -20,7 +20,6 @@ import { useSplitPanel } from '../../../shell/split-panel';
 import { matchCountText } from '../../../utils/match-count';
 import type { AlarmSummary } from '../../cloudwatch/alarms/alarms-types';
 import { useAlarms } from '../../cloudwatch/alarms/alarms-queries';
-import { cloudwatchPaths } from '../../cloudwatch/cloudwatch-paths';
 import {
   useHealthCheckSources,
   useHealthStatuses,
@@ -28,7 +27,7 @@ import {
 } from '../health-checks-queries';
 import { route53Paths } from '../route53-paths';
 import type { HealthCheck, HealthStatus } from '../route53-types';
-import { alarmsOf } from './health-check-alarms';
+import { alarmsOf, createAlarmHref } from './health-check-alarms';
 import { healthCheckDetails, healthCheckName, resourceLabel } from './health-check-format';
 import { HealthCheckMetrics } from './HealthCheckMetrics';
 import { type HealthCheckAction, HealthCheckActionModal } from './HealthCheckModals';
@@ -98,7 +97,7 @@ const DATA_COLUMNS: TableProps.ColumnDefinition<HealthCheckRow>[] = [
         </RouterLink>
       ) : (
         <>
-          None, <RouterLink href={cloudwatchPaths.createAlarm}>Create alarm</RouterLink>
+          None, <RouterLink href={createAlarmHref(id)}>Create alarm</RouterLink>
         </>
       ),
   },

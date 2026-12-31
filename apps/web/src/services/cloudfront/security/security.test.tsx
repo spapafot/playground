@@ -22,7 +22,7 @@ const FORM = `${DISTRIBUTION_PATH}/security/edit`;
 const NO_PROTECTIONS = { webAcl: null, states: null, ruleCount: 0 };
 const routes = {
   [PROTECTIONS_API]: { body: { protections: NO_PROTECTIONS } },
-  '/api/cloudfront/web-acls': {
+  '/api/waf/web-acls/options?scope=CLOUDFRONT': {
     body: {
       webAcls: [
         { arn: FRONT, name: 'front', description: null },

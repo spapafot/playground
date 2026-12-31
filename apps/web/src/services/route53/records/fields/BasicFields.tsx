@@ -176,13 +176,18 @@ export function RecordIdField({ values, errors, onChange }: RecordFieldProps) {
 }
 
 export function EvaluateTargetHealthField({ values, onChange }: RecordFieldProps) {
+  const { aliasEndpoint, evaluateTargetHealth } = values;
   return (
     <FormField label="Evaluate target health">
       <Toggle
-        checked={values.evaluateTargetHealth}
-        onChange={({ detail }) => onChange({ evaluateTargetHealth: detail.checked })}
+        checked={evaluateTargetHealth}
+        // A stored "Yes" can still be turned off
+        disabled={aliasEndpoint === 'cloudfront-distribution' && !evaluateTargetHealth}
+        onChange={({ detail }) =>
+          onChange({ evaluateTargetHealth: detail.checked, healthBeforeDistribution: null })
+        }
       >
-        {values.evaluateTargetHealth ? 'Yes' : 'No'}
+        {evaluateTargetHealth ? 'Yes' : 'No'}
       </Toggle>
     </FormField>
   );

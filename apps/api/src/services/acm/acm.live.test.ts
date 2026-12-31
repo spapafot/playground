@@ -4,7 +4,15 @@ import {
   createTestDomainCertificate,
   type TestDomainCertificate,
 } from '../apigateway/domain-names/test-domain-certificate.js';
+import {
+  createRecords as createZoneRecords,
+  createZone,
+  deleteCreatedZones,
+  listRecords,
+  record,
+} from '../route53/route53-live-zones.js';
 import type { CertificateDetailDto, CertificateRef, CertificateSummaryDto } from './acm-service.js';
+import type { CertificateDomainDto } from './dns-records-service.js';
 
 const PREFIX = 'f3-acm-live';
 const POLL_INTERVAL_MS = 500;
@@ -75,6 +83,7 @@ describeLive('Certificate Manager against the emulator', () => {
         (response) => response.status === 204 || response.status === 404,
       );
     }
+    await deleteCreatedZones();
   });
 
   it('should import a certificate, replace it under the same ARN and delete it', async () => {
@@ -191,6 +200,105 @@ describeLive('Certificate Manager against the emulator', () => {
     // Assert
     expect(failed.status).toBe('FAILED');
     expect(failed.failureReason).toBe('ADDITIONAL_VERIFICATION_REQUIRED');
+  });
+
+  it('should create the records in Route 53, after which the certificate is issued', async () => {
+    // Arrange: two zones of one name, of which ACM reads only one
+    const zone = await createZone();
+    const twin = await createZone({ name: zone.name });
+    const created = await create('/certificates', {
+      domainNames: [zone.name, `*.${zone.name}`, `www.${zone.name}`],
+      keyAlgorithm: 'RSA_2048',
+      allowsExport: false,
+    });
+    const { domains } = await readJson<{ domains: CertificateDomainDto[] }>(
+      await send('GET', certificatePath(created.id, '/domains')),
+    );
+    const createRecords = async () =>
+      send('POST', certificatePath(created.id, '/dns-records'), {
+        domainNames: domains.map(({ domainName }) => domainName),
+      });
+
+    // Act: the second time every record is there already
+    const responses = [await createRecords(), await createRecords()];
+    const issued = await waitFor(
+      () => getCertificate(created.id),
+      ({ status }) => status !== 'PENDING_VALIDATION',
+    );
+
+    // Assert
+    expect(domains.map(({ hostedZones }) => hostedZones.map(({ id }) => id).sort())).toEqual(
+      domains.map(() => [zone.id, twin.id].sort()),
+    );
+    expect(responses.map(({ status }) => status)).toEqual([201, 201]);
+    expect(issued.status).toBe('ISSUED');
+    const records = (await listRecords(zone)).filter(({ type }) => type === 'CNAME');
+    expect(records).toHaveLength(2);
+  });
+
+  it.each([
+    { title: 'the parent zone without an NS record', isDelegated: false },
+    { title: 'the child zone with an NS record in its parent', isDelegated: true },
+  ])('should create the record in $title', async ({ isDelegated }) => {
+    // Arrange: the name of the child has two labels more than the one of its parent
+    const parent = await createZone();
+    const child = await createZone({ name: `a.b.${parent.name}` });
+    if (isDelegated) {
+      await createZoneRecords(parent, [
+        record({ name: child.name, type: 'NS', values: child.nameServers }),
+      ]);
+    }
+    const domainNames = [`www.${child.name}`];
+    const created = await create('/certificates', {
+      domainNames,
+      keyAlgorithm: 'RSA_2048',
+      allowsExport: false,
+    });
+    const { domains } = await readJson<{ domains: CertificateDomainDto[] }>(
+      await send('GET', certificatePath(created.id, '/domains')),
+    );
+
+    // Act
+    const { hostedZones } = await readJson<{ hostedZones: CertificateDomainDto['hostedZones'] }>(
+      await send('POST', certificatePath(created.id, '/dns-records'), { domainNames }),
+      201,
+    );
+    const issued = await waitFor(
+      () => getCertificate(created.id),
+      ({ status }) => status !== 'PENDING_VALIDATION',
+    );
+
+    // Assert
+    const [asked, unasked] = isDelegated ? [child, []] : [parent, [child]];
+    const toZone = ({ id, name }: { id: string; name: string }) => ({ id, name });
+    expect(domains).toEqual([
+      {
+        domainName: domainNames[0],
+        hostedZones: [toZone(asked)],
+        unaskedZones: unasked.map(toZone),
+      },
+    ]);
+    expect(hostedZones).toEqual([toZone(asked)]);
+    expect(issued.status).toBe('ISSUED');
+  });
+
+  it('should refuse the record of a domain that Route 53 does not have', async () => {
+    // Arrange
+    const domainName = `${uniqueName(PREFIX)}.net`;
+    const created = await create('/certificates', {
+      domainNames: [domainName],
+      keyAlgorithm: 'RSA_2048',
+      allowsExport: false,
+    });
+
+    // Act
+    const response = await send('POST', certificatePath(created.id, '/dns-records'), {
+      domainNames: [domainName],
+    });
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain(`no public hosted zone for ${domainName}`);
   });
 
   it('should name the resource that uses a certificate and refuse to delete it', async () => {

@@ -19,6 +19,9 @@ const ReimportCertificatePage = lazy(async () => ({
 const CertificatePage = lazy(async () => ({
   default: (await import('./details/CertificatePage')).CertificatePage,
 }));
+const CreateDnsRecordsPage = lazy(async () => ({
+  default: (await import('./dns-records/CreateDnsRecordsPage')).CreateDnsRecordsPage,
+}));
 
 const CERTIFICATES_TITLE = 'Certificates';
 const REQUEST_TITLE = 'Request public certificate';
@@ -88,6 +91,19 @@ export const acmService: ServiceDefinition = {
       component: CertificatePage,
       pageTitle: (params) => `Certificate details | ${certificateIdOf(params)}`,
       breadcrumbs: certificateBreadcrumbs,
+    },
+    {
+      path: acmPaths.createDnsRecordsPattern,
+      component: CreateDnsRecordsPage,
+      pageTitle: (params) => `Create DNS records | ${certificateIdOf(params)}`,
+      breadcrumbs: (params) => [
+        ...certificateBreadcrumbs(params),
+        {
+          text: 'Create DNS records in Amazon Route 53',
+          href: acmPaths.createDnsRecords(certificateIdOf(params)),
+        },
+      ],
+      closesNavigation: true,
     },
     {
       path: acmPaths.reimportCertificatePattern,

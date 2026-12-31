@@ -26,7 +26,7 @@ const ARN_PATTERNS: Record<SubscriptionDestinationKind, RegExp> = {
   firehose: new RegExp(`${ARN_PREFIX}:firehose${REGION_AND_ACCOUNT}deliverystream/[\\w.-]{1,64}$`),
 };
 
-export const ARN_PLACEHOLDERS: Record<SubscriptionDestinationKind, string> = {
+const ARN_PLACEHOLDERS: Record<SubscriptionDestinationKind, string> = {
   lambda: 'arn:aws:lambda:<region>:<account id>:function:<name>',
   kinesis: 'arn:aws:kinesis:<region>:<account id>:stream/<name>',
   firehose: 'arn:aws:firehose:<region>:<account id>:deliverystream/<name>',

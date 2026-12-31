@@ -8,7 +8,9 @@ import {
   type PatchOperation,
   UpdateStageCommand,
 } from '@aws-sdk/client-api-gateway';
+import { setWebAcl } from '../../ec2/load-balancers/web-acls.js';
 import { changedSinceOpenedError } from '../../shared/loaded-state.js';
+import { withReportedRollback } from '../../shared/reported-rollback.js';
 import type { ApigatewayContext } from '../apigateway-context.js';
 import { restStageInvokeUrl } from '../rest-apis/rest-api-mappers.js';
 import type { MapChanges } from '../rest-methods/method-patches.js';
@@ -74,13 +76,26 @@ export function createRestStagesService(context: ApigatewayContext) {
     return toDetail(restApiId, stage);
   }
 
+  /** AWS WAF has the web ACL of a stage, so it is a call of its own; it goes first and back. */
   async function updateSettings(
     restApiId: string,
     stageName: string,
-    input: StageSettingsInput,
+    { webAclArn, ...input }: StageSettingsInput,
   ): Promise<RestStageDetail> {
     const current = await getStage(restApiId, stageName);
-    return patchStage(restApiId, stageName, stageSettingsPatches(current, input));
+    const patches = stageSettingsPatches(current, input);
+    if (webAclArn === undefined || webAclArn === current.webAclArn) {
+      return patchStage(restApiId, stageName, patches);
+    }
+    const stageArn = `arn:aws:apigateway:${context.region}::/restapis/${restApiId}/stages/${stageName}`;
+    return withReportedRollback('Check the web ACL of the stage.', async (onFailure) => {
+      await setWebAcl(context.wafv2(), stageArn, webAclArn);
+      onFailure(
+        () => setWebAcl(context.wafv2(), stageArn, current.webAclArn),
+        webAclArn ? 'The stage has the new web ACL.' : 'The stage has no web ACL any more.',
+      );
+      return patchStage(restApiId, stageName, patches);
+    });
   }
 
   async function updateVariables(

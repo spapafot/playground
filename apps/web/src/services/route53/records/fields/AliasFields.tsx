@@ -14,7 +14,7 @@ import {
   type AliasEndpoint,
   endpointsFor,
 } from '../alias-endpoints';
-import type { RecordFormValues } from '../record-form';
+import { chooseAliasEndpoint, type RecordFormValues } from '../record-form';
 import { toFullName } from '../record-names';
 import type { RecordFieldProps, ZoneRecords } from './field-props';
 
@@ -24,6 +24,13 @@ const STORED_OPTION: SelectProps.Option = { value: 'stored', label: 'Alias to an
 const S3_NOTE =
   'The record needs the name of the bucket. In the emulator the endpoint answers with its name ' +
   'and not with an address.';
+
+const CLOUDFRONT_NOTE =
+  'A distribution answers only for its alternate domain names, so the name of the record has to be ' +
+  "one of them. The emulator doesn't match a wildcard name, such as *.example.com.";
+const GLOBAL_NOTE =
+  'An alias to a CloudFront distribution and another record in the same hosted zone are global ' +
+  'and available only in US East (N. Virginia).';
 
 export function toEndpointOption(endpoint: AliasEndpoint): SelectProps.Option {
   return endpoint === 'stored'
@@ -116,7 +123,8 @@ function hasRegion(endpoint: AliasEndpoint | null): endpoint is AliasTargetKind 
 
 /** What a target of this kind needs, besides what its fields say. */
 export function aliasNote(endpoint: AliasEndpoint | null): string | undefined {
-  return endpoint === 's3-website' ? S3_NOTE : undefined;
+  if (endpoint === 's3-website') return S3_NOTE;
+  return endpoint === 'cloudfront-distribution' ? CLOUDFRONT_NOTE : undefined;
 }
 
 /** The Region and the resource of the chosen kind of target. */
@@ -128,16 +136,21 @@ export function AliasTargetSelects({
 }: Pick<RecordFieldProps, 'values' | 'onChange'> & ZoneRecords) {
   const { aliasEndpoint: endpoint, aliasTarget: target } = values;
   const region = { value: DEFAULT_REGION, label: regionName(DEFAULT_REGION) };
+  const isDistribution = endpoint === 'cloudfront-distribution';
+  if (endpoint === null) return null;
 
   return (
-    <>
+    <SpaceBetween size="xs">
       {hasRegion(endpoint) && (
-        <Select
-          ariaLabel="Choose Region"
-          options={[region]}
-          selectedOption={region}
-          onChange={() => undefined}
-        />
+        <FormField constraintText={isDistribution ? GLOBAL_NOTE : undefined} stretch>
+          <Select
+            ariaLabel="Choose Region"
+            options={[region]}
+            selectedOption={region}
+            disabled={isDistribution}
+            onChange={() => undefined}
+          />
+        </FormField>
       )}
       {hasRegion(endpoint) && (
         <ListedTargetSelect
@@ -163,7 +176,7 @@ export function AliasTargetSelects({
           onChange={(aliasTarget) => onChange({ aliasTarget })}
         />
       )}
-    </>
+    </SpaceBetween>
   );
 }
 
@@ -194,7 +207,7 @@ export function AliasFields({
           selectedOption={endpoint && toEndpointOption(endpoint)}
           onChange={({ detail }) => {
             const chosen = detail.selectedOption.value as AliasEndpoint;
-            if (chosen !== endpoint) onChange({ aliasEndpoint: chosen, aliasTarget: null });
+            if (chosen !== endpoint) onChange(chooseAliasEndpoint(values, chosen));
           }}
         />
         <AliasTargetSelects values={values} zone={zone} records={records} onChange={onChange} />
